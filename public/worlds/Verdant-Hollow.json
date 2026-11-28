@@ -472,7 +472,7 @@
   "hazards": [
     {
       "kind": "wisps",
-      "flameColor": "#e88e3b"
+      "flameColor": "#ccfcff"
     }
   ],
   "hazardCues": {
@@ -484,20 +484,20 @@
       {
         "points": [
           {
-            "x": -20,
-            "y": -8.94
+            "x": -22.37,
+            "y": -11.74
           },
           {
-            "x": -17.62,
-            "y": -11.43
+            "x": -18.2,
+            "y": -11.76
           },
           {
-            "x": 16.36,
-            "y": -11.31
+            "x": 15.78,
+            "y": -11.64
           },
           {
-            "x": 20.08,
-            "y": -8.31
+            "x": 21.26,
+            "y": -11.55
           }
         ]
       }
@@ -507,8 +507,8 @@
       24
     ],
     "options": {
-      "minThickness": 0.12,
-      "maxThickness": 0.27,
+      "minThickness": 0.05,
+      "maxThickness": 0.15,
       "color": "#f7f7f7"
     }
   }
