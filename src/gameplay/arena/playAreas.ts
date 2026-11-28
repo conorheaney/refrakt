@@ -154,11 +154,18 @@ function assertSimple(points: readonly Point[]): void {
   }
 }
 
+/**
+ * The most points a play area may have. Checking that an area's edges never cross compares every pair of its
+ * (curved) edges, on every edit and every load, so it grows with the square of this: at 256 it takes about 40 ms,
+ * past that edits start to lag. The ball's collision with the walls stays cheap well beyond it.
+ */
+export const MAX_AREA_POINTS = 256;
+
 export function validateArea(value: unknown, ball = false): PolygonArea {
   if (!value || typeof value !== 'object') throw new Error('Invalid play area.');
   const area = value as BallArea;
-  if (!Array.isArray(area.points) || area.points.length < 3 || area.points.length > 96)
-    throw new Error('Draw 3–96 points to form an area.');
+  if (!Array.isArray(area.points) || area.points.length < 3 || area.points.length > MAX_AREA_POINTS)
+    throw new Error(`Draw 3–${MAX_AREA_POINTS} points to form an area.`);
   for (const p of area.points) {
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 40 || Math.abs(p.y) > 24)
       throw new Error('Area points must stay within the scene.');

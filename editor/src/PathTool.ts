@@ -36,6 +36,12 @@ export interface PathGroup {
   readonly extend?: 'end' | 'start';
   /** Points that cannot be removed (a nest's entry, a snake's head), by index; default none. */
   fixed?(path: EditPath): number[];
+  /**
+   * After a point is inserted at `index` (or the point there removed): lets a kind keep what it numbers by edge
+   * in step (the ball area's drain edge). Default nothing.
+   */
+  inserted?(path: EditPath, index: number): void;
+  removed?(path: EditPath, index: number): void;
   /** Extra class for a point's handle: 'anchor' (large) or 'end' (hollow); default none. */
   role?(path: EditPath, index: number): string;
   /** Whether a path can be deleted outright (play areas can only be reset); default true. */
@@ -94,6 +100,9 @@ const PATH_HELP =
 
 /** Pointer movement (px) under which a press counts as a click. */
 const CLICK_SLOP = 4;
+/** Two presses on a path's line or body this close (ms, screen pixels) are a double-click: a point goes in there. */
+const DOUBLE_MS = 400;
+const DOUBLE_REACH = 6;
 /** Screen distance (px) within which a click on a drawn path's first point closes it (or last ends it). */
 const CLOSE_REACH = 12;
 
@@ -124,6 +133,8 @@ export class PathTool {
     moved: boolean;
   } | null = null;
   private press: { at: Point; screen: Point; moved: boolean; shift: boolean } | null = null;
+  /** The last press on a path's line or body, to tell a double-click (see down). */
+  private lastPress: { time: number; screen: Point; kind: string; index: number } | null = null;
   private readonly root = document.getElementById('areas') as unknown as SVGSVGElement;
 
   constructor(
@@ -137,7 +148,6 @@ export class PathTool {
     this.root.addEventListener('pointermove', (event) => this.move(event));
     this.root.addEventListener('pointerup', (event) => this.up(event));
     this.root.addEventListener('pointercancel', () => this.cancelDrag());
-    this.root.addEventListener('dblclick', (event) => this.insert(event));
     this.root.addEventListener('contextmenu', (event) => {
       if (this.active) event.preventDefault();
     });
@@ -302,9 +312,14 @@ export class PathTool {
       this.host.status(`A ${group.noun} can have at most ${group.maxPoints} points.`, true);
       return;
     }
-    if (group.closed) path.points.splice(this.nearestEdge(path.points, this.project(at), true).at, 0, at);
-    else if (group.extend === 'start') path.points.unshift(at);
-    else path.points.push(at);
+    if (group.closed) {
+      const index = this.nearestEdge(path.points, this.project(at), true).at;
+      path.points.splice(index, 0, at);
+      group.inserted?.(path, index);
+    } else if (group.extend === 'start') {
+      path.points.unshift(at);
+      group.inserted?.(path, 0);
+    } else path.points.push(at);
     this.apply(model, 'Point added.');
   }
 
@@ -321,6 +336,7 @@ export class PathTool {
       return;
     }
     path.points.splice(point, 1);
+    group.removed?.(path, point);
     this.apply(model, 'Point removed.');
   }
 
@@ -406,6 +422,33 @@ export class PathTool {
     }
     if (event.button !== 0) return;
     this.root.setPointerCapture(event.pointerId);
+    // A second press on the same path's line or body, quickly and in the same place: a double-click, which inserts
+    // a point there. Told here rather than from the browser's dblclick, which never comes: the first press's drag
+    // captures the pointer, so the presses and releases land on different elements and no click is fired.
+    if (part !== 'point') {
+      const last = this.lastPress;
+      const screen = this.local(event);
+      if (
+        last &&
+        last.kind === sel.kind &&
+        last.index === sel.index &&
+        event.timeStamp - last.time < DOUBLE_MS &&
+        distance(screen, last.screen) <= DOUBLE_REACH
+      ) {
+        this.lastPress = null;
+        this.root.releasePointerCapture(event.pointerId);
+        this.insert(sel, event);
+        return;
+      }
+      this.lastPress = { time: event.timeStamp, screen, kind: sel.kind, index: sel.index };
+    }
+    // Shift on a path's line or body adds a point (an outline's body fills most of the scene, so treating it as a
+    // grab would leave nowhere to Shift-click); Shift on an anchor point still moves the whole path.
+    if (event.shiftKey && part !== 'point') {
+      this.press = { at: this.world(event), screen: this.local(event), moved: false, shift: true };
+      this.refresh();
+      return;
+    }
     const path = this.selected(this.model());
     const anchor = part === 'point' && (this.group(kind).role?.(path!, point) ?? '').includes('anchor');
     this.drag = {
@@ -512,17 +555,11 @@ export class PathTool {
     this.refresh();
   }
 
-  /** Double-click on a path's line or body: a point inserted in the nearest segment. */
-  private insert(event: MouseEvent): void {
-    if (!this.active || this.drawing) return;
-    const target = event.target as Element;
-    const kind = target.getAttribute('data-group');
-    const part = target.getAttribute('data-part');
-    if (kind === null || part === 'point' || !this.editable(kind)) return;
-    const sel = { kind, index: Number(target.getAttribute('data-index')) };
-    const group = this.group(kind);
+  /** Double-click on a path's line or body (told in down): a point inserted in the nearest segment. */
+  private insert(sel: Selection, event: PointerEvent): void {
+    const group = this.group(sel.kind);
     const model = this.model();
-    const path = model[kind][sel.index];
+    const path = model[sel.kind][sel.index];
     this.selection = sel;
     if (path.points.length >= group.maxPoints) {
       this.host.status(`A ${group.noun} can have at most ${group.maxPoints} points.`, true);
@@ -531,6 +568,7 @@ export class PathTool {
     }
     const edge = this.nearestEdge(path.points, this.local(event), group.closed);
     path.points.splice(edge.at, 0, this.world(event));
+    group.inserted?.(path, edge.at);
     this.apply(model, 'Point inserted.');
   }
 

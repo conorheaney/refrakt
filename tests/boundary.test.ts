@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BALL, FIELD, SIM } from '../src/gameplay/config';
-import { findPaddleLane } from '../src/gameplay/arena/playAreas';
+import {
+  areaSegments,
+  findPaddleLane,
+  MAX_AREA_POINTS,
+  validateArea,
+  type BallArea,
+} from '../src/gameplay/arena/playAreas';
 import { STAGES_PER_WORLD } from '../src/content/worlds';
 import { Contact, PolygonBoundary, TrapGuard } from '../src/gameplay/arena/boundary';
 import type { SweepHit } from '../src/gameplay/arena/collision';
-import { areaSegments, type BallArea } from '../src/gameplay/arena/playAreas';
 import type { Ball } from '../src/gameplay/types';
 import { World, type StepInput } from '../src/gameplay/World';
 import { CLASSIC, FOREST_AREAS, FOREST_LEVEL, SHIPPED_CAMPAIGN, SPACE_AREAS } from './support/worlds';
@@ -42,7 +47,7 @@ describe("Verdant Hollow's ball area (the tree arch of its painting)", () => {
   it('encloses the play space, with its drain below the paddle', () => {
     const area = FOREST_AREAS.ball;
     const boundary = new PolygonBoundary(area);
-    expect(area.points.length).toBeLessThanOrEqual(96);
+    expect(area.points.length).toBeLessThanOrEqual(MAX_AREA_POINTS);
     const lane = findPaddleLane(FOREST_AREAS.paddle, 6.3, 0.55);
     expect(boundary.bounds.bottom).toBeLessThan(lane.y - 0.55);
     for (const [x, y] of [
@@ -232,4 +237,20 @@ describe('every shipped world', () => {
       }
     });
   }
+});
+
+describe('play area limits', () => {
+  it(`takes up to ${MAX_AREA_POINTS} points, no more`, () => {
+    // A finely traced outline: points round an ellipse.
+    const ring = (n: number) => ({
+      points: Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2;
+        return { x: Math.cos(a) * 16, y: Math.sin(a) * 10 };
+      }),
+      radius: 0,
+      drainEdge: 0,
+    });
+    expect(() => validateArea(ring(MAX_AREA_POINTS), true)).not.toThrow();
+    expect(() => validateArea(ring(MAX_AREA_POINTS + 1), true)).toThrow(`3–${MAX_AREA_POINTS} points`);
+  });
 });

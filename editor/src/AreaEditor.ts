@@ -5,6 +5,7 @@ import {
   distance,
   findPaddleLane,
   lowestEdge,
+  MAX_AREA_POINTS,
   nearestOnSegment,
   snapPoint,
   validateArea,
@@ -130,10 +131,28 @@ export class AreaEditor {
       closed: true,
       color,
       minPoints: 3,
-      maxPoints: 96,
+      maxPoints: MAX_AREA_POINTS,
       maxPaths: 1,
       deletable: false,
       editable: () => this.mode === kind,
+      // The drain stays on the same edge of the outline as points are added or removed around it.
+      ...(kind === 'ball'
+        ? {
+            inserted: (path: EditPath, index: number) => {
+              const area = path as AreaPath;
+              if (area.drainEdge !== undefined && index <= area.drainEdge) area.drainEdge++;
+            },
+            removed: (path: EditPath, index: number) => {
+              const area = path as AreaPath;
+              if (area.drainEdge === undefined) return;
+              const last = path.points.length - 1;
+              // Removing the first point joins the closing edge and the first edge into the new last edge.
+              if (index === 0)
+                area.drainEdge = area.drainEdge === 0 || area.drainEdge > last ? last : area.drainEdge - 1;
+              else if (area.drainEdge >= index) area.drainEdge--;
+            },
+          }
+        : {}),
     });
     this.tool = new PathTool(scene, {
       tool: 'area',
