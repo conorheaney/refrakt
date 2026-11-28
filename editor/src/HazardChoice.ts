@@ -35,14 +35,14 @@ const WISP_GROUPS: readonly { id: string; label: string; keys: readonly (keyof W
     label: 'Movement & pull',
     keys: ['speed', 'turbulence', 'depth', 'radius', 'strength', 'maxDeflection', 'safeZone'],
   },
-  { id: 'look', label: 'Appearance', keys: ['size', 'glow', 'coreColor', 'flameColor', 'quality'] },
+  { id: 'look', label: 'Appearance', keys: ['size', 'glow', 'coreColor', 'bodyColor', 'quality'] },
   { id: 'sound', label: 'Sound', keys: ['volume'] },
 ];
 
 /** Names for the wisp settings that are not numbers (the numbers are named in WISP_FIELDS). */
 const WISP_LABELS: Partial<Record<keyof WispSettings, string>> = {
   coreColor: 'Core colour',
-  flameColor: 'Flame colour',
+  bodyColor: 'Body colour',
   quality: 'Visual quality',
 };
 

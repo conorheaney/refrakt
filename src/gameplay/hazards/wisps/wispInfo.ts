@@ -17,9 +17,9 @@ export interface WispSettings {
   countMax: number;
   /** Drawn size (1: the bell about two ball widths across, its longest tail about five units). Looks only. */
   size: number;
-  /** Colour of the white-hot core, and of the translucent bell and its tails (`flameColor`), as #rrggbb. */
+  /** Colour of the white-hot core, and of the translucent bell and its tails (`bodyColor`), as #rrggbb. */
   coreColor: string;
-  flameColor: string;
+  bodyColor: string;
   /** Brightness of the core and its glow (0: barely there, 2: blazing). */
   glow: number;
   /** Seconds from one wave's arrival to the next, picked between these. */
@@ -56,7 +56,7 @@ export const WISP_DEFAULTS: Readonly<WispSettings> = {
   countMax: 3,
   size: 1,
   coreColor: '#e6fdff',
-  flameColor: '#7fe3ff',
+  bodyColor: '#7fe3ff',
   glow: 1,
   everyMin: 16,
   everyMax: 24,
@@ -151,8 +151,10 @@ export function validateWispSettings(h: Record<string, unknown>, where: string):
       throw new Error(`${where}: ${field.label.toLowerCase()} must be ${field.min}-${field.max}.`);
     numbers[field.key] = v;
   }
-  for (const key of ['coreColor', 'flameColor'] as const) {
-    const v = h[key];
+  // Worlds saved before the wisps became bells called the body colour `flameColor`.
+  const colours: Record<string, unknown> = { ...h, bodyColor: h.bodyColor ?? h.flameColor };
+  for (const key of ['coreColor', 'bodyColor'] as const) {
+    const v = colours[key];
     if (v === undefined) continue;
     if (typeof v !== 'string' || !COLOUR.test(v)) throw new Error(`${where}: ${key} must be a #rrggbb colour.`);
     out[key] = v.toLowerCase();

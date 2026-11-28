@@ -472,7 +472,7 @@
   "hazards": [
     {
       "kind": "wisps",
-      "flameColor": "#ccfcff",
+      "bodyColor": "#ccfcff",
       "countMin": 2,
       "countMax": 5,
       "life": 12,

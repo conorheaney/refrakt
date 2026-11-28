@@ -70,12 +70,20 @@ describe('wisp settings', () => {
     expect(validateHazards([{ kind: 'wisps', strength: 2, coreColor: '#AABBCC', quality: 'low' }])).toEqual([
       { kind: 'wisps', strength: 2, coreColor: '#aabbcc', quality: 'low' },
     ]);
+    // Older worlds called the body colour flameColor: read as bodyColor (and saved that way from then on).
+    expect(validateHazards([{ kind: 'wisps', flameColor: '#CCFCFF' }])).toEqual([
+      { kind: 'wisps', bodyColor: '#ccfcff' },
+    ]);
+    expect(validateHazards([{ kind: 'wisps', flameColor: '#111111', bodyColor: '#222222' }])).toEqual([
+      { kind: 'wisps', bodyColor: '#222222' },
+    ]);
     for (const bad of [
       { strength: -1 },
       { countMax: MAX_WISPS + 1 },
       { countMin: 1.5 },
       { countMin: 3, countMax: 2 },
       { everyMin: 30, everyMax: 20 },
+      { bodyColor: 'teal' },
       { flameColor: 'teal' },
       { quality: 'ultra' },
     ])

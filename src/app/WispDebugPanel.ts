@@ -71,11 +71,11 @@ export class WispDebugPanel {
       input.addEventListener('input', () => this.set(field.key, Number(input.value)));
       this.row(field.label, field.key, input);
     }
-    for (const key of ['coreColor', 'flameColor'] as const) {
+    for (const key of ['coreColor', 'bodyColor'] as const) {
       const input = document.createElement('input');
       input.type = 'color';
       input.addEventListener('input', () => this.set(key, input.value));
-      this.row(key === 'coreColor' ? 'Core colour' : 'Flame colour', key, input);
+      this.row(key === 'coreColor' ? 'Core colour' : 'Body colour', key, input);
     }
     const quality = document.createElement('select');
     for (const q of WISP_QUALITIES) quality.add(new Option(q, q));

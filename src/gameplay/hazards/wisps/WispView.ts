@@ -654,11 +654,11 @@ export class WispView {
     u.uGlow.value = s.glow;
     u.uDetail.value = DETAIL[s.quality];
     this.coreSize.value = BELL * 2.6 * s.size * SCALE;
-    if (s.coreColor !== this.coreHex || s.flameColor !== this.bodyHex) {
+    if (s.coreColor !== this.coreHex || s.bodyColor !== this.bodyHex) {
       this.coreHex = s.coreColor;
-      this.bodyHex = s.flameColor;
+      this.bodyHex = s.bodyColor;
       u.uCore.value.set(s.coreColor);
-      u.uBody.value.set(s.flameColor);
+      u.uBody.value.set(s.bodyColor);
       // The fringe: the body's colour turned a little towards violet, for the soft iridescent edges.
       u.uBody.value.getHSL(this.hsl);
       u.uFringe.value.setHSL((this.hsl.h + 0.16) % 1, Math.min(1, this.hsl.s * 0.8 + 0.25), this.hsl.l * 0.85);
