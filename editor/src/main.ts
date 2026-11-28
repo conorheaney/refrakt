@@ -12,14 +12,14 @@ import { UNDO_LIMIT, undoSnapshot } from './undoSnapshot';
 import { GRID, ROW_PALETTE } from '../../src/gameplay/config';
 import type { LevelDef } from '../../src/content/levels';
 import type { PlayAreas, PolygonArea } from '../../src/gameplay/arena/playAreas';
-import { AreaEditor } from './AreaEditor';
+import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
 import { IcicleEditor } from './IcicleEditor';
 import { ScarabEditor } from './ScarabEditor';
 import { AmbienceEditor } from './AmbienceEditor';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { HazardDef } from '../../src/gameplay/hazards/hazards';
-import { HazardChoice, type HazardParts } from './HazardChoice';
+import { HazardChoice, hazardLayer, type HazardParts } from './HazardChoice';
 import { EditorScene } from './Scene';
 import { listWorldFiles, saveWorldFile, type WorldFile } from './WorldFiles';
 import { AudioEngine } from '../../src/engine/audio/AudioEngine';
@@ -636,10 +636,9 @@ window.addEventListener('beforeunload', (event) => {
 
 // ------------------------------------------------------------------ the world dialog and view toggles
 el('world-button').addEventListener('click', () => el<HTMLDialogElement>('world-dialog').showModal());
-el('guides-toggle').addEventListener('click', () => {
-  const off = document.body.classList.toggle('no-guides');
-  el('guides-toggle').setAttribute('aria-pressed', String(!off));
-});
+el('guides-toggle').addEventListener('change', () =>
+  document.body.classList.toggle('no-guides', !el<HTMLInputElement>('guides-toggle').checked),
+);
 function setHudHidden(hidden: boolean): void {
   document.body.classList.toggle('hud-hidden', hidden);
   el('show-hud').hidden = !hidden;
@@ -669,14 +668,33 @@ scarabs = new ScarabEditor(scene, () => data, commitHazards, previewHazards, sta
 hazardChoice = new HazardChoice(
   () => data,
   commitHazardParts,
-  // A hazard layer the world no longer has goes back to the bricks.
+  // While Hazard is being designed, its panel follows the world's hazard onto that hazard's layer.
   (layer) => {
-    const mode = document.body.dataset.mode;
-    if ((mode === 'snakes' || mode === 'icicles' || mode === 'scarabs') && mode !== layer) areas?.setMode('blocks');
+    if (document.body.dataset.intent === 'hazard' && areas && areas.mode !== layer) areas.setMode(layer);
   },
 );
 ambience = new AmbienceEditor(scene, () => data, commitAmbience, previewAmbience, status);
-areas.onModeChange = refreshLayers;
+areas.onModeChange = () => {
+  if (areas.mode === 'ball' || areas.mode === 'paddle') arenaMode = areas.mode;
+  refreshLayers();
+};
+
+// ------------------------------------------------------------------ the design menu
+/**
+ * What is being designed (the menu between the world and the level): its panel shows on the left, and the scene
+ * takes the pointer for its layer. Level paints the level's bricks; Arena shapes the ball and paddle areas (the
+ * last one used); Ambience draws the ambience's lines; Hazard sets what sets off the world's hazard and places it.
+ */
+type Intent = 'level' | 'arena' | 'ambience' | 'hazard';
+let arenaMode: 'ball' | 'paddle' = 'ball';
+function setIntent(intent: Intent): void {
+  el<HTMLSelectElement>('intent').value = intent;
+  document.body.dataset.intent = intent;
+  const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(data.hazard) : intent;
+  areas?.setMode(mode);
+}
+el('intent').addEventListener('change', () => setIntent(el<HTMLSelectElement>('intent').value as Intent));
+setIntent('level');
 render();
 // Opens on the most recently saved world in the game folder (a new one if there are none).
 void refreshLibrary()
@@ -695,9 +713,7 @@ scene
   .then(() => {
     scene.sync(data, selected);
     if (!el('status').classList.contains('error'))
-      status(
-        'Paint bricks on the scene, or switch to Ball area / Paddle area to shape where the ball and paddle can go.',
-      );
+      status('Paint bricks on the scene, or pick Arena in the design menu to shape where the ball and paddle can go.');
   })
   .catch((error: unknown) =>
     report(new Error(`The game scene could not start: ${error instanceof Error ? error.message : String(error)}`)),

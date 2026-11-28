@@ -15,28 +15,28 @@
       <div class="world-picker" role="group" aria-label="World">
         <select id="library" aria-label="World" title="Worlds in the game folder, most recently saved first"></select><button id="refresh-library" aria-label="Refresh the world list" title="Refresh the world list (picks up edits made outside the editor)">↻</button><button id="world-button" aria-haspopup="dialog" aria-label="World settings" title="World settings: name, background, music and ambience">⋯</button>
       </div>
+      <div class="intent-picker" role="group" aria-label="Design">
+        <select id="intent" aria-label="What you are designing" title="What you are designing: the panel on the left shows its tools"><option value="level" selected>Level</option><option value="arena">Arena</option><option value="ambience">Ambience</option><option value="hazard">Hazard</option></select>
+      </div>
       <div class="level-picker" role="group" aria-label="Level">
         <button id="level-prev" aria-label="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level">›</button>
       </div>
       <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
-    <nav class="layer-bar hud-panel" aria-label="Layer">
-      <button id="mode-level" aria-pressed="false">Level</button><button id="mode-blocks" aria-pressed="true">Blocks</button><span class="sep"></span><button id="mode-ball" aria-pressed="false">Ball area</button><button id="mode-paddle" aria-pressed="false">Paddle area</button><span class="sep"></span><button id="mode-snakes" aria-pressed="false">Snakes</button><button id="mode-icicles" aria-pressed="false">Icicles</button><button id="mode-scarabs" aria-pressed="false">Scarab nests</button><button id="mode-ambience" aria-pressed="false">Ambience</button><button id="hazard-button" aria-haspopup="dialog">Hazard</button>
-      <span class="sep"></span><button id="guides-toggle" aria-pressed="true" title="Show the brick grid's guides">Guides</button><button id="hud-toggle" aria-pressed="false" title="Hide the editor to see the scene (H)">Hide · H</button>
-    </nav>
     <section id="level-tools" class="hud-panel layer-panel">
       <h2>Level <span id="level-number"></span></h2>
       <label>Name<input id="level-name" maxlength="80" /></label>
       <p class="hint" id="level-state"></p>
-    </section>
-    <section id="block-tools" class="hud-panel layer-panel">
-      <h2>Blocks</h2>
+      <h3>Blocks</h3>
       <div id="palette" class="palette" role="group" aria-label="Brick palette"></div>
       <div class="actions"><button id="fill">Fill row</button><button id="clear">Clear level</button></div>
       <p class="hint"><span id="count">0 bricks</span> · Click or drag to paint, right-click to erase. Fill row paints the focused row.</p>
+      <label class="check"><input id="guides-toggle" type="checkbox" checked /> Guides (the brick grid and play-area outlines)</label>
     </section>
     <section id="area-tools" class="hud-panel layer-panel" hidden>
-      <h2 id="area-title">Ball area</h2>
+      <h2>Arena</h2>
+      <div class="segmented" role="group" aria-label="Play area"><button id="mode-ball" aria-pressed="true">Ball area</button><button id="mode-paddle" aria-pressed="false">Paddle area</button></div>
+      <h3 id="area-title">Ball play area</h3>
       <div class="actions"><button id="draw-area">Draw new</button><button id="finish-area" disabled>Finish</button><button id="cancel-area" disabled>Cancel</button><button id="reset-area">Use default</button></div>
       <label>Curve <span id="smoothing-value"></span><input id="smoothing" type="range" /></label>
       <label class="check"><input id="snap-lines" type="checkbox" checked /> Line up with other points</label>
@@ -45,17 +45,23 @@
       <p class="hint">Amber dashes: the drain, where the ball is lost. Mint dots: the paddle's lane.</p>
       <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
     </section>
-    <section id="snake-tools" class="hud-panel layer-panel" hidden>
-      <h2>Snakes</h2>
+    <section id="hazard-tools" class="hud-panel layer-panel">
+      <h2 id="hazard-title">Hazard</h2>
+      <p class="hint" id="hazard-none">This world has no hazard: choose one in World settings (⋯).</p>
+      <label id="hazard-cue-field">Comes<select id="hazard-cue"><option value="">On its own timer</option><option value="pulse">With each ambience pulse</option></select></label>
+      <p class="hint" id="hazard-hint"></p>
+      <button id="hazard-settings" aria-haspopup="dialog" hidden>Settings…</button>
+    <div id="snake-tools" class="hazard-paths" hidden>
+      <h3>Snakes</h3>
       <p class="hint" id="snake-summary"></p>
       <div class="actions"><button id="snake-add">Add snake</button><button id="snake-delete">Delete selected</button></div>
       <label>Curve <span id="snake-curve-value"></span><input id="snake-curve" type="range" /></label>
       <label>Strike reach <span id="snake-reach-value"></span><input id="snake-reach" type="range" min="1" max="16" step="0.5" value="7" /></label>
       <p class="hint">Draw a snake head first, then back along where its body lies. Large handle: the head (its side of centre sets which way it strikes). Hollow: the tail. Dashed ring: its reach.</p>
       <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
-    </section>
-    <section id="icicle-tools" class="hud-panel layer-panel" hidden>
-      <h2>Icicles</h2>
+    </div>
+    <div id="icicle-tools" class="hazard-paths" hidden>
+      <h3>Icicles</h3>
       <p class="hint" id="icicle-summary"></p>
       <div class="actions"><button id="icicle-add">Add area</button><button id="icicle-delete">Delete selected</button><button id="icicle-reshuffle">Reshuffle</button><button id="icicle-even">Even spacing</button></div>
       <label>Curve <span id="icicle-curve-value"></span><input id="icicle-curve" type="range" /></label>
@@ -65,14 +71,15 @@
       <button id="icicle-convert" hidden>Turn placed icicles into an area</button>
       <p class="hint">Draw along the underside of the scenery: icicles grow down from the line. Red dashes: the top of the highest bricks. Drag a diamond (an icicle) along the line to pin them all; Even spacing frees them.</p>
       <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
-    </section>
-    <section id="scarab-tools" class="hud-panel layer-panel" hidden>
-      <h2>Scarab nests</h2>
+    </div>
+    <div id="scarab-tools" class="hazard-paths" hidden>
+      <h3>Scarab nests</h3>
       <p class="hint" id="scarab-summary"></p>
       <div class="actions"><button id="scarab-add-nest">Add nest</button><button id="scarab-delete">Delete selected</button><button id="scarab-clear-path">Clear path</button></div>
       <label>Curve <span id="scarab-curve-value"></span><input id="scarab-curve" type="range" /></label>
       <p class="hint">Draw the entry point (large: where scarabs appear, behind the scenery), then the path they walk in along; the hollow last point is where they reach the floor.</p>
       <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
+    </div>
     </section>
     <section id="ambience-tools" class="hud-panel layer-panel" hidden>
       <h2>Ambience <span id="ambience-name"></span></h2>
@@ -88,7 +95,7 @@
       </div>
     </section>
     <div id="status-bar" class="hud-panel">
-      <button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button id="hud-toggle" aria-pressed="false" title="Hide the editor to see the scene (H)">Hide · H</button><button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
       <p id="status" role="status" aria-live="polite">Loading the game scene…</p><span id="dirty">Not saved</span>
     </div>
     <dialog id="world-dialog" aria-labelledby="world-dialog-title">
@@ -114,7 +121,7 @@
           <h3>Ambience &amp; hazard</h3>
           <label>Ambience<select id="ambience"><option value="">None</option></select></label>
           <label>Hazard<select id="hazard"><option value="">None</option></select></label>
-          <p class="hint">Its settings are under the Hazard button, beside Ambience.</p>
+          <p class="hint">Place and tune it with Hazard in the design menu, beside the world.</p>
         </section>
       </div>
     </dialog>
@@ -123,12 +130,6 @@
       <div class="settings-layout">
         <nav id="hazard-groups" class="settings-groups" role="tablist" aria-label="Setting groups" aria-orientation="vertical"></nav>
         <div id="hazard-pane" class="settings-pane">
-          <section id="hazard-group-general" class="settings-group" role="tabpanel">
-            <h3>General</h3>
-            <label id="hazard-cue-field" class="setting"><span>Comes</span><select id="hazard-cue"><option value="">On its own timer</option><option value="pulse">With each ambience pulse</option></select></label>
-            <p class="hint" id="hazard-hint"></p>
-            <button id="hazard-place" hidden></button>
-          </section>
         </div>
       </div>
     </dialog>

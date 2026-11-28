@@ -176,7 +176,10 @@ try {
   // Scarabs (shared path tool): draw a nest (entry point then one path point, finished by clicking the last point
   // again), deselect and reselect it, Shift-click to add a point to its path, save.
   await evaluate(
-    'document.querySelector("#mode-scarabs").click(); document.querySelector("#scarab-add-nest").click();',
+    // Scarabs as the world's hazard (World settings), then Hazard in the design menu shows their nests.
+    `const h=document.querySelector("#hazard");h.value="scarabs";h.dispatchEvent(new Event("change"));
+     const i=document.querySelector("#intent");i.value="hazard";i.dispatchEvent(new Event("change"));
+     document.querySelector("#scarab-add-nest").click();`,
   );
   const box = await evaluate(
     '(() => { const r = document.querySelector("#areas").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()',

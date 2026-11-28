@@ -17,10 +17,13 @@ import { PathTool, svg, type EditPath, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
 
 /**
- * The editor's layers: one thing worked on at a time, with only its panel and overlays showing. 'ball' and
- * 'paddle' are edited here; the rest belong to their own editors (main.ts for level and blocks).
+ * The editor's layers: one thing worked on at a time, with only its panel and overlays showing. The design menu
+ * (main.ts) picks them: Level is 'level' (the level and its bricks), Arena is 'ball' or 'paddle' (edited here),
+ * Ambience is 'ambience', and Hazard is the world's hazard's own layer ('snakes', 'icicles', 'scarabs') or, for one
+ * placed nowhere (wisps) or none, 'hazard'. The others belong to their own editors.
  */
-export const LAYERS = ['level', 'blocks', 'ball', 'paddle', 'snakes', 'icicles', 'scarabs', 'ambience'] as const;
+export const LAYERS = ['level', 'ball', 'paddle', 'snakes', 'icicles', 'scarabs', 'ambience', 'hazard'] as const;
+const AREAS = ['ball', 'paddle'] as const;
 export type Mode = (typeof LAYERS)[number];
 const drawsArea = (mode: Mode): mode is 'ball' | 'paddle' => mode === 'ball' || mode === 'paddle';
 const input = (id: string): HTMLInputElement => document.getElementById(id) as HTMLInputElement;
@@ -108,7 +111,7 @@ class SceneEdges {
  * (amber) is picked with Choose drain edge.
  */
 export class AreaEditor {
-  mode: Mode = 'blocks';
+  mode: Mode = 'level';
   private drainPicking = false;
   private readonly edges = new SceneEdges();
   private readonly root = document.getElementById('areas') as unknown as SVGSVGElement;
@@ -168,7 +171,8 @@ export class AreaEditor {
         button('drain-tool').setAttribute('aria-pressed', String(this.drainPicking));
       },
     });
-    for (const mode of LAYERS) button(`mode-${mode}`).addEventListener('click', () => this.setMode(mode));
+    // The Arena panel's switch between the two play areas.
+    for (const mode of AREAS) button(`mode-${mode}`).addEventListener('click', () => this.setMode(mode));
     button('draw-area').addEventListener('click', () => {
       if (drawsArea(this.mode)) {
         this.drainPicking = false;
@@ -194,7 +198,7 @@ export class AreaEditor {
     });
     // Picking the drain edge takes the click before the path tool sees it.
     this.root.addEventListener('pointerdown', (event) => this.pickDrain(event), { capture: true });
-    this.setMode('blocks');
+    this.setMode('level');
   }
 
   /** Called after the tool changes, so other overlays (snakes, icicles, scarabs) can redraw. */
@@ -208,7 +212,7 @@ export class AreaEditor {
     // The path tool works under 'area' for both play areas; the others are their own tools.
     document.body.dataset.tool = drawsArea(mode) ? 'area' : mode;
     document.body.dataset.mode = mode;
-    for (const entry of LAYERS) button(`mode-${entry}`).setAttribute('aria-pressed', String(mode === entry));
+    for (const entry of AREAS) button(`mode-${entry}`).setAttribute('aria-pressed', String(mode === entry));
     document.getElementById('area-tools')!.hidden = !drawsArea(mode);
     document.getElementById('area-title')!.textContent = mode === 'ball' ? 'Ball play area' : 'Paddle play area';
     button('drain-tool').hidden = mode !== 'ball';

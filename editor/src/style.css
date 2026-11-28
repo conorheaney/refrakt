@@ -22,7 +22,9 @@ header .actions { margin-left: auto; flex-wrap: nowrap; }
 header button { padding: 7px 12px; }
 .close-editor { display: grid; place-items: center; width: 38px; height: 38px; margin-left: 8px; border: 1px solid #6c9bb34d; border-radius: 7px; color: #e8f2f7; text-decoration: none; font-size: 21px; }
 .close-editor:hover { background: #5a2a2a; border-color: #ff9a9a; }
-.world-picker,.level-picker { display: flex; gap: 5px; align-items: center; }
+.world-picker,.level-picker,.intent-picker { display: flex; gap: 5px; align-items: center; }
+/* The design menu: what is being worked on (Level, Arena, Ambience, Hazard). Set apart so it reads as the main switch. */
+.intent-picker select { width: 190px; padding: 8px 10px; font-size: 19px; font-weight: 600; border-color: #a5e7de99; background: #1b3446e6; }
 .world-picker select { width: 250px; padding: 8px 10px; font-size: 19px; }
 .level-picker select { width: 260px; padding: 8px 10px; font-size: 19px; }
 .world-picker button,.level-picker button { padding: 8px 12px; }
@@ -38,11 +40,15 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .upload input { font-size: 18px; }
 .hint { color: #a8bfd0; font-size: 19px; line-height: 1.6; }
 .game-link { font-size: 20px; color: #a5e7de; }
-/* Layers: one thing at a time. The bar picks it; only its panel (and its overlays) show. */
-.layer-bar { left: 14px; top: calc(var(--bar-h) + 16px); padding: 7px; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 28px); }
-.layer-bar button { padding: 8px 13px; font-size: 19px; }
-.layer-bar .sep { width: 1px; align-self: stretch; background: #84b8d94d; margin: 0 3px; }
-.layer-panel { top: calc(var(--bar-h) + 80px); left: 14px; width: 430px; padding: 16px 19px; max-height: calc(100vh - var(--bar-h) - 160px); overflow: auto; }
+/* One thing at a time: the design menu picks it, and only its panel (and its overlays) show, top left under the bar. */
+.layer-panel { top: calc(var(--bar-h) + 14px); left: 14px; width: 430px; padding: 16px 19px; max-height: calc(100vh - var(--bar-h) - 84px); overflow: auto; }
+.layer-panel h3 { font-size: 17px; letter-spacing: .14em; text-transform: uppercase; color: #a5e7de; margin: 20px 0 8px; font-weight: 600; }
+.segmented { display: flex; gap: 0; }
+.segmented button { flex: 1; border-radius: 0; }
+.segmented button:first-child { border-radius: 7px 0 0 7px; }
+.segmented button:last-child { border-radius: 0 7px 7px 0; }
+.hazard-paths { margin-top: 16px; border-top: 1px solid #84b8d94d; }
+#hazard-settings { margin-top: 6px; }
 .layer-panel .actions { gap: 6px; }
 .layer-panel button { font-size: 18px; }
 .layer-panel label { margin: 13px 0; }
@@ -51,7 +57,7 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .pulse-every { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 19px; color: #bad1e0; }
 .pulse-every input { width: 70px; padding: 7px 8px; }
 .layer-panel summary { cursor: pointer; font-size: 19px; color: #a5e7de; }
-body:not([data-mode=level]) #level-tools,body:not([data-mode=blocks]) #block-tools { display: none; }
+body:not([data-intent=level]) #level-tools,body:not([data-intent=hazard]) #hazard-tools { display: none; }
 #snake-reach-value { color: #ffe08a; }
 #icicle-tools label span { color: #a8e4ff; }
 #arena { position: absolute; overflow: hidden; }
@@ -78,7 +84,7 @@ body:not([data-mode=level]) #level-tools,body:not([data-mode=blocks]) #block-too
 .cell:hover,.cell:focus-visible { background: #a5e7de29; outline: 1px solid #c0fff4; outline-offset: 0; }
 #areas { pointer-events: none; overflow: visible; }
 /* Every layer that edits paths takes the pointer; blocks and level leave it to the brick grid and panels. */
-body:not([data-tool=blocks]):not([data-tool=level]) #areas { pointer-events: auto; touch-action: none; }
+body:not([data-tool=level]):not([data-tool=hazard]) #areas { pointer-events: auto; touch-action: none; }
 body[data-path-drawing=true] #areas { cursor: crosshair; }
 /* Paths (editor/src/PathTool.ts): every tool's lines and outlines, coloured by their group (color). */
 .path { pointer-events: none; }
@@ -107,13 +113,13 @@ body[data-path-drawing=true] #areas { cursor: crosshair; }
 .icicle-root:focus { stroke: #ffd84a; stroke-width: 2.5; outline: none; }
 .snake-reach { fill: none; stroke: #ffb35c; stroke-width: 1; stroke-dasharray: 6 6; stroke-opacity: .35; pointer-events: none; }
 .snake-reach.selected { stroke-opacity: .9; }
-body:not([data-tool=blocks]) #grid { visibility: hidden; }
+body:not([data-tool=level]) #grid { visibility: hidden; }
 .area-line { fill: none; stroke: #88dcff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .area-line.paddle { stroke: #a5edbd; }
 .area-line.drain { stroke: #ffc17b; stroke-dasharray: 7 6; }
 .lane-guide { stroke: #a5edbd; stroke-dasharray: 3 5; stroke-width: 1; }
 body.no-guides .cell { border-color: transparent; }
-body.no-guides[data-tool=blocks] #areas { visibility: hidden; }
+body.no-guides[data-tool=level] #areas { visibility: hidden; }
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
 .palette button { display: flex; align-items: center; gap: 10px; padding: 7px 10px; justify-content: flex-start; }
 .swatch { display: inline-block; width: 36px; height: 26px; border-radius: 4px; line-height: 26px; font-size: 18px; text-align: center; color: white; }
@@ -158,5 +164,9 @@ dialog.settings-dialog[open] { display: flex; }
 @media(max-width:900px) { .dialog-body { grid-template-columns: 1fr; } }
 .preview-bar { height: 56px; padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
 iframe { width: 100%; height: calc(100% - 60px); border: 0; }
-@media(max-width:1200px) { header.hud-panel { gap: 10px; padding: 0 10px; } .brand { font-size: 22px; } button { font-size: 18px; padding: 7px 10px; } .world-picker select { width: 180px; } .level-picker select { width: 200px; } .layer-panel { width: 370px; } .settings-layout { grid-template-columns: 220px 1fr; } }
-@media(max-width:600px) { header.hud-panel { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: 6px 8px; } header .brand span { display:none; } header .actions { gap:3px; } .layer-bar { top:120px; left:8px; } .layer-panel { top:176px; left:8px; max-height:calc(100vh - 260px); } #status-bar { left:8px; right:8px; } #dirty { display:none; } }
+/* With the design menu the header needs about 1700px at full size: narrower pickers below that. */
+@media(max-width:1760px) { header.hud-panel { gap: 12px; } .world-picker select { width: 210px; } .level-picker select { width: 210px; } .intent-picker select { width: 160px; } }
+@media(max-width:1500px) { .brand { font-size: 23px; } .brand span { font-size: 12px; } header button { font-size: 17px; padding: 6px 9px; } .world-picker select,.level-picker select { width: 165px; font-size: 17px; } .intent-picker select { width: 130px; font-size: 17px; } .close-editor { width: 34px; height: 34px; } }
+@media(max-width:1366px) { header.hud-panel { gap: 8px; } .world-picker select,.level-picker select { width: 140px; } .intent-picker select { width: 118px; } }
+@media(max-width:1200px) { header.hud-panel { gap: 10px; padding: 0 10px; } .brand { font-size: 22px; } button { font-size: 18px; padding: 7px 10px; } .world-picker select,.level-picker select { width: 140px; } .intent-picker select { width: 118px; } .layer-panel { width: 370px; } .settings-layout { grid-template-columns: 220px 1fr; } }
+@media(max-width:600px) { header.hud-panel { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: 6px 8px; } header .brand span { display:none; } header .actions { gap:3px; } .layer-panel { top:120px; left:8px; max-height:calc(100vh - 200px); } #status-bar { left:8px; right:8px; } #dirty { display:none; } }

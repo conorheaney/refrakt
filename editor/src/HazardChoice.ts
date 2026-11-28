@@ -27,6 +27,11 @@ const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerName?: st
   wisps: { label: "Will-o'-the-wisps" },
 };
 
+/** The layer a hazard is placed on in the Hazard panel ('hazard' for one placed nowhere, like wisps, or none). */
+export function hazardLayer(hazard: WorldHazard | undefined): Mode {
+  return (hazard && HAZARDS[hazard].layer) || 'hazard';
+}
+
 /** The wisps' settings as the Hazard dialog groups them (every one in WISP_DEFAULTS; any left out go under Other). */
 const WISP_GROUPS: readonly { id: string; label: string; keys: readonly (keyof WispSettings)[] }[] = [
   { id: 'waves', label: 'Waves', keys: ['countMin', 'countMax', 'everyMin', 'everyMax', 'life', 'cooldown', 'ramp'] },
@@ -54,35 +59,29 @@ export interface HazardParts {
 }
 
 /**
- * The world's hazard: which one it has (AuthoredWorld.hazard, chosen in World settings; only its layer is offered,
- * where they are placed) and, in the Hazard dialog beside Ambience, its own settings: for one that can be set off
- * by a cue, whether it comes on its own timer or with each ambience pulse (AuthoredWorld.hazardCues), and the
- * wisps' settings. Changing the hazard removes any of the old one placed.
+ * The world's hazard: which one it has (AuthoredWorld.hazard, chosen in World settings) and, in the Hazard panel
+ * (Hazard in the design menu), what sets it off: for one that can be cued, whether it comes on its own timer or with
+ * each ambience pulse (AuthoredWorld.hazardCues). Below that the panel shows where it is placed (its layer's paths,
+ * edited by its own editor) and, for one with detailed settings (wisps), a Settings button opening the Hazard
+ * dialog. Changing the hazard removes any of the old one placed.
  */
 export class HazardChoice {
   constructor(
     private readonly getData: () => AuthoredWorld,
     private readonly commit: (parts: HazardParts, message: string) => void,
-    private readonly showLayer: (mode: Mode | undefined) => void,
+    private readonly showLayer: (mode: Mode) => void,
   ) {
     const select = el<HTMLSelectElement>('hazard');
     for (const hazard of WORLD_HAZARDS) select.add(new Option(HAZARDS[hazard].label, hazard));
     select.addEventListener('change', () => this.setHazard(select.value));
     el('hazard-cue').addEventListener('change', () => this.setCue(el<HTMLSelectElement>('hazard-cue').value));
-    el('hazard-button').addEventListener('click', () => el<HTMLDialogElement>('hazard-dialog').showModal());
-    // A hazard placed on a layer: the dialog closes onto that layer.
-    el('hazard-place').addEventListener('click', () => {
-      const layer = this.getData().hazard && HAZARDS[this.getData().hazard as WorldHazard].layer;
-      el<HTMLDialogElement>('hazard-dialog').close();
-      if (layer) el(`mode-${layer}`).click();
-    });
-    this.addTab('general', 'General');
+    el('hazard-settings').addEventListener('click', () => el<HTMLDialogElement>('hazard-dialog').showModal());
     this.buildWispSettings();
-    this.showGroup('general');
+    this.showGroup('');
   }
 
   /** The group of settings the dialog shows. */
-  private group = 'general';
+  private group = '';
 
   /** Wisps are placed nowhere; their settings (gameplay/hazards/wisps/wispInfo.ts) are edited here instead. */
   private buildWispSettings(): void {
@@ -189,7 +188,7 @@ export class HazardChoice {
     );
   }
 
-  /** Shows the world's hazard in the dialog, and offers only its layer. */
+  /** Shows the world's hazard in the panel and the dialog, and moves to its layer while Hazard is being designed. */
   refresh(): void {
     const data = this.getData();
     const hazard = data.hazard;
@@ -200,6 +199,8 @@ export class HazardChoice {
     el<HTMLSelectElement>('hazard-cue').value = cue ?? '';
     const placed = (data.hazards ?? []).length;
     const layerName = hazard && HAZARDS[hazard].layerName;
+    el('hazard-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
+    el('hazard-none').hidden = !!hazard;
     el('hazard-hint').textContent = !hazard
       ? ''
       : cue === 'pulse' && !data.ambience
@@ -208,24 +209,17 @@ export class HazardChoice {
           ? 'They come out anywhere in the ball area (never near the paddle). Settings left as they are follow the game defaults.'
           : placed
             ? ''
-            : `None placed yet: place them under the ${layerName} layer.`;
-    for (const name of WORLD_HAZARDS) {
-      const layer = HAZARDS[name].layer;
-      if (layer) el(`mode-${layer}`).hidden = name !== hazard;
-    }
-    this.showLayer(hazard ? HAZARDS[hazard].layer : undefined);
-    const button = el<HTMLButtonElement>('hazard-button');
-    button.disabled = !hazard;
-    button.title = hazard
-      ? `${HAZARDS[hazard].label}: their settings`
-      : 'This world has no hazard: choose one in World settings (⋯)';
+            : `None placed yet: draw them below.`;
+    this.showLayer(hazardLayer(hazard));
+    // Detailed settings (the dialog) only for a hazard that has some.
+    const tabs = [...el('hazard-groups').querySelectorAll<HTMLElement>('[data-hazard]')];
+    for (const tab of tabs) tab.hidden = tab.dataset.hazard !== hazard;
+    const hasSettings = tabs.some((tab) => !tab.hidden);
+    const button = el<HTMLButtonElement>('hazard-settings');
+    button.hidden = !hasSettings;
+    button.title = hazard ? `${HAZARDS[hazard].label}: their detailed settings` : '';
     el('hazard-dialog-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
-    if (!hazard) el<HTMLDialogElement>('hazard-dialog').close();
-    const place = el('hazard-place');
-    place.hidden = !layerName;
-    place.textContent = layerName ? `Place them on the ${layerName} layer` : '';
-    for (const tab of el('hazard-groups').querySelectorAll<HTMLElement>('[data-hazard]'))
-      tab.hidden = tab.dataset.hazard !== hazard;
+    if (!hasSettings) el<HTMLDialogElement>('hazard-dialog').close();
     this.showGroup(this.group);
     if (hazard === 'wisps') {
       const settings = { ...WISP_DEFAULTS, ...this.wispDef() } as unknown as Record<string, unknown>;
@@ -255,8 +249,8 @@ export class HazardChoice {
       !next
         ? 'This world now has no hazard.'
         : layerName
-          ? `This world now has ${HAZARDS[next].label.toLowerCase()}: place them under the ${layerName} layer.`
-          : `This world now has ${HAZARDS[next].label.toLowerCase()}: tune them under the Hazard button.`,
+          ? `This world now has ${HAZARDS[next].label.toLowerCase()}: place them with Hazard in the design menu.`
+          : `This world now has ${HAZARDS[next].label.toLowerCase()}: tune them with Hazard in the design menu.`,
     );
   }
 
