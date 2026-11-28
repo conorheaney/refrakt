@@ -117,6 +117,12 @@ body:not([data-tool=level]) #grid { visibility: hidden; }
 .area-line { fill: none; stroke: #88dcff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .area-line.paddle { stroke: #a5edbd; }
 .area-line.drain { stroke: #ffc17b; stroke-dasharray: 7 6; }
+/* The ball area's drain, drawn over its outline so it can't be hidden by it: a soft amber glow under bold dashes,
+   and a label on its inner side. None of it takes the pointer (the edge beneath stays grabbable). */
+.drain-glow { fill: none; stroke: #ffb347; stroke-width: 12; stroke-opacity: .28; stroke-linecap: round; pointer-events: none; }
+.drain-line { fill: none; stroke: #ffc46b; stroke-width: 4; stroke-dasharray: 12 8; stroke-linecap: round; pointer-events: none; }
+.drain-label { fill: #ffd28a; font-size: 15px; font-weight: 700; letter-spacing: .16em; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: #1a1206; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+#drain-info.warn { color: #ffcf8a; border-left: 3px solid #ffb347; padding-left: 10px; }
 .lane-guide { stroke: #a5edbd; stroke-dasharray: 3 5; stroke-width: 1; }
 body.no-guides .cell { border-color: transparent; }
 body.no-guides[data-tool=level] #areas { visibility: hidden; }
