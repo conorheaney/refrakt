@@ -55,6 +55,50 @@ let scarabs: ScarabEditor | undefined;
 let ambience: AmbienceEditor | undefined;
 let hazardChoice: HazardChoice | undefined;
 const paletteButtons: HTMLButtonElement[] = [];
+/** What is being designed (the design menu, see setIntent), and which play area Arena shows. */
+type Intent = 'level' | 'arena' | 'ambience' | 'hazard';
+const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard'];
+let arenaMode: 'ball' | 'paddle' = 'ball';
+
+/**
+ * What was being worked on when the editor was last open (this browser): the world (by its file), the level, the
+ * design menu's choice, Arena's play area and the guides. Restored when the editor opens; unsaved changes are not
+ * part of it (a world that was never saved reopens as the most recently saved one).
+ */
+interface Session {
+  world?: string;
+  level?: number;
+  intent?: Intent;
+  arena?: 'ball' | 'paddle';
+  guides?: boolean;
+}
+const SESSION_KEY = 'refrakt.editor-session';
+function readSession(): Session {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(SESSION_KEY) ?? '{}');
+    return value && typeof value === 'object' ? (value as Session) : {};
+  } catch {
+    return {};
+  }
+}
+const lastSession = readSession();
+/** Until the last session has been restored, nothing is saved over it. */
+let restoring = true;
+function saveSession(): void {
+  if (restoring) return;
+  const session: Session = {
+    world: currentFile?.filename,
+    level: selected,
+    intent: (document.body.dataset.intent as Intent | undefined) ?? 'level',
+    arena: arenaMode,
+    guides: !document.body.classList.contains('no-guides'),
+  };
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Private mode or storage full: the session just isn't remembered.
+  }
+}
 
 function status(message: string, error = false): void {
   el('status').textContent = message;
@@ -222,6 +266,7 @@ function render(): void {
   el<HTMLButtonElement>('redo').disabled = redo.length === 0;
   el('dirty').textContent = dirty ? 'Unsaved changes' : 'Saved in game folder';
   refreshLayers();
+  saveSession();
 }
 function paint(index: number, symbol: string): void {
   const row = Math.floor(index / GRID.cols);
@@ -636,9 +681,10 @@ window.addEventListener('beforeunload', (event) => {
 
 // ------------------------------------------------------------------ the world dialog and view toggles
 el('world-button').addEventListener('click', () => el<HTMLDialogElement>('world-dialog').showModal());
-el('guides-toggle').addEventListener('change', () =>
-  document.body.classList.toggle('no-guides', !el<HTMLInputElement>('guides-toggle').checked),
-);
+el('guides-toggle').addEventListener('change', () => {
+  document.body.classList.toggle('no-guides', !el<HTMLInputElement>('guides-toggle').checked);
+  saveSession();
+});
 function setHudHidden(hidden: boolean): void {
   document.body.classList.toggle('hud-hidden', hidden);
   el('show-hud').hidden = !hidden;
@@ -677,6 +723,7 @@ ambience = new AmbienceEditor(scene, () => data, commitAmbience, previewAmbience
 areas.onModeChange = () => {
   if (areas.mode === 'ball' || areas.mode === 'paddle') arenaMode = areas.mode;
   refreshLayers();
+  saveSession();
 };
 
 // ------------------------------------------------------------------ the design menu
@@ -685,34 +732,50 @@ areas.onModeChange = () => {
  * takes the pointer for its layer. Level paints the level's bricks; Arena shapes the ball and paddle areas (the
  * last one used); Ambience draws the ambience's lines; Hazard sets what sets off the world's hazard and places it.
  */
-type Intent = 'level' | 'arena' | 'ambience' | 'hazard';
-let arenaMode: 'ball' | 'paddle' = 'ball';
 function setIntent(intent: Intent): void {
   el<HTMLSelectElement>('intent').value = intent;
   document.body.dataset.intent = intent;
   const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(data.hazard) : intent;
   areas?.setMode(mode);
+  saveSession();
 }
 el('intent').addEventListener('change', () => setIntent(el<HTMLSelectElement>('intent').value as Intent));
-setIntent('level');
+// Back to what was being worked on last time: the design menu's choice, Arena's area and the guides now; the world
+// and level once the world list has loaded.
+if (lastSession.arena === 'ball' || lastSession.arena === 'paddle') arenaMode = lastSession.arena;
+if (lastSession.guides === false) {
+  el<HTMLInputElement>('guides-toggle').checked = false;
+  document.body.classList.add('no-guides');
+}
+setIntent(INTENTS.includes(lastSession.intent as Intent) ? (lastSession.intent as Intent) : 'level');
 render();
-// Opens on the most recently saved world in the game folder (a new one if there are none).
+// Opens on the world last worked on, or else the most recently saved one (a new one if there are none).
 void refreshLibrary()
   .then(() => {
-    const latest = fileLibrary[0];
-    if (latest && !currentFile && undo.length === 0) {
-      replace(latest.world, true, latest);
+    const last = fileLibrary.find((file) => file.filename === lastSession.world);
+    const open = last ?? fileLibrary[0];
+    if (open && !currentFile && undo.length === 0) {
+      replace(open.world, true, open);
+      if (last && typeof lastSession.level === 'number') selectLevel(lastSession.level);
+      const intent = el<HTMLSelectElement>('intent').selectedOptions[0]?.textContent ?? 'Level';
       status(
-        `Opened ${latest.world.world.name}, the most recently saved world. Pick another from the world list at the top.`,
+        last
+          ? `Back where you left off: ${open.world.world.name}, level ${selected + 1}, ${intent}.`
+          : `Opened ${open.world.world.name}, the most recently saved world. Pick another from the world list at the top.`,
       );
     }
   })
-  .catch(report);
+  .catch(report)
+  .finally(() => {
+    restoring = false;
+    saveSession();
+  });
 scene
   .init()
   .then(() => {
     scene.sync(data, selected);
-    if (!el('status').classList.contains('error'))
+    // Only over the loading message: not over an error, or over where the world list reopened.
+    if (!el('status').classList.contains('error') && el('status').textContent?.startsWith('Loading'))
       status('Paint bricks on the scene, or pick Arena in the design menu to shape where the ball and paddle can go.');
   })
   .catch((error: unknown) =>
