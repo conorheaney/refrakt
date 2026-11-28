@@ -31,35 +31,61 @@ const BEHIND_LAYERS: readonly (readonly [number, number])[] = [
 /** The depth of fog in front of the play, which its visibility is worked out from. */
 const FRONT_DEPTH = FRONT_LAYERS.reduce((sum, [, depth]) => sum + depth, 0);
 /**
- * How much of the bricks, paddle and ball the fog in front of them covers on average (0-1), in the calm and in a
- * full fog bank, at normal thickness; and the most a thick patch covers anywhere, in the calm and in a full bank,
- * so the game stays playable. The fog behind the play is thinner per unit of depth (BEHIND), so the room reads as
- * deep but the painted scenery still shows through.
+ * How much of the bricks, paddle and ball the fog in front of them covers on average (0-1) is the world's to choose,
+ * in the calm and in a full fog bank (its min and max thickness, fog/fogInfo.ts). A thick patch covers more than
+ * that: what shows through it is what shows through the fog along its line (where it lies thickest, LOFT) to the
+ * power PATCH_SPREAD, up to PATCH_LIMIT. The fog behind the play is
+ * thinner per unit of depth (BEHIND), so the room reads as deep but the painted scenery still shows through.
  */
-const COVER_CALM = 0.35;
-const COVER_BANK = 0.65;
-const PATCH_MAX_CALM = 0.65;
-const PATCH_MAX_BANK = 0.9;
+const PATCH_SPREAD = 2.3;
+const PATCH_LIMIT = 0.98;
 const BEHIND = 0.3;
 /** Density (per unit of depth, averaged over the patches) that gives a cover over the fog in front of the play. */
 const densityFor = (cover: number): number => -Math.log(1 - cover) / FRONT_DEPTH;
 /**
  * The patches: where the noise rises from `low` to `high` the fog thickens from almost nothing to full, in the calm
- * and in a full bank (lower: more of the scene is in a patch). SEEP is the thin fog left between patches.
+ * and in a full bank (lower: more of the scene is in a patch). It thickens slowly at a patch's edge and keeps
+ * thickening all the way in (patchShape), so a patch has no even core and no rim: it fades into the mist round it
+ * rather than reading as a shape. SEEP is the thin fog left between patches; past a
+ * cover of SEEP_FROM the fog evens out, the gaps filling in, so the thickest fog hides the whole scene, not just
+ * the patches.
  */
 const PATCH_CALM = { low: 0.36, high: 0.74 } as const;
 const PATCH_BANK = { low: 0.26, high: 0.64 } as const;
-const SEEP = 0.18;
+const SEEP = 0.3;
+const SEEP_FROM = 0.65;
+/** How thick a patch is (0-1) at `t` of the way from its edge to its thickest. */
+const patchShape = (t: number): number => t * t;
+/** The thin fog between patches (relative to a full patch's) where the fog covers `cover` on average. */
+const seepFor = (cover: number): number => SEEP + 8 * Math.max(0, cover - SEEP_FROM) ** 2;
 /**
- * Fog lies in long, low banks: its patches are this much wider than tall. It is mostly the coarse noise, with a
- * little fine detail (NOISE_MIX of it coarse): more detail would read as smoke.
+ * Fog lies low and wide: its patches are a little wider than tall (more, and thin fog reads as streaks). It is
+ * mostly the coarse noise, with a little fine detail (NOISE_MIX of it coarse): more detail would read as smoke. WARP
+ * bends the patches' shapes with a third look-up, so they come out wispy and irregular rather than as round blobs.
  */
 const NOISE_MIX = 0.82;
 /** How much wider than tall the fog's patches are. */
-const STRETCH = 2.6;
+const STRETCH = 1.6;
+const WARP = 0.3;
 
-/** How far above its line the fog fills (world units): from the floor to the top of the scene for a floor line. */
+/**
+ * The height above its line the fog's average is reckoned over (world units): the floor to the top of the scene
+ * for a floor line. The fog has no top edge: it fades out with height (LOFT).
+ */
 const FILL = 24;
+/**
+ * How unevenly the fog reaches up (world units): a slow, drifting noise raises and lowers the height it thins from
+ * by up to about this much either way, so its top is ragged mist rather than a level line.
+ */
+const RAGGED = 7;
+/**
+ * Fog lies low: it is thickest along its line and thins with height above it, halving every LOFT·ln2 world units
+ * where the fog is thinnest. The thicker the fog the higher it reaches (LOFT over what shows through it to the power
+ * LOFT_GROWTH), so a light mist hugs the ground and the thickest fog fills the scene almost evenly. The same amount of
+ * fog is there however it is spread, so the world's thickness still says how much of the scene it veils.
+ */
+const LOFT = 12;
+const LOFT_GROWTH = 1.2;
 /** How far beyond a path's ends its fog reaches, fading out (world units). */
 const REACH = 5;
 /** The most paths fog takes (FOG.paths.max). */
@@ -133,27 +159,32 @@ uniform float uDir;
 uniform vec2 uPatchCalm;
 uniform vec2 uPatchBank;
 uniform vec2 uPatchMean;
+uniform vec2 uSeep;
 uniform vec4 uPaths[${PATHS}];
+uniform float uLoft;
+uniform float uLoftScale;
 uniform int uPathCount;
 uniform vec3 uColor;
 uniform vec3 uShade;
 
 /**
- * Where there is fog at all, 0-1: above each path, out to a little past its ends (soft-edged). p is where the line
- * of sight crosses the paths' plane (the play, z = 0), as the paths are drawn on it in the editor: so the fog fills
- * everything that shows above a line at every depth. (Tested at each depth instead, the lines of sight behind the
+ * How much fog there is here relative to the fog's average, zero where there is none: above each path, out to a
+ * little past its ends (soft-edged), thinning with height above the line (uLoft; uLoftScale keeps the average as it
+ * was). p is where the line of sight crosses the paths' plane (the play, z = 0), as the paths are drawn on it in the
+ * editor: so the fog fills everything that shows above a line at every depth. (Tested at each depth instead, the lines of sight behind the
  * paddle, which the camera looks down on, would pass under a floor line within a few units and find no fog there.)
  */
-float region(vec3 p) {
+float region(vec3 p, float jag) {
   float m = 0.0;
   for (int i = 0; i < ${PATHS}; i++) {
     if (i >= uPathCount) break;
     vec4 r = uPaths[i];
     float across = smoothstep(r.x - ${REACH.toFixed(1)}, r.x, p.x) * smoothstep(r.y + ${REACH.toFixed(1)}, r.y, p.x);
-    float up = smoothstep(r.z - 1.5, r.z + 0.5, p.y) * (1.0 - smoothstep(r.z + ${(FILL - 4).toFixed(1)}, r.z + ${FILL.toFixed(1)}, p.y));
-    m = max(m, across * up);
+    float up = smoothstep(r.z - 1.5, r.z + 0.5, p.y);
+    float above = p.y - r.z + (jag - 0.5) * ${(RAGGED * 2).toFixed(1)};
+    m = max(m, across * up * exp(-max(0.0, above) / uLoft));
   }
-  return m;
+  return m * uLoftScale;
 }
 
 /** How far a fog bank has thickened the fog at x, 0-1: it rolls in from one side. */
@@ -166,19 +197,24 @@ float bankAt(float x) {
 /**
  * The fog's density at p (per unit of depth), patchy: dense patches with thin fog between, drifting on the wind.
  * A bank makes the patches bigger and denser; averaged over the patches it is uDensity in the calm and
- * uBankDensity in a full bank (uPatchMean evens out what the patch shapes average), within the fog's region m
- * (region()). n is the noise, for shading.
+ * uBankDensity in a full bank (uPatchMean evens out what the patch shapes average, uSeep the thin fog between
+ * them), within the fog's region m (region()). n is the noise, for shading.
  */
 float density(vec3 p, float m, out float n) {
   // Stretched sideways: fog lies in long, low banks rather than piling up in puffs like smoke or cloud.
   vec3 q = (p - uWind) / vec3(${(BILLOW * Math.sqrt(STRETCH)).toFixed(1)}, ${(BILLOW / Math.sqrt(STRETCH)).toFixed(1)}, ${BILLOW.toFixed(1)});
+  float w = texture(uNoise, q * 1.7 + vec3(0.37, 0.61, uTime * 0.009)).r - 0.5;
+  q += vec3(w, -w * 0.6, 0.0) * ${WARP.toFixed(2)};
   float n1 = texture(uNoise, q + vec3(0.0, 0.0, uTime * 0.006)).r;
   float n2 = texture(uNoise, q * 2.2 + vec3(0.0, 0.0, -uTime * 0.011) + (n1 - 0.5) * 0.25).r;
   n = n1 * ${NOISE_MIX.toFixed(2)} + n2 * ${(1 - NOISE_MIX).toFixed(2)};
   float b = bankAt(p.x);
   vec2 edge = mix(uPatchCalm, uPatchBank, b);
-  float clump = ${SEEP.toFixed(2)} + smoothstep(edge.x, edge.y, n);
-  return mix(uDensity, uBankDensity, b) * clump / mix(uPatchMean.x, uPatchMean.y, b) * m;
+  float seep = mix(uSeep.x, uSeep.y, b);
+  // patchShape: slow to thicken at the edge, thickest at the heart.
+  float t = clamp((n - edge.x) / (edge.y - edge.x), 0.0, 1.0);
+  float clump = seep + t * t;
+  return mix(uDensity, uBankDensity, b) * clump / (seep + mix(uPatchMean.x, uPatchMean.y, b)) * m;
 }
 
 /** Henyey-Greenstein, relative to light scattered evenly: how much light is scattered at this angle (cosine). */
@@ -233,7 +269,10 @@ void main() {
   vec3 color = vec3(0.0);
   float tau = 0.0;
   // Whether this pixel shows above a fog line: the same at every depth along it.
-  float m = region(along(0.0));
+  vec3 here = along(0.0);
+  // How far up the fog reaches here (RAGGED): a slow noise drifting with the fog.
+  float jag = texture(uNoise, (here - uWind) / vec3(20.0, 9.0, 28.0) + vec3(0.5, 0.5, uTime * 0.004)).r;
+  float m = region(here, jag);
   if (m <= 0.0) discard;
   ${layers
     .map(
@@ -309,16 +348,15 @@ interface Ghost {
 }
 
 /**
- * Fog: a body of fog filling the scene above the fog's paths, evenly from low to high, drawn in two slices
- * through one drifting 3D noise volume (FRONT_LAYERS, BEHIND_LAYERS), so it moves with true depth and parallax, wraps
- * round the bricks and veils the distance. Patches of it drift from side to side across the bricks, veiling them as
- * they pass (about a third of them on average in the calm, a thick patch up to two thirds). Ghost lights glow
- * from within it; the ball has no effect on it, nor it on the ball beyond veiling it. Its colour and thickness are the
- * world's to choose (AmbienceSettings.options). It sounds like a whistling, droning wind with a bell tolling far
- * off now and then, and a lone ghost light sometimes drifts through the fog far behind. Its pulse: a foghorn
- * sounds and a fog bank rolls in from one side, its patches faster, bigger and thicker (two thirds of the bricks
- * veiled on average, the thickest patches up to nine tenths), while the backdrop darkens, ghost lights drift through it, and
- * whispers pass from one side to the other.
+ * Fog: a body of fog above the fog's paths, lying thickest along them and thinning raggedly with height (LOFT,
+ * RAGGED), drawn in two slices through one drifting 3D noise volume (FRONT_LAYERS, BEHIND_LAYERS), so it moves with
+ * true depth and parallax, wraps round the bricks and veils the distance. Soft patches of it drift from side to side,
+ * veiling the bricks as they pass. Ghost lights glow from within it; the ball has no effect on it, nor it on the
+ * ball beyond veiling it. Its colour, and how thick it is in the calm and in a full bank (from none to almost hiding
+ * the scene), are the world's to choose (AmbienceSettings.options). It sounds like a whistling, droning wind with a
+ * bell tolling far off now and then, and a lone ghost light sometimes drifts through the fog far behind. Its pulse:
+ * a foghorn sounds and a fog bank rolls in from one side, its patches faster, bigger and thicker, while the backdrop
+ * darkens, ghost lights drift through it, and whispers pass from one side to the other.
  */
 export class Fog extends Ambience {
   static readonly info = FOG;
@@ -334,16 +372,19 @@ export class Fog extends Ambience {
     uCam: { value: new THREE.Vector3() },
     uTime: { value: 0 },
     uWind: { value: new THREE.Vector3() },
-    uDensity: { value: densityFor(COVER_CALM) },
-    uBankDensity: { value: densityFor(COVER_BANK) },
+    uDensity: { value: 0 },
+    uBankDensity: { value: 0 },
     uSurge: { value: 0 },
     uFront: { value: 0 },
     uDir: { value: 1 },
     uPatchCalm: { value: new THREE.Vector2(PATCH_CALM.low, PATCH_CALM.high) },
     uPatchBank: { value: new THREE.Vector2(PATCH_BANK.low, PATCH_BANK.high) },
     uPatchMean: { value: new THREE.Vector2(1, 1) },
+    uSeep: { value: new THREE.Vector2(SEEP, SEEP) },
     uPaths: { value: this.regionsNow },
     uPathCount: { value: 0 },
+    uLoft: { value: LOFT },
+    uLoftScale: { value: 1 },
     uColor: { value: new THREE.Color() },
     uShade: { value: new THREE.Color() },
   };
@@ -379,9 +420,8 @@ export class Fog extends Ambience {
   private creep = 0;
   /** The way the wind blows: 1 to the right, -1 to the left (set by each fog bank). */
   private windDir: 1 | -1 = 1;
-  /** The world's colour and thickness for its fog (1: normal). */
+  /** The world's colour for its fog. */
   private readonly baseColor = new THREE.Color();
-  private thickness = 1;
   /** How thick the fog bank is right now, 0 (none) to 1. */
   private surgeNow = 0;
   private surgePeak = 0;
@@ -446,16 +486,38 @@ export class Fog extends Ambience {
 
   /**
    * How much of the bricks, paddle and ball the fog in front of them covers on average where a bank has arrived
-   * (0-1): COVER_CALM in the calm and COVER_BANK in a full bank at normal thickness.
+   * (0-1): the world's min thickness in the calm and its max thickness in a full bank.
    */
   get cover(): number {
     if (!this.active) return 0;
-    return Math.min(this.patchMax, 1 - Math.exp(-this.density() * FRONT_DEPTH));
+    return Math.min(this.patchMax, this.coverNow());
   }
 
-  /** The most a thick patch covers of the bricks, paddle and ball right now. */
+  /**
+   * The most a thick patch covers of the bricks, paddle and ball right now: a patch down by the fog's line, where
+   * the fog lies thickest (LOFT).
+   */
   get patchMax(): number {
-    return PATCH_MAX_CALM + (PATCH_MAX_BANK - PATCH_MAX_CALM) * this.surgeNow;
+    const ground = 1 - Math.exp(-this.density() * FRONT_DEPTH * this.loft().scale);
+    return Math.min(PATCH_LIMIT, 1 - (1 - ground) ** PATCH_SPREAD);
+  }
+
+  /** How high the fog reaches above its lines right now: the height over which it thins by e (LOFT). */
+  get reach(): number {
+    return this.loft().height;
+  }
+
+  private coverNow(): number {
+    return 1 - Math.exp(-this.density() * FRONT_DEPTH);
+  }
+
+  /**
+   * How high the fog reaches right now (LOFT), and how much thicker than its average that makes it along its line,
+   * so it averages the same over its height however far it reaches.
+   */
+  private loft(): { height: number; scale: number } {
+    const height = Math.min(1e4, LOFT / (1 - this.coverNow()) ** LOFT_GROWTH);
+    return { height, scale: FILL / (height * (1 - Math.exp(-FILL / height))) };
   }
 
   /** The way the fog is drifting: 1 to the right, -1 to the left. */
@@ -509,13 +571,15 @@ export class Fog extends Ambience {
     }
   }
 
-  /** The world's colour and thickness for its fog. */
+  /** The world's colour for its fog, and how thick it is in the calm and in a full bank. */
   private applyLook(): void {
     this.baseColor.set(String(ambienceOption(this.settings, 'color')));
-    this.thickness = Number(ambienceOption(this.settings, 'thickness'));
+    const calm = Number(ambienceOption(this.settings, 'minThickness'));
+    const bank = Number(ambienceOption(this.settings, 'maxThickness'));
     const u = this.uniforms;
-    u.uDensity.value = densityFor(COVER_CALM) * this.thickness;
-    u.uBankDensity.value = densityFor(COVER_BANK) * this.thickness;
+    u.uDensity.value = densityFor(calm);
+    u.uBankDensity.value = densityFor(bank);
+    u.uSeep.value.set(seepFor(calm), seepFor(bank));
   }
 
   /** The fog's density right now where a bank has arrived (per unit of depth, in front of the play, averaged). */
@@ -590,6 +654,9 @@ export class Fog extends Ambience {
     u.uTime.value = this.time;
     u.uWind.value.set(this.drift, this.creep, 0);
     u.uSurge.value = this.surgeNow;
+    const loft = this.loft();
+    u.uLoft.value = loft.height;
+    u.uLoftScale.value = loft.scale;
     u.uFront.value = front;
     // A thick patch never covers more than patchMax of the play.
     this.front.uSliceMax.value = this.patchMax;
@@ -820,8 +887,8 @@ function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Arr
 }
 
 /**
- * What the patch shape (SEEP plus the noise's rise from `low` to `high`) averages over the noise, sampling it as the
- * fog does: a coarse and a fine look-up at unrelated places, mixed as the fog mixes them (NOISE_MIX).
+ * What the patch shape (the noise's rise from `low` to `high`, the seep between patches left out) averages over the
+ * noise, sampling it as the fog does: a coarse and a fine look-up at unrelated places, mixed as the fog mixes them (NOISE_MIX).
  */
 function patchMean(data: Uint8Array, patch: { readonly low: number; readonly high: number }): number {
   let sum = 0;
@@ -832,7 +899,7 @@ function patchMean(data: Uint8Array, patch: { readonly low: number; readonly hig
         data[Math.floor(Math.random() * data.length)] * (1 - NOISE_MIX)) /
       255;
     const t = Math.min(1, Math.max(0, (n - patch.low) / (patch.high - patch.low)));
-    sum += SEEP + smooth(t);
+    sum += patchShape(t);
   }
   return sum / samples;
 }

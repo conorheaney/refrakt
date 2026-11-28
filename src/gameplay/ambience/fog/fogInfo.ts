@@ -3,6 +3,12 @@ import type { AmbienceInfo } from '../ambiences';
 /** The fog's usual colour, a cool slate grey: moody rather than washed-out, still pale enough to read as fog. */
 export const FOG_COLOR = '#a3b2bc';
 
+/**
+ * The most fog can veil of the scene (0-1) at its thickest: almost all of it, the bricks and ball barely showing.
+ * Thickness is how much of the bricks, paddle and ball the fog in front of them veils on average.
+ */
+export const FOG_THICKEST = 0.97;
+
 /** What fog is (gameplay/ambience/fog/Fog.ts is what it does): headless, for the simulation, validation and the editor. */
 export const FOG: AmbienceInfo = {
   label: 'Fog',
@@ -16,8 +22,37 @@ export const FOG: AmbienceInfo = {
   every: [26, 44],
   options: [
     { key: 'color', label: 'Colour', type: 'color', default: FOG_COLOR },
-    { key: 'thickness', label: 'Thickness', type: 'range', min: 0.3, max: 1.8, step: 0.05, default: 1, percent: true },
+    // Between fog banks, and in a full one: from no fog at all to almost none of the scene showing. A new world's
+    // fog is clear between banks, and a bank brings a light mist.
+    {
+      key: 'minThickness',
+      label: 'Min thickness',
+      type: 'range',
+      min: 0,
+      max: FOG_THICKEST,
+      step: 0.01,
+      default: 0,
+      percent: true,
+      atMost: 'maxThickness',
+    },
+    {
+      key: 'maxThickness',
+      label: 'Max thickness',
+      type: 'range',
+      min: 0,
+      max: FOG_THICKEST,
+      step: 0.01,
+      default: 0.25,
+      percent: true,
+    },
   ],
+  // Fog used to have one `thickness`, scaling its density (1: normal, which veiled 35% between banks and 65% in one).
+  upgradeOptions: ({ thickness, ...rest }) => {
+    if (typeof thickness !== 'number' || !Number.isFinite(thickness))
+      return thickness === undefined ? rest : { thickness, ...rest };
+    const veil = (normal: number) => Math.min(FOG_THICKEST, Math.round((1 - (1 - normal) ** thickness) * 100) / 100);
+    return { minThickness: veil(0.35), maxThickness: veil(0.65), ...rest };
+  },
   defaultPaths: () => [
     {
       points: [

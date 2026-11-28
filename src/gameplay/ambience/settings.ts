@@ -32,6 +32,26 @@ export function ambienceOption(settings: AmbienceSettings, key: string): string 
 }
 
 /**
+ * These settings with option `key` set to `value`, any setting it must stay below or above (AmbienceOption.atMost)
+ * pushed along with it: dragging a minimum past its maximum takes the maximum with it, and the other way round.
+ */
+export function withAmbienceOption(settings: AmbienceSettings, key: string, value: string | number): AmbienceSettings {
+  const options: Record<string, string | number> = { ...settings.options, [key]: value };
+  if (typeof value === 'number') {
+    for (const option of AMBIENCES[settings.kind].options ?? []) {
+      if (option.type !== 'range' || !option.atMost) continue;
+      const max = option.atMost;
+      const below = Number(options[option.key] ?? option.default);
+      const above = Number(options[max] ?? ambienceOption(settings, max));
+      if (below <= above) continue;
+      if (key === option.key) options[max] = below;
+      else if (key === max) options[option.key] = above;
+    }
+  }
+  return { ...settings, options };
+}
+
+/**
  * A line of 2-8 points drawn along the scenery (a lintel, the top of the frame, a window), its corners rounded
  * by `radius` (engine/core/paths.ts). Points are on the plane at the ambience's path depth (AmbienceInfo.paths).
  */
@@ -83,8 +103,9 @@ function validateOptions(kind: AmbienceKind, value: unknown): Record<string, str
   if (value === undefined) return undefined;
   const info = AMBIENCES[kind];
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid ambience settings.');
+  const saved = value as Record<string, unknown>;
   const out: Record<string, string | number> = {};
-  for (const [key, v] of Object.entries(value)) {
+  for (const [key, v] of Object.entries(info.upgradeOptions?.(saved) ?? saved)) {
     const option = info.options?.find((o) => o.key === key);
     if (!option) throw new Error(`${info.label} has no setting "${key}".`);
     if (option.type === 'color') {
@@ -98,6 +119,14 @@ function validateOptions(kind: AmbienceKind, value: unknown): Record<string, str
         );
       out[key] = v;
     }
+  }
+  for (const option of info.options ?? []) {
+    if (option.type !== 'range' || !option.atMost) continue;
+    const max = info.options?.find((o) => o.key === option.atMost);
+    if (Number(out[option.key] ?? option.default) > Number(out[option.atMost] ?? max?.default))
+      throw new Error(
+        `${info.label}'s ${option.label.toLowerCase()} can't be more than its ${max?.label.toLowerCase() ?? option.atMost}.`,
+      );
   }
   return Object.keys(out).length ? out : undefined;
 }

@@ -30,6 +30,8 @@ export interface AmbienceInfo {
   defaultPaths(ball: BallArea): AmbiencePath[];
   /** Settings a world can give this ambience in the editor (its colour, how thick it is); none if absent. */
   readonly options?: readonly AmbienceOption[];
+  /** Turns settings saved by an older version of this ambience into its current ones (before they are validated). */
+  upgradeOptions?(saved: Record<string, unknown>): Record<string, unknown>;
 }
 
 /**
@@ -48,6 +50,8 @@ export type AmbienceOption =
       readonly default: number;
       /** Shown as a percentage of 1 in the editor. */
       readonly percent?: boolean;
+      /** The key of another range setting this one may not be above (a minimum's maximum). */
+      readonly atMost?: string;
     };
 
 /**

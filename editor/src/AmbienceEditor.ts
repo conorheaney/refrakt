@@ -5,6 +5,7 @@ import {
   PATH_POINTS,
   PULSE_SECONDS,
   validateAmbience,
+  withAmbienceOption,
   type AmbienceSettings,
 } from '../../src/gameplay/ambience/settings';
 import { isAmbienceKind, AMBIENCE_KINDS, AMBIENCES } from '../../src/gameplay/ambience/ambiences';
@@ -218,12 +219,23 @@ export class AmbienceEditor {
     const read = (): string | number => (option.type === 'range' ? Number(input.value) : input.value);
     const withValue = (): AmbienceSettings | undefined => {
       const ambience = this.getData().ambience;
-      return ambience && validateAmbience({ ...ambience, options: { ...ambience.options, [option.key]: read() } });
+      return ambience && validateAmbience(withAmbienceOption(ambience, option.key, read()));
     };
     input.addEventListener('input', () => {
       this.showValue(option, read());
       const next = withValue();
-      if (next) this.preview(next);
+      if (!next) return;
+      this.preview(next);
+      // A setting pushed along with this one (a maximum dragged up by its minimum) moves with it.
+      for (const other of AMBIENCES[next.kind].options ?? []) {
+        if (other.key === option.key) continue;
+        const otherInput = el('ambience-options').querySelector<HTMLInputElement>(`[data-option="${other.key}"]`);
+        const value = ambienceOption(next, other.key);
+        if (otherInput && otherInput.value !== String(value)) {
+          otherInput.value = String(value);
+          this.showValue(other, value);
+        }
+      }
     });
     input.addEventListener('change', () => {
       try {

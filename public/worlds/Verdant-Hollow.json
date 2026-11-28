@@ -507,7 +507,8 @@
       24
     ],
     "options": {
-      "thickness": 0.3,
+      "minThickness": 0.12,
+      "maxThickness": 0.27,
       "color": "#f7f7f7"
     }
   }

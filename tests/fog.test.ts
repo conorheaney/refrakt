@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Fog } from '../src/gameplay/ambience/fog/Fog';
-import { FOG_COLOR } from '../src/gameplay/ambience/fog/fogInfo';
-import { validateAmbience } from '../src/gameplay/ambience/settings';
+import { FOG_COLOR, FOG_THICKEST } from '../src/gameplay/ambience/fog/fogInfo';
+import { validateAmbience, withAmbienceOption } from '../src/gameplay/ambience/settings';
 import { DT, settings, ambienceHarness } from './support/ambience';
 
 const FLOOR = [
@@ -13,9 +13,12 @@ const LEDGE = [
   { x: 10, y: 3 },
 ];
 
+/** Fog at 35% between banks and 65% in one: thick enough to see what it does. */
+const NORMAL = { minThickness: 0.35, maxThickness: 0.65 };
+
 function foggy() {
   const h = ambienceHarness('fog');
-  h.ambience.start(settings('fog', [{ points: FLOOR }]));
+  h.ambience.start({ ...settings('fog', [{ points: FLOOR }]), options: NORMAL });
   return h;
 }
 
@@ -49,13 +52,14 @@ it('veils the bricks and paddle about a third in the calm and two thirds in a fo
 it('drifts in patches that grow thicker and faster in a fog bank, the way the bank blows', () => {
   const { ambience, run } = foggy();
   run(1);
-  // A thick patch veils the bricks by up to two thirds in the calm, nine tenths in a full bank.
-  expect(ambience.patchMax).toBeCloseTo(0.65);
+  // Down by its line, where the fog lies thickest, a thick patch veils about four fifths in the calm and nearly
+  // all in a full bank.
+  expect(ambience.patchMax).toBeCloseTo(0.82, 2);
   ambience.pulse();
   let most = 0;
   run(10, true, () => (most = Math.max(most, ambience.patchMax)));
-  expect(most).toBeGreaterThan(0.85);
-  expect(most).toBeLessThanOrEqual(0.9);
+  expect(most).toBeGreaterThan(0.9);
+  expect(most).toBeLessThanOrEqual(0.98);
   // The wind blows from the side the bank came in from, and keeps blowing that way after it.
   const wind = ambience.wind;
   run(20);
@@ -70,36 +74,107 @@ it('drifts in patches that grow thicker and faster in a fog bank, the way the ba
   expect(winds.size).toBe(2);
 });
 
-it("takes the world's colour and thickness", () => {
+it("takes the world's colour, and its thickness in the calm and in a full bank", () => {
   const { ambience, run } = foggy();
   run(1);
   expect(ambience.color).toBe(FOG_COLOR);
-  ambience.start({ ...settings('fog', [{ points: FLOOR }]), options: { color: '#88aa66', thickness: 1.5 } });
+  ambience.start({
+    ...settings('fog', [{ points: FLOOR }]),
+    options: { color: '#88aa66', minThickness: 0.2, maxThickness: 0.8 },
+  });
   expect(ambience.color).toBe('#88aa66');
-  // Half as thick again is half as dense again: what shows through is 0.65 to the power 1.5.
-  expect(ambience.cover).toBeCloseTo(1 - 0.65 ** 1.5);
+  expect(ambience.cover).toBeCloseTo(0.2);
   expect(ambience.regions).toEqual([{ left: -18, right: 18, y: -10 }]);
-  // However thick, a patch never covers more than the game can be played through.
-  ambience.start({ ...settings('fog', [{ points: FLOOR }]), options: { thickness: 1.8 } });
   ambience.pulse();
   let most = 0;
   run(25, true, () => (most = Math.max(most, ambience.cover)));
-  expect(most).toBeLessThanOrEqual(0.9);
+  expect(most).toBeGreaterThan(0.75);
+  expect(most).toBeLessThanOrEqual(0.8);
+  expect(ambience.cover).toBeCloseTo(0.2);
+});
+
+it('lies low when thin and reaches higher the thicker it is, filling the scene when thickest', () => {
+  const { ambience, run } = foggy();
+  const reach = (thickness: number) => {
+    ambience.start({
+      ...settings('fog', [{ points: FLOOR }]),
+      options: { minThickness: thickness, maxThickness: thickness },
+    });
+    run(DT);
+    return ambience.reach;
+  };
+  const mist = reach(0.05);
+  expect(mist).toBeLessThan(15);
+  expect(reach(0.35)).toBeGreaterThan(mist);
+  expect(reach(0.65)).toBeGreaterThan(reach(0.35));
+  // Thinning by e over hundreds of units: as good as even over the scene's two dozen.
+  expect(reach(0.97)).toBeGreaterThan(500);
+});
+
+it('ranges from no fog at all to almost hiding the scene', () => {
+  const { ambience, run } = foggy();
+  ambience.start({ ...settings('fog', [{ points: FLOOR }]), options: { minThickness: 0, maxThickness: 0 } });
+  ambience.pulse();
+  run(25, true, () => {
+    expect(ambience.cover).toBe(0);
+    expect(ambience.patchMax).toBe(0);
+  });
+  ambience.start({
+    ...settings('fog', [{ points: FLOOR }]),
+    options: { minThickness: FOG_THICKEST, maxThickness: FOG_THICKEST },
+  });
+  run(1);
+  expect(ambience.cover).toBeCloseTo(FOG_THICKEST);
+  // Even the thickest patch leaves a trace of the play showing.
+  expect(ambience.patchMax).toBeLessThan(1);
+  expect(ambience.patchMax).toBeGreaterThanOrEqual(FOG_THICKEST);
 });
 
 it('saves only the settings fog has, within their ranges', () => {
   const fog = settings('fog', [{ points: FLOOR }]);
-  expect(validateAmbience({ ...fog, options: { color: '#AABBCC', thickness: 0.5 } }).options).toEqual({
+  expect(validateAmbience({ ...fog, options: { color: '#AABBCC', maxThickness: 0.5 } }).options).toEqual({
     color: '#aabbcc',
-    thickness: 0.5,
+    maxThickness: 0.5,
   });
   expect(validateAmbience(fog)).not.toHaveProperty('options');
   expect(() => validateAmbience({ ...fog, options: { color: 'grey' } })).toThrow('colour');
-  expect(() => validateAmbience({ ...fog, options: { thickness: 5 } })).toThrow('between');
+  expect(() => validateAmbience({ ...fog, options: { maxThickness: 0.99 } })).toThrow('between');
+  expect(() => validateAmbience({ ...fog, options: { minThickness: -0.1 } })).toThrow('between');
+  expect(() => validateAmbience({ ...fog, options: { minThickness: 0.5, maxThickness: 0.4 } })).toThrow('more than');
+  // Against the default max thickness (25%) when only the min is saved.
+  expect(() => validateAmbience({ ...fog, options: { minThickness: 0.3 } })).toThrow('more than');
   expect(() => validateAmbience({ ...fog, options: { glow: 1 } })).toThrow('no setting');
-  expect(() => validateAmbience({ ...settings('rain', [{ points: FLOOR }]), options: { thickness: 1 } })).toThrow(
+  expect(() => validateAmbience({ ...settings('rain', [{ points: FLOOR }]), options: { maxThickness: 1 } })).toThrow(
     'no setting',
   );
+});
+
+it('turns the one thickness older worlds saved into a min and max thickness', () => {
+  const fog = settings('fog', [{ points: FLOOR }]);
+  // It scaled the density: 1 was normal (35% in the calm, 65% in a bank), 0.3 much thinner.
+  expect(validateAmbience({ ...fog, options: { thickness: 1, color: '#f7f7f7' } }).options).toEqual({
+    minThickness: 0.35,
+    maxThickness: 0.65,
+    color: '#f7f7f7',
+  });
+  expect(validateAmbience({ ...fog, options: { thickness: 0.3 } }).options).toEqual({
+    minThickness: 0.12,
+    maxThickness: 0.27,
+  });
+  expect(validateAmbience({ ...fog, options: { thickness: 1.8 } }).options).toEqual({
+    minThickness: 0.54,
+    maxThickness: 0.85,
+  });
+  expect(() => validateAmbience({ ...fog, options: { thickness: 'thick' } })).toThrow('no setting');
+});
+
+it('pushes the max thickness up with the min, and the min down with the max', () => {
+  const fog = settings('fog', [{ points: FLOOR }]);
+  expect(withAmbienceOption(fog, 'minThickness', 0.8).options).toEqual({ minThickness: 0.8, maxThickness: 0.8 });
+  const set = { ...fog, options: { minThickness: 0.3, maxThickness: 0.6 } };
+  expect(withAmbienceOption(set, 'maxThickness', 0.2).options).toEqual({ minThickness: 0.2, maxThickness: 0.2 });
+  expect(withAmbienceOption(set, 'maxThickness', 0.9).options).toEqual({ minThickness: 0.3, maxThickness: 0.9 });
+  expect(withAmbienceOption(set, 'color', '#000000').options).toEqual({ ...set.options, color: '#000000' });
 });
 
 it('starts along the floor by default, and plays its drone while it may be heard', () => {
@@ -108,6 +183,8 @@ it('starts along the floor by default, and plays its drone while it may be heard
   expect(audio.wanted).toEqual(new Set(Object.keys(Fog.samples)));
   expect(ambience.regions[0].y).toBeLessThan(-9);
   run(DT);
+  // A new world's fog is clear between banks (and a light mist in one).
+  expect(ambience.cover).toBe(0);
   expect(audio.loops.get('fogDrone')).toBeGreaterThan(0);
   state.soundOn = false;
   run(DT);
