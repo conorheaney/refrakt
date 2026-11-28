@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import jungle from '../public/worlds/Jungle-Ruins-jungle-ruins.json';
+import jungle from '../public/worlds/jungle-ruins.json';
 import { BITE, PADDLE, SIM, SNAKE } from '../src/gameplay/config';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';

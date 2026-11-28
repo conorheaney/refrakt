@@ -11,11 +11,11 @@ The ball's walls come only from the ball area.
 
 Each world is its own ten-level run; the menu lists them in `index.json` order.
 Every world shares one arena, camera, brick grid and paddle; its look comes from
-its embedded background image. `Verdant-Hollow.json` is the original forest
-formations under the name **The Verdant Hollow**, with the tree-arch painting as
+its embedded background image. `verdant-hollow.json` is the original forest
+formations under the name **Verdant Hollow**, with the tree-arch painting as
 its background.
 
-`Frozen-Sanctuary.json` adds a new ten-level campaign using its exported artwork
+`frozen-sanctuary.json` adds a new ten-level campaign using its exported artwork
 and custom collision arena. Its formations progress from First Snow to The
 Eternal Sanctum, increasing breakable durability on every level and introducing
 prisms, explosives, phase bricks, steel obstacles and armour along the way.
@@ -32,8 +32,8 @@ numbers, hyphens or underscores in filenames.
 
 Each file includes ten complete levels, its background and its ball and paddle
 areas; a world with ambience also has its `ambience` settings (which ambience, the
-lines it comes from, how often it pulses and, for fog, its `options`: `color` and
-`thickness`; older files that saved it as `weather`, or
+lines it comes from, how often it pulses and, for fog, its `options`: `color`,
+`minThickness` and `maxThickness`; older files that saved it as `weather`, or
 named the weather on the world, are read too), and a world's hazard is named in `hazard` (`snakes`,
 `icicles` or `scarabs`, placed in `hazards`; or `wisps`, placed nowhere, whose one
 `hazards` entry `{ "kind": "wisps" }` holds any settings that differ from the

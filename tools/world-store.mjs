@@ -34,6 +34,24 @@ export function createWorldStore(root, validate, isComplete) {
       await mkdir(backups, { recursive: true });
     }
   }
+  /**
+   * A new world's file: its name in lower case with its words joined by hyphens (`frozen-sanctuary.json`), and
+   * -2, -3… after it when that is taken (compared ignoring case, as Windows does). No key or id goes in it.
+   */
+  async function newFilename(name) {
+    const base =
+      String(name)
+        .normalize('NFKD')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'world';
+    const taken = new Set((await readdir(directory)).map((file) => file.toLowerCase()));
+    for (let n = 1; ; n++) {
+      const filename = n === 1 ? `${base}.json` : `${base}-${n}.json`;
+      if (filename !== 'index.json' && !taken.has(filename)) return filename;
+    }
+  }
+
   function worldPath(filename) {
     if (typeof filename !== 'string' || !filenamePattern.test(filename)) fail('Invalid world filename.');
     return path.join(directory, filename);
@@ -102,9 +120,7 @@ export function createWorldStore(root, validate, isComplete) {
         if (!request || typeof request !== 'object') fail('Invalid save request.');
         const world = validate(request.world);
         const isNew = request.filename === null;
-        const filename = isNew
-          ? `${world.world.name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'World'}-${world.key}.json`
-          : request.filename;
+        const filename = isNew ? await newFilename(world.world.name) : request.filename;
         const target = worldPath(filename);
         const old = await optionalRead(target);
         if (isNew ? old !== null || request.revision !== null : old === null || request.revision !== hash(old)) {

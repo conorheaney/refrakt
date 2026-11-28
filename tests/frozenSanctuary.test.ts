@@ -1,4 +1,4 @@
-import frozen from '../public/worlds/Frozen-Sanctuary.json';
+import frozen from '../public/worlds/frozen-sanctuary.json';
 import { expect, it } from 'vitest';
 import { validateWorld, unfinishedLevels } from '../src/content/authoredWorlds';
 import { BALL, BRICK_HP, GRID, SIM } from '../src/gameplay/config';

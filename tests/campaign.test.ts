@@ -15,10 +15,10 @@ describe('Campaign', () => {
   it('is what the game plays: the shipped world files, in manifest order', () => {
     expect(SHIPPED_CAMPAIGN.worlds.map((w) => w.def.name)).toEqual([
       'Outer Space',
-      'The Verdant Hollow',
+      'Verdant Hollow',
       'Pharoughs Tomb',
       'Frozen Sanctuary',
-      'Atlantis',
+      'Sunken Citadel',
       'Volcanic Forge',
       'Jungle Ruins',
     ]);

@@ -289,7 +289,7 @@ describe('wisp pull', () => {
 
 describe('wisps in the game', () => {
   it('come out in the Verdant Hollow', () => {
-    const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'The Verdant Hollow');
+    const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Verdant Hollow');
     expect(index).toBeGreaterThanOrEqual(0);
     const world = new World(SHIPPED_CAMPAIGN);
     world.demo = true;
@@ -332,7 +332,7 @@ describe('wisps in the game', () => {
   });
 
   it('come with each fog bank in the Verdant Hollow, not on a timer of their own', () => {
-    const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'The Verdant Hollow');
+    const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Verdant Hollow');
     const world = new World(SHIPPED_CAMPAIGN);
     world.demo = true;
     let pulses = 0;

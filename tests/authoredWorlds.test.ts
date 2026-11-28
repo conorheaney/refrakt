@@ -12,7 +12,7 @@ import {
 } from '../src/content/authoredWorlds';
 import { buildCampaign } from '../src/content/fileWorlds';
 import { validateAmbience, type AmbienceSettings } from '../src/gameplay/ambience/settings';
-import tomb from '../public/worlds/Pharoughs-Tomb.json';
+import tomb from '../public/worlds/pharoughs-tomb.json';
 import { worldEntry } from '../src/content/campaign';
 import { FIELD, GRID } from '../src/gameplay/config';
 import { World } from '../src/gameplay/World';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import forest from '../public/worlds/Verdant-Hollow.json';
-import tomb from '../public/worlds/Pharoughs-Tomb.json';
+import forest from '../public/worlds/verdant-hollow.json';
+import tomb from '../public/worlds/pharoughs-tomb.json';
 import { buildCampaign, loadFileWorlds } from '../src/content/fileWorlds';
 import { parseLevel } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
@@ -13,8 +13,8 @@ it('loads Verdant Hollow from JSON with its painted background, keeping the orig
     return new Response(
       JSON.stringify(
         path.endsWith('index.json')
-          ? ['Verdant-Hollow.json', 'Pharoughs-Tomb.json']
-          : path.endsWith('Verdant-Hollow.json')
+          ? ['verdant-hollow.json', 'pharoughs-tomb.json']
+          : path.endsWith('verdant-hollow.json')
             ? forest
             : tomb,
       ),
@@ -23,10 +23,10 @@ it('loads Verdant Hollow from JSON with its painted background, keeping the orig
   expect(files.warnings).toEqual([]);
   expect(files.worlds).toHaveLength(2);
   expect(files.worlds[0].levels).toEqual(originalLevels);
-  expect(files.worlds[0].world).toEqual({ name: 'The Verdant Hollow', music: 'forest' });
+  expect(files.worlds[0].world).toEqual({ name: 'Verdant Hollow', music: 'forest' });
   expect(files.worlds[0].backgroundImage).toMatch(/^data:image\/jpeg;base64,/);
   const campaign = buildCampaign(files.worlds);
-  expect(campaign.worlds.map((world) => world.def.name)).toEqual(['The Verdant Hollow', 'Pharoughs Tomb']);
+  expect(campaign.worlds.map((world) => world.def.name)).toEqual(['Verdant Hollow', 'Pharoughs Tomb']);
   expect(campaign.levels).toHaveLength(20);
   expect(campaign.runEndLevel(0)).toBe(10);
   const sim = new World(campaign);

@@ -457,7 +457,7 @@ export class UI {
   }
 
   setLevel(index: number, _name: string): void {
-    // Every world shares the HUD; only the label names the world ("Atlantis Level 2").
+    // Every world shares the HUD; only the label names the world ("Sunken Citadel Level 2").
     this.ref('levelLabel').textContent = `${this.campaign.worldDefAt(index).name} Level`;
     this.ref('levelNum').textContent = String(levelNumber(index));
   }

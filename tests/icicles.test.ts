@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import frozen from '../public/worlds/Frozen-Sanctuary.json';
+import frozen from '../public/worlds/frozen-sanctuary.json';
 import { BALL, GRID, ICICLE, PADDLE, SIM } from '../src/gameplay/config';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';

@@ -6,23 +6,23 @@ import { STAGES_PER_WORLD, type WorldDef } from '../../src/content/worlds';
 import { FIELD } from '../../src/gameplay/config';
 import { defaultBallArea, defaultPaddleArea } from '../../src/gameplay/arena/playAreas';
 import index from '../../public/worlds/index.json';
-import verdant from '../../public/worlds/Verdant-Hollow.json';
-import tomb from '../../public/worlds/Pharoughs-Tomb.json';
-import frozen from '../../public/worlds/Frozen-Sanctuary.json';
-import outerSpace from '../../public/worlds/Outer-Space-3f405ebf-2176-424e-8ba4-189416448443.json';
-import atlantis from '../../public/worlds/Atlantis-3b1c5af2-e102-4dcc-97f3-3104fe58995e.json';
-import volcanic from '../../public/worlds/Volcanic-Forge-fa340543-50b4-4485-986f-42b51ec3c7ed.json';
-import jungle from '../../public/worlds/Jungle-Ruins-jungle-ruins.json';
+import verdant from '../../public/worlds/verdant-hollow.json';
+import tomb from '../../public/worlds/pharoughs-tomb.json';
+import frozen from '../../public/worlds/frozen-sanctuary.json';
+import outerSpace from '../../public/worlds/outer-space.json';
+import sunkenCitadel from '../../public/worlds/sunken-citadel.json';
+import volcanic from '../../public/worlds/volcanic-forge.json';
+import jungle from '../../public/worlds/jungle-ruins.json';
 import { CLASSIC_LEVELS } from './classicLevels';
 
 const FILES: Record<string, unknown> = {
-  'Verdant-Hollow.json': verdant,
-  'Pharoughs-Tomb.json': tomb,
-  'Frozen-Sanctuary.json': frozen,
-  'Outer-Space-3f405ebf-2176-424e-8ba4-189416448443.json': outerSpace,
-  'Atlantis-3b1c5af2-e102-4dcc-97f3-3104fe58995e.json': atlantis,
-  'Volcanic-Forge-fa340543-50b4-4485-986f-42b51ec3c7ed.json': volcanic,
-  'Jungle-Ruins-jungle-ruins.json': jungle,
+  'verdant-hollow.json': verdant,
+  'pharoughs-tomb.json': tomb,
+  'frozen-sanctuary.json': frozen,
+  'outer-space.json': outerSpace,
+  'sunken-citadel.json': sunkenCitadel,
+  'volcanic-forge.json': volcanic,
+  'jungle-ruins.json': jungle,
 };
 
 /** The shipped world files, validated, in manifest order. */

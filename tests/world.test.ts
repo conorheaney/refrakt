@@ -35,9 +35,9 @@ function beyondArch(x: number, y: number, margin: number, field: FieldDef): bool
   if (ax <= cornerX || y <= cornerY) return false;
   return Math.hypot(ax - cornerX, y - cornerY) > field.cornerRadius - margin;
 }
-import frozenShieldWorld from '../public/worlds/Frozen-Sanctuary.json';
-import tombShieldWorld from '../public/worlds/Pharoughs-Tomb.json';
-import spaceShieldWorld from '../public/worlds/Outer-Space-3f405ebf-2176-424e-8ba4-189416448443.json';
+import frozenShieldWorld from '../public/worlds/frozen-sanctuary.json';
+import tombShieldWorld from '../public/worlds/pharoughs-tomb.json';
+import spaceShieldWorld from '../public/worlds/outer-space.json';
 import { CLASSIC, classicCampaign } from './support/worlds';
 
 describe('paddle level initialization', () => {

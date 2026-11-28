@@ -113,7 +113,7 @@ export class Campaign {
     return this.worldDefAt(levelIndex).music ?? 'space';
   }
 
-  /** "Atlantis Level 3". */
+  /** "Sunken Citadel Level 3". */
   stageLabel(levelIndex: number): string {
     return `${this.worldDefAt(levelIndex).name} Level ${levelNumber(levelIndex)}`;
   }

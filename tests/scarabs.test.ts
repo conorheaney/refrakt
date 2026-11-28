@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import tomb from '../public/worlds/Pharoughs-Tomb.json';
+import tomb from '../public/worlds/pharoughs-tomb.json';
 import { PADDLE, SCARAB, SIM } from '../src/gameplay/config';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';

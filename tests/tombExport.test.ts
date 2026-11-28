@@ -1,4 +1,4 @@
-import tomb from '../public/worlds/Pharoughs-Tomb.json';
+import tomb from '../public/worlds/pharoughs-tomb.json';
 import { expect, it } from 'vitest';
 import { validateWorld, unfinishedLevels } from '../src/content/authoredWorlds';
 import { BALL, BRICK_HP, GRID, SIM } from '../src/gameplay/config';

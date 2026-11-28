@@ -11,7 +11,7 @@ const roots = [];
 before(async () => {
   validator = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   ({ validateWorld, isPlayable } = await validator.ssrLoadModule('/src/content/authoredWorlds.ts'));
-  fixture = JSON.parse(await readFile('public/worlds/Frozen-Sanctuary.json', 'utf8'));
+  fixture = JSON.parse(await readFile('public/worlds/frozen-sanctuary.json', 'utf8'));
 });
 after(async () => {
   await validator?.close();
@@ -30,6 +30,21 @@ async function setup() {
   return { root, store, world };
 }
 const newRequest = (world) => ({ filename: null, revision: null, world });
+
+test("a new world's file is its name in lower case, without its key, numbered when taken", async () => {
+  const { store, world } = await setup();
+  world.world.name = 'Outer Space: The Return!';
+  const first = await store.save(newRequest(world));
+  assert.equal(first.filename, 'outer-space-the-return.json');
+  const again = structuredClone(world);
+  again.key = 'another-world';
+  const second = await store.save(newRequest(again));
+  assert.equal(second.filename, 'outer-space-the-return-2.json');
+  const nameless = structuredClone(world);
+  nameless.key = 'nameless-world';
+  nameless.world.name = '???';
+  assert.equal((await store.save(newRequest(nameless))).filename, 'world.json');
+});
 
 test('first save and overwrites always produce distinct timestamped backups outside game files', async () => {
   const { root, store, world } = await setup();
@@ -149,7 +164,7 @@ test('Vite dev and preview expose the project-world library without modifying it
     const response = await fetch(`http://127.0.0.1:${port}/__world-files`);
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.ok(result.worlds.some((entry) => entry.world.world.name === 'The Verdant Hollow'));
+    assert.ok(result.worlds.some((entry) => entry.world.world.name === 'Verdant Hollow'));
   } finally {
     await built.close();
   }

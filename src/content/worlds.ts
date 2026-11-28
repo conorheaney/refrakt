@@ -5,7 +5,7 @@ import type { MusicTrackId } from './musicTracks';
  * lane drawn in the editor). Bricks, ball, paddle, camera and HUD are the same in every world.
  */
 export interface WorldDef {
-  /** Shown as the level prefix: "Atlantis Level 3". */
+  /** Shown as the level prefix: "Sunken Citadel Level 3". */
   readonly name: string;
   /** Soundtrack played in this world (app/audio/Music.ts). Absent means 'space'. */
   readonly music?: MusicTrackId;

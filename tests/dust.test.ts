@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import tomb from '../public/worlds/Pharoughs-Tomb.json';
+import tomb from '../public/worlds/pharoughs-tomb.json';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { envelope } from '../src/gameplay/ambience/Ambience';
 import { Dust } from '../src/gameplay/ambience/dust/Dust';

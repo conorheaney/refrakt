@@ -2,9 +2,9 @@ import { expect, it } from 'vitest';
 import type { AudioEngine, NoiseOptions, ToneOptions } from '../src/engine/audio/AudioEngine';
 import { Music } from '../src/app/audio/Music';
 import { MUSIC_TRACKS, type MusicTrackId } from '../src/content/musicTracks';
-import verdantHollow from '../public/worlds/Verdant-Hollow.json';
-import jungleRuins from '../public/worlds/Jungle-Ruins-jungle-ruins.json';
-import pharoughsTomb from '../public/worlds/Pharoughs-Tomb.json';
+import verdantHollow from '../public/worlds/verdant-hollow.json';
+import jungleRuins from '../public/worlds/jungle-ruins.json';
+import pharoughsTomb from '../public/worlds/pharoughs-tomb.json';
 import { createWorld, validateWorld } from '../src/content/authoredWorlds';
 
 /** Runs `seconds` of a track at full intensity against a fake engine and returns what it scheduled. */
