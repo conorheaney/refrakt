@@ -57,7 +57,7 @@ function fly(sys: WispSystem, b: Ball, seconds: number, speed = 10, p = paddle()
 
 /** A still wisp, fully there, at (x, y). */
 function stillWisp(sys: WispSystem, x: number, y: number): void {
-  sys.setOverride({ speed: 0 });
+  sys.setOverride({ speed: 0, depth: 0 });
   expect(sys.spawnOne(x, y)).toBe(true);
   const w = sys.items.find((item) => item.active)!;
   w.age = WISP_MATERIALISE;
@@ -406,14 +406,41 @@ describe('wisps in the game', () => {
     new AudioDirector(audio as unknown as AudioEngine, events);
     audio.context.currentTime = 10;
     events.emit('wispArrive', { x: 2, y: 3, wave: true, volume: 1 });
-    expect(audio.samples).toEqual(['wispArrive', 'wispWhispers']);
+    expect(audio.samples).toEqual(['wispArrive']);
     audio.context.currentTime = 15;
     events.emit('wispPull', { x: 2, y: 3, volume: 1 });
     expect(audio.samples).toContain('wispPull');
+    events.emit('wispDissolve', { x: 2, y: 3, volume: 1 });
+    expect(audio.samples).toContain('wispDissolve');
     const before = audio.played.length;
     audio.context.currentTime = 20;
     events.emit('wispArrive', { x: 2, y: 3, wave: true, volume: 0 });
     events.emit('wispPull', { x: 2, y: 3, volume: 0 });
+    events.emit('wispDissolve', { x: 2, y: 3, volume: 0 });
     expect(audio.played.length).toBe(before);
+  });
+
+  it('hum while they are out, louder with more of them and while one pulls, hushed when paused or off', () => {
+    const audio = new FakeAudio();
+    const director = new AudioDirector(audio as unknown as AudioEngine, new EventBus<GameEvents>());
+    const hum = () => audio.loops.get('wispHover') ?? 0;
+    director.setWisps(1, 0, 1);
+    const one = hum();
+    expect(one).toBeGreaterThan(0);
+    director.setWisps(3, 0, 1);
+    expect(hum()).toBeGreaterThan(one);
+    director.setWisps(1, 1, 1);
+    expect(hum()).toBeGreaterThan(one);
+    director.setWisps(1, 0, 0.5);
+    expect(hum()).toBeLessThan(one);
+    director.setPaused(true);
+    expect(hum()).toBe(0);
+    director.setPaused(false);
+    expect(hum()).toBeGreaterThan(0);
+    director.enabled = false;
+    expect(hum()).toBe(0);
+    director.enabled = true;
+    director.setWisps(0, 0, 1);
+    expect(hum()).toBe(0);
   });
 });

@@ -7,7 +7,7 @@
 /** Wisps out at once can never exceed this, whatever the settings. */
 export const MAX_WISPS = 5;
 
-/** How the wisps look; 'low' and 'medium' draw fewer noise octaves and shed fewer motes. */
+/** How the wisps look; 'low' and 'medium' draw fewer tails and noise octaves, and shed fewer motes. */
 export const WISP_QUALITIES = ['low', 'medium', 'high'] as const;
 export type WispQuality = (typeof WISP_QUALITIES)[number];
 
@@ -15,9 +15,9 @@ export interface WispSettings {
   /** Wisps in each wave: from `countMin` to `countMax` (more of them on a world's later levels). */
   countMin: number;
   countMax: number;
-  /** Drawn size (1: the flame about three ball widths tall). Looks only. */
+  /** Drawn size (1: the bell about two ball widths across, its longest tail about five units). Looks only. */
   size: number;
-  /** Colour of the hot core's glow, and a tint over the flame (the default leaves it as painted), as #rrggbb. */
+  /** Colour of the white-hot core, and of the translucent bell and its tails (`flameColor`), as #rrggbb. */
   coreColor: string;
   flameColor: string;
   /** Brightness of the core and its glow (0: barely there, 2: blazing). */
@@ -39,6 +39,11 @@ export interface WispSettings {
   maxDeflection: number;
   /** Height above the paddle's top (world units) inside which no wisp pulls the ball, and no wisp drifts. */
   safeZone: number;
+  /**
+   * How far back into the scene they roam (0: always at the play; 1: up to WISP_DEPTH back), growing smaller and
+   * hazier with distance. Deep in the scene a wisp does not pull the ball.
+   */
+  depth: number;
   /** Loudness of their sounds (1: as mixed). */
   volume: number;
   quality: WispQuality;
@@ -51,7 +56,7 @@ export const WISP_DEFAULTS: Readonly<WispSettings> = {
   countMax: 3,
   size: 1,
   coreColor: '#e6fdff',
-  flameColor: '#2fe6c4',
+  flameColor: '#7fe3ff',
   glow: 1,
   everyMin: 16,
   everyMax: 24,
@@ -63,6 +68,7 @@ export const WISP_DEFAULTS: Readonly<WispSettings> = {
   strength: 3.2,
   maxDeflection: 1.2,
   safeZone: 5,
+  depth: 1,
   volume: 1,
   quality: 'high',
   ramp: 1,
@@ -96,6 +102,7 @@ export const WISP_FIELDS: readonly WispField[] = [
   { key: 'strength', label: 'Pull strength (rad/s)', min: 0, max: 6, step: 0.05 },
   { key: 'maxDeflection', label: 'Most turn per pass (rad)', min: 0.05, max: 1.5, step: 0.05 },
   { key: 'safeZone', label: 'Paddle safe zone', min: 2, max: 12, step: 0.25 },
+  { key: 'depth', label: 'Depth roaming', min: 0, max: 1, step: 0.05 },
   { key: 'size', label: 'Size', min: 0.5, max: 2, step: 0.05 },
   { key: 'glow', label: 'Glow', min: 0, max: 2, step: 0.05 },
   { key: 'volume', label: 'Volume', min: 0, max: 2, step: 0.05 },
@@ -105,6 +112,20 @@ export const WISP_FIELDS: readonly WispField[] = [
 /** Seconds a wisp takes to emerge from the fog, and to dissolve at the end of its life. */
 export const WISP_MATERIALISE = 2.6;
 export const WISP_DISSOLVE = 2.2;
+/**
+ * A wisp swims in strokes: every stroke its bell contracts and it surges on (its drift WISP_STROKE_SURGE faster at
+ * the peak, as much slower between, so on average it goes as it drifts), and a swish runs down its tails. Radians
+ * per second (about one stroke every 2.2 s), a little quicker while it pulls.
+ */
+export const WISP_STROKE_RATE = 2.85;
+/**
+ * The farthest back into the scene a wisp roams at full depth roaming (world units behind the play), and the depths
+ * over which its pull fades out (full in front of WISP_NEAR, none behind WISP_FAR).
+ */
+export const WISP_DEPTH = 16;
+export const WISP_NEAR = 1;
+export const WISP_FAR = 4;
+export const WISP_STROKE_SURGE = 0.35;
 /** Seconds after a level starts (or a life is lost) before the first wave can come, on top of a normal wait. */
 export const WISP_FIRST_DELAY = 4;
 

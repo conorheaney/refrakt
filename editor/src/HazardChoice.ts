@@ -33,7 +33,7 @@ const WISP_GROUPS: readonly { id: string; label: string; keys: readonly (keyof W
   {
     id: 'pull',
     label: 'Movement & pull',
-    keys: ['speed', 'turbulence', 'radius', 'strength', 'maxDeflection', 'safeZone'],
+    keys: ['speed', 'turbulence', 'depth', 'radius', 'strength', 'maxDeflection', 'safeZone'],
   },
   { id: 'look', label: 'Appearance', keys: ['size', 'glow', 'coreColor', 'flameColor', 'quality'] },
   { id: 'sound', label: 'Sound', keys: ['volume'] },

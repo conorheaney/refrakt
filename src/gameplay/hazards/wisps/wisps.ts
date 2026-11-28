@@ -8,9 +8,14 @@ import type { HazardArea, HazardDef, HazardSystem, WispsDef } from '../hazards';
 import {
   MAX_WISPS,
   WISP_DEFAULTS,
+  WISP_DEPTH,
   WISP_DISSOLVE,
+  WISP_FAR,
   WISP_FIRST_DELAY,
+  WISP_NEAR,
   WISP_MATERIALISE,
+  WISP_STROKE_RATE,
+  WISP_STROKE_SURGE,
   type WispSettings,
 } from './wispInfo';
 
@@ -18,11 +23,15 @@ export interface Wisp {
   active: boolean;
   x: number;
   y: number;
+  /** How far into the scene it is: 0 at the play, down to -WISP_DEPTH × depth roaming behind it. */
+  z: number;
   /** Position at the previous step, for render interpolation. */
   px: number;
   py: number;
+  pz: number;
   vx: number;
   vy: number;
+  vz: number;
   /** Seconds since it began to materialise. */
   age: number;
   /** Seconds it stays once materialised (then it dissolves over WISP_DISSOLVE). */
@@ -35,6 +44,11 @@ export interface Wisp {
   influence: number;
   /** Past its life and dissolving. */
   dissolving: boolean;
+  /**
+   * Where it is in its swimming stroke (radians, growing): it surges on as sin(stroke) peaks (WISP_STROKE_SURGE);
+   * the view times its bell's contraction and its tails' swish to it.
+   */
+  stroke: number;
 }
 
 /** Below this distance from a wisp's heart its pull eases off, so a ball passing straight through never flips. */
@@ -83,16 +97,20 @@ export class WispSystem implements HazardSystem {
     active: false,
     x: 0,
     y: 0,
+    z: 0,
     px: 0,
     py: 0,
+    pz: 0,
     vx: 0,
     vy: 0,
+    vz: 0,
     age: 0,
     life: 0,
     seed: 0,
     presence: 0,
     influence: 0,
     dissolving: false,
+    stroke: 0,
   }));
   /** The settings in force: the world's (or the defaults), with any debug override on top. Read by the view. */
   readonly settings: WispSettings = { ...WISP_DEFAULTS };
@@ -247,6 +265,7 @@ export class WispSystem implements HazardSystem {
       anyOut = true;
       w.px = w.x;
       w.py = w.y;
+      w.pz = w.z;
       w.age += dt;
       if (!w.dissolving && w.age >= WISP_MATERIALISE + w.life) this.dissolve(w);
       if (w.dissolving) {
@@ -318,7 +337,10 @@ export class WispSystem implements HazardSystem {
         const d = Math.sqrt(d2);
         const q = d2 / r2;
         const falloff = (1 - q) * (1 - q);
-        const rate = strength * falloff * smoothstep(0, CORE, d) * w.presence * safe;
+        // Deep in the scene it is only seen there, behind the play: its pull fades out with distance.
+        const near = 1 - smoothstep(WISP_NEAR, WISP_FAR, -w.z);
+        if (near <= 0) continue;
+        const rate = strength * falloff * smoothstep(0, CORE, d) * w.presence * safe * near;
         // Sine of the angle from the ball's heading to the wisp: positive when the wisp is to its left. Scaled
         // so the turn is proportional near dead ahead (no twitching about the line) and full off to the side.
         const cross = (b.dx * oy - b.dy * ox) / Math.max(d, 1e-6);
@@ -400,8 +422,22 @@ export class WispSystem implements HazardSystem {
     const k = Math.min(1, dt * STEER);
     w.vx += (tx - w.vx) * k;
     w.vy += (ty - w.vy) * k;
-    w.x += w.vx * dt;
-    w.y += w.vy * dt;
+    // Into the scene and back: drifting out of the play for a while now and then (about a third of the time far
+    // back), on a slow wave of its own; coming out of the depths as it arrives and sinking back as it dissolves.
+    const deepest = WISP_DEPTH * s.depth;
+    const wave = 0.5 + 0.5 * Math.sin(t * pace * 0.8 + p * 1.7) * Math.cos(t * pace * 0.31 + p * 0.6);
+    let az = -deepest * smoothstep(0.42, 0.85, wave);
+    if (w.dissolving) az = -deepest * 0.6;
+    let tz = (az - w.z) * 0.45;
+    const deepMost = most * 2.5;
+    if (Math.abs(tz) > deepMost) tz = Math.sign(tz) * deepMost;
+    w.vz += (tz - w.vz) * k;
+    // Swimming: it surges on with each stroke and eases between them, going as far on average.
+    w.stroke = (w.stroke + dt * WISP_STROKE_RATE * (1 + 0.35 * w.influence)) % (Math.PI * 2000);
+    const surge = 1 + WISP_STROKE_SURGE * Math.sin(w.stroke);
+    w.x += w.vx * dt * surge;
+    w.y += w.vy * dt * surge;
+    w.z = Math.min(0, Math.max(-deepest, w.z + w.vz * dt * surge));
     // Kept in the arena and out of the safe zone, wherever the band has gone.
     const floor = this.floorY();
     w.x = Math.min(this.bounds.right - MARGIN, Math.max(this.bounds.left + MARGIN, w.x));
@@ -484,10 +520,13 @@ export class WispSystem implements HazardSystem {
     w.active = true;
     w.x = w.px = bx;
     w.y = w.py = by;
-    w.vx = w.vy = 0;
+    // It comes up out of the depths of the scene (or appears at the play, without depth roaming).
+    w.z = w.pz = -WISP_DEPTH * this.settings.depth * 0.6;
+    w.vx = w.vy = w.vz = 0;
     w.age = 0;
     w.life = this.settings.life * this.rng.range(0.8, 1.2);
     w.seed = this.rng.range(0, 1000);
+    w.stroke = w.seed % (Math.PI * 2);
     w.presence = 0;
     w.influence = 0;
     w.dissolving = false;

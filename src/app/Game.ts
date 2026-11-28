@@ -160,6 +160,7 @@ export class Game {
     try {
       this.music.update();
       this.flow.update(realDt);
+      this.hearWisps();
       const refrakt = this.view.refraktScreen;
       this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue, refrakt.chroma);
       if (this.renderer.render(realDt)) this.onResize();
@@ -170,6 +171,19 @@ export class Game {
       this.ui.showFatal(err instanceof Error ? err.message : String(err));
     }
   };
+
+  /** The wisps' hum follows how many are out and how hard they pull (AudioDirector.setWisps). */
+  private hearWisps(): void {
+    const wisps = this.world.wisps;
+    let presence = 0;
+    let pull = 0;
+    for (const w of wisps.items) {
+      if (!w.active) continue;
+      presence += w.presence;
+      pull = Math.max(pull, w.influence);
+    }
+    this.director.setWisps(presence, pull, wisps.settings.volume);
+  }
 
   /** Frame-time samples for the HUD readout, reported every half second. */
   private readonly frameStats = { time: 0, count: 0, sum: 0, worst: 0, cpu: 0 };

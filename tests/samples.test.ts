@@ -8,7 +8,7 @@ const byWorld = Object.fromEntries(SHIPPED_CAMPAIGN.worlds.map((w) => [w.def.nam
 it("loads each world's hazard sounds with it, and only those", () => {
   expect(byWorld['Jungle Ruins']).toEqual(['snakeBite', 'snakeRattle', 'snakeStrike']);
   expect(byWorld['Pharoughs Tomb']).toEqual(['scarabCrunch']);
-  expect(byWorld['The Verdant Hollow']).toEqual(['wispArrive', 'wispPull', 'wispWhispers']);
+  expect(byWorld['The Verdant Hollow']).toEqual(['wispArrive', 'wispDissolve', 'wispHover', 'wispPull']);
   for (const name of ['Frozen Sanctuary', 'Outer Space', 'Atlantis', 'Volcanic Forge'])
     expect(byWorld[name]).toEqual([]);
 });
