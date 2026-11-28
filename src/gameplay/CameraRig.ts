@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { STAGE_ASPECT } from '../engine/Stage';
 
-export type CameraMode = 'menu' | 'play';
-
 const FOV = 30;
 const DISTANCE = 44;
 const PITCH = (14 * Math.PI) / 180;
@@ -23,22 +21,18 @@ export const CAMERA_HOME = {
 } as const;
 
 /**
- * Product-shot camera: holds the composed frame, glides between menu and
- * gameplay poses (static during play) and adds a small, slow trauma-based
- * sway. A second camera, fixed at the gameplay pose, is used for pointer
- * picking so aiming is stable whatever the view is doing.
+ * The scene camera: held at the gameplay pose everywhere, the menu's attract demo included. Each world's
+ * background is drawn fixed to the screen and lined up with its ball area as seen from this pose, so any
+ * other pose (the menu used to drift) puts the ball's bounces visibly off the painted walls. Its only motion
+ * is a small, slow trauma-based sway. A second camera, fixed at the same pose, is used for pointer picking
+ * so aiming is stable whatever the sway is doing.
  */
 export class CameraRig {
   /** The camera the scene is drawn with. */
   readonly camera = new THREE.PerspectiveCamera(FOV, STAGE_ASPECT, 0.5, 400);
-  mode: CameraMode = 'menu';
   shakeScale = 1;
 
   private readonly aimCamera = new THREE.PerspectiveCamera(FOV, STAGE_ASPECT, 0.5, 400);
-  private readonly pos = new THREE.Vector3(0, CAMERA_HOME.y + 2, CAMERA_HOME.z + 6);
-  private readonly look = new THREE.Vector3(0, CAMERA_HOME.lookY, 0);
-  private readonly goalPos = new THREE.Vector3();
-  private readonly goalLook = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
   private readonly plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private readonly ndc = new THREE.Vector2();
@@ -62,8 +56,8 @@ export class CameraRig {
 
   /**
    * The aim camera is pinned to the gameplay home pose. Pointer -> field mapping
-   * therefore never depends on where the paddle, the ball, the menu glide or
-   * the camera sway happen to be (it used to follow all of them, so a still
+   * therefore never depends on where the paddle, the ball or the camera sway
+   * happen to be (it used to follow all of them, so a still
    * mouse could drift the paddle and the paddle's own motion fed back into its
    * target).
    */
@@ -85,24 +79,11 @@ export class CameraRig {
 
   update(dt: number): void {
     this.clock += dt;
-    if (this.mode === 'play') {
-      // Static during play (no parallax following the paddle or ball), so the scene never sways under the
-      // player and the paddle stays exactly under the pointer.
-      this.goalPos.set(0, CAMERA_HOME.y, CAMERA_HOME.z);
-      this.goalLook.set(0, CAMERA_HOME.lookY, 0);
-    } else {
-      const a = this.clock * 0.13;
-      this.goalPos.set(Math.sin(a) * 3.2, CAMERA_HOME.y + 0.6 + Math.cos(a * 0.7) * 0.6, CAMERA_HOME.z + 1.5);
-      this.goalLook.set(Math.sin(a) * 0.8, CAMERA_HOME.lookY + 0.3, 0);
-    }
-
-    const k = 1 - Math.exp(-2.8 * dt);
-    this.pos.lerp(this.goalPos, k);
-    this.look.lerp(this.goalLook, k);
-
+    // No parallax following the paddle or ball, so the scene never sways under the player, the paddle stays
+    // exactly under the pointer and the ball's bounces stay on the background's painted walls.
     const cam = this.camera;
-    cam.position.copy(this.pos);
-    cam.lookAt(this.look);
+    cam.position.set(0, CAMERA_HOME.y, CAMERA_HOME.z);
+    cam.lookAt(0, CAMERA_HOME.lookY, 0);
     // Low-amplitude, low-frequency sway (a few Hz) rather than a high-frequency rattle; no roll, no zoom.
     const shake = this.trauma * this.trauma * this.shakeScale;
     if (shake > 0.0001) {
@@ -111,6 +92,8 @@ export class CameraRig {
       cam.position.y += shake * 0.18 * (Math.sin(t * 19.7 + 1.3) + Math.sin(t * 29.9) * 0.4);
     }
     this.trauma = Math.max(0, this.trauma - dt * 2.4);
+    // project() reads the world matrix, which otherwise only catches up at the next render.
+    cam.updateMatrixWorld();
   }
 
   /** Maps a pointer position (NDC) to a playfield X coordinate on the z = 0 plane. */

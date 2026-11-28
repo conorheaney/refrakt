@@ -147,11 +147,10 @@ describe('ball smoothness', () => {
 });
 
 describe('pointer mapping', () => {
-  it('does not drift with the camera glide, sway, paddle or ball', () => {
+  it('does not drift with the camera sway, paddle or ball', () => {
     const rig = new CameraRig();
     rig.setAspect(16 / 9);
     const before = [-0.6, -0.2, 0, 0.3, 0.7].map((x) => rig.pointerToFieldX(x, -0.7));
-    rig.mode = 'play';
     rig.addTrauma(0.6);
     for (let i = 0; i < 120; i++) rig.update(1 / 60);
     const after = [-0.6, -0.2, 0, 0.3, 0.7].map((x) => rig.pointerToFieldX(x, -0.7));
@@ -162,8 +161,7 @@ describe('pointer mapping', () => {
     it(`puts the paddle under the pointer at aspect ${aspect.toFixed(2)}`, () => {
       const rig = new CameraRig();
       rig.setAspect(aspect);
-      rig.mode = 'play';
-      for (let i = 0; i < 600; i++) rig.update(1 / 60); // settle from the menu pose
+      rig.update(1 / 60);
       const ndc = new THREE.Vector3();
       for (const x of [-FIELD.halfWidth, -5, 0, 7.5, FIELD.halfWidth]) {
         rig.project(x, PADDLE.y, ndc);

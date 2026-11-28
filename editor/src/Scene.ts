@@ -43,7 +43,6 @@ export class EditorScene {
 
   async init(): Promise<void> {
     this.view = new GameView(this.world, this.renderer.gl, mapBackdrops(this.backgrounds));
-    this.view.rig.mode = 'play';
     this.view.rig.shakeScale = 0;
     this.renderer.attach(this.view.scene, this.view.rig.camera);
     this.loaded = true;
@@ -88,7 +87,6 @@ export class EditorScene {
     // main.ts), so the camera's perspective view of the bricks is left out here.
     for (const brick of this.world.bricks) brick.alive = false;
     this.world.time = 10;
-    this.view.rig.mode = 'play';
     this.view.rig.update(100);
     this.view.update(0, 0, 1);
     this.renderer.render(0.1);

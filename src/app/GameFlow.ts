@@ -8,7 +8,6 @@ import { StateMachine } from '../engine/core/StateMachine';
 import { FixedStepper, TimeFx } from '../engine/core/Time';
 import type { World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
-import type { CameraMode } from '../gameplay/CameraRig';
 import type { MusicMode } from './audio/Music';
 import type { LaunchOptions } from './launchOptions';
 import type { ResultSummary, ScreenId, UiAction } from './UI';
@@ -19,7 +18,6 @@ export type GameState = 'menu' | 'loadout' | 'playing' | 'paused' | 'transition'
 export interface FlowView {
   /** How strongly effects play: subdued in the menu's attract mode, full in a run. */
   intensity: number;
-  setCameraMode(mode: CameraMode): void;
   /** Advances the view: `alpha` interpolates between steps; `effectsDt` keeps effects moving during a hit-stop. */
   update(realDt: number, simDt: number, alpha: number, effectsDt?: number): void;
   /** The field X under a pointer position (normalised device coordinates), or null off the play plane. */
@@ -276,7 +274,6 @@ export class GameFlow {
         world.demo = true;
         audio.setEffectsEnabled(false);
         view.intensity = 0.3;
-        view.setCameraMode('menu');
         this.timeFx.reset();
         this.stepper.reset();
         this.demoLevel = this.startWorld * STAGES_PER_WORLD;
@@ -309,7 +306,6 @@ export class GameFlow {
     // but the simulation is not stepped, so no time passes, nothing moves and nothing can drop.
     fsm.register('loadout', {
       enter: () => {
-        view.setCameraMode('play');
         ui.setHudVisible(true);
         audio.setMusicIntensity(0.15);
         ui.openLoadout(world.levelIndex, this.lastLoadout ?? []);
@@ -322,7 +318,6 @@ export class GameFlow {
 
     fsm.register('playing', {
       enter: () => {
-        view.setCameraMode('play');
         ui.showScreen(null);
         ui.setHudVisible(true);
       },
@@ -387,7 +382,6 @@ export class GameFlow {
         });
         ui.setHudVisible(false);
         ui.showScreen(screen);
-        view.setCameraMode('menu');
         audio.setMusicMode('menu');
         audio.setMusicIntensity(screen === 'victory' ? 0.6 : 0.08);
       },

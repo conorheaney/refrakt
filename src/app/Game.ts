@@ -122,9 +122,6 @@ export class Game {
       set intensity(value: number) {
         view.intensity = value;
       },
-      setCameraMode: (mode) => {
-        view.rig.mode = mode;
-      },
       update: (realDt, simDt, alpha, effectsDt) => view.update(realDt, simDt, alpha, effectsDt),
       pointerToFieldX: (ndcX, ndcY) => view.rig.pointerToFieldX(ndcX, ndcY),
       project: (x, y) => {

@@ -15,10 +15,6 @@ function harness(options: Partial<LaunchOptions> = {}) {
   const world = new World(CLASSIC);
   const view = {
     intensity: 1,
-    camera: 'menu' as string,
-    setCameraMode(mode: string) {
-      this.camera = mode;
-    },
     update() {},
     // The fake pointer reports field units directly.
     pointerToFieldX: (x: number) => x,
@@ -167,7 +163,6 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('playing');
     expect(world.loadout).toEqual(PICKS);
     expect(ui.banners).toEqual(['SPACE LEVEL 1']);
-    expect(view.camera).toBe('play');
   });
 
   it('keeps the simulation still in the power-up picker', () => {
