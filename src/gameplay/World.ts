@@ -5,6 +5,7 @@ import type { HazardSystem } from './hazards/hazards';
 import { SnakeSystem } from './hazards/snakes/snakes';
 import { IcicleSystem } from './hazards/icicles/icicles';
 import { ScarabSystem } from './hazards/scarabs/scarabs';
+import { WispSystem } from './hazards/wisps/wisps';
 import { AmbienceClock } from './ambience/AmbienceClock';
 import { HazardTriggers } from './hazards/HazardTriggers';
 import {
@@ -94,11 +95,13 @@ export class World implements WorldContext {
   readonly icicles = new IcicleSystem(this.hazardRng, this.events);
   /** The current world's scarab nests and swarms (gameplay/hazards/scarabs/scarabs.ts); empty in worlds without any. */
   readonly scarabs = new ScarabSystem(this.hazardRng, this.events);
+  /** The current world's will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts); off in worlds without them. */
+  readonly wisps = new WispSystem(this.hazardRng, this.events, this.brickField.bricks);
   /**
    * Every hazard system, loaded, reset and stepped alike (gameplay/hazards/hazards.ts). The order is part of
    * the simulation: they share hazardRng, so reordering changes every seeded run.
    */
-  readonly hazardSystems: readonly HazardSystem[] = [this.snakes, this.icicles, this.scarabs];
+  readonly hazardSystems: readonly HazardSystem[] = [this.snakes, this.icicles, this.scarabs, this.wisps];
   /** When the current world's ambience pulses (gameplay/ambience/AmbienceClock.ts). */
   readonly ambience = new AmbienceClock(this.ambienceRng, this.events);
   /** Sets off the hazards the current world cues on game events, such as its pulses (gameplay/hazards/HazardTriggers.ts). */
@@ -265,7 +268,8 @@ export class World implements WorldContext {
     this.ambience.load(entry.ambience, difficulty);
     // Without ambience there are no pulses, so hazards cued by them keep their own timer.
     this.hazardTriggers.load(entry.ambience ? entry.hazardCues : undefined);
-    for (const system of this.hazardSystems) system.load(entry.hazards, difficulty, this.boundary.bounds);
+    for (const system of this.hazardSystems)
+      system.load(entry.hazards, difficulty, this.boundary.bounds, this.boundary);
     this.powerUps.startLevel();
     this.brickField.load(campaign.levelCells(levelIndex), this.time);
     this.ballPhysics.startLevel(levelIndex);

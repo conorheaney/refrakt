@@ -136,6 +136,8 @@ export function validateWorld(value: unknown): AuthoredWorld {
   else delete result.ambience;
   if (hazard) result.hazard = hazard;
   else delete result.hazard;
+  // Wisps are placed nowhere: a world that names them and has no settings for them gets the defaults.
+  if (hazard === 'wisps' && !defs.length) result.hazards = [{ kind: 'wisps' }];
   // Only the world's own hazard can be cued.
   for (const key of Object.keys(hazardCues) as (keyof HazardCues)[]) if (key !== hazard) delete hazardCues[key];
   if (Object.keys(hazardCues).length) result.hazardCues = hazardCues;

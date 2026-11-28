@@ -29,6 +29,7 @@ import { IcicleView } from '../gameplay/hazards/icicles/IcicleView';
 import { SnakesView } from '../gameplay/hazards/snakes/SnakeView';
 import { ScarabView, SCARAB_Z } from '../gameplay/hazards/scarabs/ScarabView';
 import { ScarabSystem } from '../gameplay/hazards/scarabs/scarabs';
+import { WispView } from '../gameplay/hazards/wisps/WispView';
 import { createGlowTexture } from '../engine/render/textures';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BAND_Y, PADDLE_POWERS } from '../gameplay/entities/PaddlePowers';
@@ -72,6 +73,7 @@ export class GameView {
   private readonly ballFocus = { x: 0, y: 0 };
   private readonly icicles: IcicleView;
   private readonly scarabs: ScarabView;
+  private readonly wisps: WispView;
   private readonly iceBlue = new THREE.Color(0.75, 0.9, 1);
 
   private readonly tmp = new THREE.Color();
@@ -130,6 +132,7 @@ export class GameView {
     this.snakes = new SnakesView(scene);
     this.icicles = new IcicleView(scene);
     this.scarabs = new ScarabView(scene);
+    this.wisps = new WispView(scene);
     // (Scarabs hide behind the scenery by a shader discard, not clipping planes: see ScarabView.ts.)
     // Room for Refrakt's ring cascades on top of ordinary hits.
     this.shockwaves = new ShockwavePool(scene, 24);
@@ -158,6 +161,11 @@ export class GameView {
     });
     gl.compile(this.scene, this.rig.camera);
     for (const o of hidden) o.visible = false;
+  }
+
+  /** Debug (the wisp panel): draws each wisp's field and the paddle's safe zone. */
+  set showWispFields(on: boolean) {
+    this.wisps.showFields = on;
   }
 
   /** Refrakt's screen-wide light (edge spectrum, colour split), for the renderer's final pass. */
@@ -640,6 +648,7 @@ export class GameView {
     this.snakes.update(world, alpha);
     this.icicles.update(world, alpha);
     this.scarabs.update(world, alpha, simDt, this.particles);
+    this.wisps.update(world, alpha, simDt, this.particles);
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));

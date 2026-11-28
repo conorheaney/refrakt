@@ -289,6 +289,57 @@ export class AudioDirector {
     });
 
     this.bindSnakes(events);
+    this.bindWisps(events);
+  }
+
+  /**
+   * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts). A wave arrives with a glassy shimmer swelling in and a
+   * stretch of ghostly whispers drifting across, both faded in and out; each wisp of it adds a faint chime. A
+   * wisp taking hold of the ball rings a soft gleam, its pitch a little different each time. Going, it sighs a
+   * few falling chimes. All placed in stereo where the wisp is, at the world's wisp volume; each falls back to a
+   * synthesised version until its clip has loaded.
+   */
+  private bindWisps(events: EventBus<GameEvents>): void {
+    const audio = this.audio;
+    const chime = (freqs: readonly number[], x: number, vol: number, step: number, dur: number): void => {
+      const t = audio.context?.currentTime ?? 0;
+      freqs.forEach((freq, i) =>
+        audio.tone({ freq, dur, vol, attack: 0.04, type: 'sine', pan: panOf(x), when: t + i * step }),
+      );
+    };
+    events.on('wispArrive', ({ x, wave, volume }) => {
+      if (volume <= 0) return;
+      const pan = panOf(x);
+      if (wave && this.gate('wispWave', 2)) {
+        if (!audio.sample('wispArrive', { vol: 0.32 * volume, pan, fadeIn: 0.6, rate: 0.92 + Math.random() * 0.12 }))
+          chime([784, 1175, 1568, 2349], x, 0.035 * volume, 0.11, 1.6);
+        // The whisper recording is 23 s long: a 5 s stretch of it, drifting from one side to the other.
+        const from = Math.random() < 0.5 ? -0.6 : 0.6;
+        audio.sample('wispWhispers', {
+          vol: 0.26 * volume,
+          pan: from,
+          panTo: -from * 0.6,
+          offset: Math.random() * 17,
+          dur: 5,
+          fadeIn: 1.4,
+          fadeOut: 2,
+          filter: 3800,
+        });
+        return;
+      }
+      if (this.gate('wispArriveOne', 0.35)) chime([1319, 1976], x, 0.022 * volume, 0.09, 1.1);
+    });
+    events.on('wispPull', ({ x, y, volume }) => {
+      if (volume <= 0 || !this.gate('wispPull', 0.7)) return;
+      const pan = panOf(x);
+      // Higher wisps ring a touch brighter.
+      const rate = 0.9 + Math.random() * 0.15 + Math.max(0, Math.min(0.1, y * 0.01));
+      if (!audio.sample('wispPull', { vol: 0.24 * volume, pan, rate, dur: 2.4, fadeIn: 0.05, fadeOut: 1.4 }))
+        chime([1047, 1568], x, 0.03 * volume, 0.05, 0.9);
+    });
+    events.on('wispDissolve', ({ x, volume }) => {
+      if (volume > 0 && this.gate('wispDissolve', 0.4)) chime([1760, 1319, 988, 740], x, 0.02 * volume, 0.12, 1.2);
+    });
   }
 
   /**

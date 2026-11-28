@@ -3,7 +3,7 @@
 Each clip lives next to the theme or hazard that uses it; this list keeps their credits in one place.
 
 All clips are free for commercial use and none needs attribution (all are CC0 or public domain). Played by `src/app/audio/AudioDirector.ts`
-(names in `src/app/audio/samples.ts`). Rain, thunder, wind and the fog's sounds play on the ambience bus (Ambience slider); the rest on effects. Every one except the rain, the wind, the fog's drone, foghorns and whispers, and the Refrakt hum falls back to a synthesised sound if it fails to load; the Refrakt clips play on effects.
+(names in `src/app/audio/samples.ts`). Rain, thunder, wind and the fog's sounds play on the ambience bus (the wisps' on effects, at their world's wisp volume) (Ambience slider); the rest on effects. Every one except the rain, the wind, the fog's drone, foghorns and whispers, the wisps' whispers, and the Refrakt hum falls back to a synthesised sound if it fails to load; the Refrakt clips play on effects.
 
 | File | Source | Licence | Edit |
 | --- | --- | --- | --- |
@@ -26,6 +26,9 @@ All clips are free for commercial use and none needs attribution (all are CC0 or
 | `src/gameplay/refrakt/sfx/refrakt-shatter.mp3` | Mixed from two Freesound clips: "OWI_Crystal class ping.wav" by matthewHoldenSound, https://freesound.org/s/542561/ ; "Glass panel shattering" by LukaCafuka, https://freesound.org/s/758207/ | CC0 1.0 (both) | Ping 0.36-1.9 s of no. 542561; crunch 0-0.45 s of no. 758207 high-passed at 900 Hz, 5 dB under; 0.6 s fade out; mono 44.1 kHz, peak-normalised to -1 dBFS; 1.5 s. Pitched up a step for each brick Refrakt shatters; MP3 192 kbps (converted from the WAV, 2026-11-26) |
 | `src/gameplay/refrakt/sfx/refrakt-end.mp3` | Freesound, "Magic Vanish Disappear" by Qvantor, https://freesound.org/s/880778/ (high-quality preview) | CC0 1.0 | 0-2.3 s, 0.6 s fade out, peak-normalised to -1 dBFS. Played as Refrakt runs out; MP3 192 kbps (converted from the WAV, 2026-11-26) |
 | `src/gameplay/refrakt/sfx/refrakt-hum.mp3` | Freesound, "MUSCChim_Atonal Crystal Chime Texture 1_EM" by newlocknew, https://freesound.org/s/772279/ (high-quality preview) | CC0 1.0 | 40-50 s, mono 32 kHz, peak-normalised to -1 dBFS; looped seamlessly (effects bus) while Refrakt lasts; MP3 192 kbps (converted from the WAV, 2026-11-26) |
+| `src/gameplay/hazards/wisps/sfx/wisp-arrive.mp3` | Freesound, "Magic Shimmer Swell" by Qvantor, https://freesound.org/s/880769/ (high-quality preview) | CC0 1.0 | Raised 7.7 dB (peak about -1.4 dBFS), 0.8 s fade out, MP3 192 kbps; 5.75 s. Swells in (faded in, slightly re-pitched) as each wave of will-o'-the-wisps arrives (falls back to synthesised chimes) |
+| `src/gameplay/hazards/wisps/sfx/wisp-whispers.mp3` | Freesound, "Ghost Whispers" by Litruv, https://freesound.org/s/175944/ (high-quality preview) | CC0 1.0 | High-passed at 150 Hz, 1 dB under full scale, MP3 128 kbps stereo; 23.4 s. Each wave plays a faded 5 s stretch of it, low-passed and panned across the play |
+| `src/gameplay/hazards/wisps/sfx/wisp-pull.mp3` | Freesound, "GLEAM-GLOW-SFX-CHIME.wav" by newagesoup, https://freesound.org/s/351408/ (high-quality preview) | CC0 1.0 | Raised 15.2 dB (peak about -1.4 dBFS), 0.78 s fade out, MP3 192 kbps; 5.4 s. A faded 2.4 s of it rings, re-pitched a little each time, when a wisp's field takes hold of the ball (falls back to a synthesised chime) |
 
 Freesound CC0 clips need no attribution: https://creativecommons.org/publicdomain/zero/1.0/
 

@@ -35,7 +35,9 @@ areas; a world with ambience also has its `ambience` settings (which ambience, t
 lines it comes from, how often it pulses and, for fog, its `options`: `color` and
 `thickness`; older files that saved it as `weather`, or
 named the weather on the world, are read too), and a world's hazard is named in `hazard` (`snakes`,
-`icicles` or `scarabs`, placed in `hazards`); one that comes with the pulses
+`icicles` or `scarabs`, placed in `hazards`; or `wisps`, placed nowhere, whose one
+`hazards` entry `{ "kind": "wisps" }` holds any settings that differ from the
+defaults in `src/gameplay/hazards/wisps/wispInfo.ts`); one that comes with the pulses
 rather than on its own timer says so in `hazardCues` (`{ "scarabs": "pulse" }`). Invalid or
 unfinished worlds (a level with nothing to break, an area or an ambience line not
 drawn) are skipped with a

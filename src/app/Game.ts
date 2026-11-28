@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AudioDirector } from './audio/AudioDirector';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { Music } from './audio/Music';
-import { CORE_SAMPLES, SAMPLE_URLS, worldSamples } from './audio/samples';
+import { CORE_SAMPLES, SAMPLE_URLS, WISP_SAMPLES, worldSamples } from './audio/samples';
 import type { Campaign } from '../content/campaign';
 import { Storage, type Settings } from './Storage';
 import { Input } from '../engine/input/Input';
@@ -14,6 +14,7 @@ import type { LaunchOptions } from './launchOptions';
 import { layoutStage } from '../engine/Stage';
 import { UI } from './UI';
 import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
+import { WispDebugPanel } from './WispDebugPanel';
 
 /**
  * Composition root. Builds the browser-facing pieces (renderer and 3D view, sound, HUD and menus, input),
@@ -81,6 +82,14 @@ export class Game {
       store: Storage,
     });
     this.applySettings(false);
+    if (options.debugWisps)
+      new WispDebugPanel(this.world.wisps, {
+        showFields: (on) => {
+          this.view.showWispFields = on;
+        },
+        // Forced on in a world without them, they still need their sounds.
+        wantSounds: () => this.audio.want(WISP_SAMPLES),
+      });
 
     window.addEventListener('resize', this.onResize);
     window.addEventListener('blur', () => this.flow.autoPause());

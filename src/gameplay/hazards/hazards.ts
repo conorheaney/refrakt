@@ -2,34 +2,38 @@ import { Random } from '../../engine/core/Random';
 import { MAX_PATH_RADIUS, roundedPath } from '../../engine/core/paths';
 import type { Ball, Paddle } from '../types';
 import type { ArenaBounds } from '../arena/boundary';
+import { validateWispSettings, type WispSettings } from './wisps/wispInfo';
 
 /**
  * Hazards are enemies that belong to a world rather than to a level: they live in the world's JSON file
  * (`hazards`, next to `playAreas`) and are active in all ten of its levels. This file holds their definitions and
  * validation. Wall snakes are run by SnakeSystem (gameplay/hazards/snakes/snakes.ts), falling icicles by IcicleSystem
- * (gameplay/hazards/icicles/icicles.ts) and scarab nests by ScarabSystem (gameplay/hazards/scarabs/scarabs.ts).
+ * (gameplay/hazards/icicles/icicles.ts), scarab nests by ScarabSystem (gameplay/hazards/scarabs/scarabs.ts) and
+ * will-o'-the-wisps by WispSystem (gameplay/hazards/wisps/wisps.ts).
  */
-export type HazardKind = 'snake' | 'icicle' | 'icicles' | 'scarabs';
+export type HazardKind = 'snake' | 'icicle' | 'icicles' | 'scarabs' | 'wisps';
 
 /**
  * The hazards a world can be given (AuthoredWorld.hazard), one per world: everything in its `hazards` list is of
  * that kind (see hazardOf).
  */
-export const WORLD_HAZARDS = ['snakes', 'icicles', 'scarabs'] as const;
+export const WORLD_HAZARDS = ['snakes', 'icicles', 'scarabs', 'wisps'] as const;
 export type WorldHazard = (typeof WORLD_HAZARDS)[number];
 export const isWorldHazard = (value: unknown): value is WorldHazard =>
   (WORLD_HAZARDS as readonly unknown[]).includes(value);
 
 /** The world hazard a definition belongs to. */
 export function hazardOf(def: HazardDef): WorldHazard {
-  return def.kind === 'snake' ? 'snakes' : def.kind === 'scarabs' ? 'scarabs' : 'icicles';
+  if (def.kind === 'snake') return 'snakes';
+  if (def.kind === 'scarabs' || def.kind === 'wisps') return def.kind;
+  return 'icicles';
 }
 
 /**
  * Hazards that can be set off by something else happening in the game (a cue) instead of their own timer
  * (see HazardSystem.trigger and HazardTriggers).
  */
-export const CUEABLE_HAZARDS = ['scarabs'] as const;
+export const CUEABLE_HAZARDS = ['scarabs', 'wisps'] as const;
 export type CueableHazard = (typeof CUEABLE_HAZARDS)[number];
 /**
  * What can set a hazard off. 'pulse': each time the world's ambience pulses (the `ambiencePulse` event), whatever
@@ -72,7 +76,7 @@ export interface HazardSystem {
    * Takes the world's hazards (every kind; each system keeps its own) for a level; `difficulty` is 0 on a world's
    * first level, 1 on its tenth; `arena` is the extent of the world's drawn ball area.
    */
-  load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds): void;
+  load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds, area?: HazardArea): void;
   /** Back to the level's starting state after a life is lost. */
   reset(): void;
   /**
@@ -82,7 +86,18 @@ export interface HazardSystem {
   update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number;
 }
 
-export type HazardDef = SnakeDef | IcicleDef | IcicleAreaDef | ScarabNestDef;
+/** The ball area as a hazard may ask of it: whether a point lies inside its walls. */
+export interface HazardArea {
+  contains(x: number, y: number): boolean;
+}
+
+export type HazardDef = SnakeDef | IcicleDef | IcicleAreaDef | ScarabNestDef | WispsDef;
+
+/**
+ * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts): placed nowhere, they come out anywhere in the ball area.
+ * The one entry holds the world's wisp settings; any left out are the defaults (wispInfo.ts, WISP_DEFAULTS).
+ */
+export type WispsDef = { readonly kind: 'wisps' } & Readonly<Partial<WispSettings>>;
 
 /**
  * A scarab nest (gameplay/hazards/scarabs/scarabs.ts): a spawn point at (x, y), off centre (its side of centre
@@ -237,6 +252,11 @@ export function validateHazards(value: unknown): HazardDef[] {
     if (h.kind === 'icicle') return validateIcicle(h, i);
     if (h.kind === 'icicles') return validateIcicleArea(h, i);
     if (h.kind === 'scarabs') return validateScarabNest(h, i);
+    if (h.kind === 'wisps') {
+      if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'wisps'))
+        throw new Error(`Hazard ${i + 1}: a world has one set of wisp settings.`);
+      return { kind: 'wisps', ...validateWispSettings(h, `Hazard ${i + 1}`) };
+    }
     if (h.kind !== 'snake') throw new Error(`Hazard ${i + 1}: unknown kind.`);
     const limits: Record<string, [number, number]> = { x: [-25, 25], y: [-12, 12], reach: [1, 16] };
     for (const [key, [min, max]] of Object.entries(limits)) {

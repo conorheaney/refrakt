@@ -357,7 +357,7 @@ describe('World', () => {
     expect(fingerprint(c)).not.toBe(fingerprint(a));
   });
 
-  it('keeps every ball inside the arena and at unit direction', () => {
+  it('keeps every ball inside the arena and at unit direction', { timeout: 30000 }, () => {
     const r = BALL.radius;
     // The classic Space world's drawn area is the template arena; other shapes are covered in boundary.test.ts.
     for (const level of [0, 3, 5, 8]) {

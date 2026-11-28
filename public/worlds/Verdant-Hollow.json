@@ -468,6 +468,16 @@
       ]
     }
   },
+  "hazard": "wisps",
+  "hazards": [
+    {
+      "kind": "wisps",
+      "flameColor": "#e88e3b"
+    }
+  ],
+  "hazardCues": {
+    "wisps": "pulse"
+  },
   "ambience": {
     "kind": "fog",
     "paths": [

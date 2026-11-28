@@ -21,7 +21,7 @@
       <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
     <nav class="layer-bar hud-panel" aria-label="Layer">
-      <button id="mode-level" aria-pressed="false">Level</button><button id="mode-blocks" aria-pressed="true">Blocks</button><span class="sep"></span><button id="mode-ball" aria-pressed="false">Ball area</button><button id="mode-paddle" aria-pressed="false">Paddle area</button><span class="sep"></span><button id="mode-snakes" aria-pressed="false">Snakes</button><button id="mode-icicles" aria-pressed="false">Icicles</button><button id="mode-scarabs" aria-pressed="false">Scarab nests</button><button id="mode-ambience" aria-pressed="false">Ambience</button>
+      <button id="mode-level" aria-pressed="false">Level</button><button id="mode-blocks" aria-pressed="true">Blocks</button><span class="sep"></span><button id="mode-ball" aria-pressed="false">Ball area</button><button id="mode-paddle" aria-pressed="false">Paddle area</button><span class="sep"></span><button id="mode-snakes" aria-pressed="false">Snakes</button><button id="mode-icicles" aria-pressed="false">Icicles</button><button id="mode-scarabs" aria-pressed="false">Scarab nests</button><button id="mode-ambience" aria-pressed="false">Ambience</button><button id="hazard-button" aria-haspopup="dialog">Hazard</button>
       <span class="sep"></span><button id="guides-toggle" aria-pressed="true" title="Show the brick grid's guides">Guides</button><button id="hud-toggle" aria-pressed="false" title="Hide the editor to see the scene (H)">Hide · H</button>
     </nav>
     <section id="level-tools" class="hud-panel layer-panel">
@@ -114,9 +114,22 @@
           <h3>Ambience &amp; hazard</h3>
           <label>Ambience<select id="ambience"><option value="">None</option></select></label>
           <label>Hazard<select id="hazard"><option value="">None</option></select></label>
-          <label id="hazard-cue-field">Comes<select id="hazard-cue"><option value="">On its own timer</option><option value="pulse">With each ambience pulse</option></select></label>
-          <p class="hint" id="hazard-hint"></p>
+          <p class="hint">Its settings are under the Hazard button, beside Ambience.</p>
         </section>
+      </div>
+    </dialog>
+    <dialog id="hazard-dialog" class="settings-dialog" aria-labelledby="hazard-dialog-title">
+      <form method="dialog" class="dialog-head"><h2 id="hazard-dialog-title">Hazard</h2><button>Close</button></form>
+      <div class="settings-layout">
+        <nav id="hazard-groups" class="settings-groups" role="tablist" aria-label="Setting groups" aria-orientation="vertical"></nav>
+        <div id="hazard-pane" class="settings-pane">
+          <section id="hazard-group-general" class="settings-group" role="tabpanel">
+            <h3>General</h3>
+            <label id="hazard-cue-field" class="setting"><span>Comes</span><select id="hazard-cue"><option value="">On its own timer</option><option value="pulse">With each ambience pulse</option></select></label>
+            <p class="hint" id="hazard-hint"></p>
+            <button id="hazard-place" hidden></button>
+          </section>
+        </div>
       </div>
     </dialog>
     <button id="show-hud" hidden>Show editor HUD · H</button><input id="import-file" type="file" accept="application/json,.json" hidden />

@@ -68,4 +68,13 @@ export interface GameEvents {
   scarabSwatted: { x: number; y: number };
   /** The ball struck a stirring nest's cover and scared the swarm back; (x, y) is where the ball was. */
   scarabScared: { x: number; y: number };
+  /**
+   * A will-o'-the-wisp starts to materialise at (x, y) (gameplay/hazards/wisps/wisps.ts); `wave` on the first of
+   * each wave. `volume` is the world's wisp volume (1: as mixed).
+   */
+  wispArrive: { x: number; y: number; wave: boolean; volume: number };
+  /** A wisp's field took hold of a ball, at the start of a pass; (x, y) is the wisp. */
+  wispPull: { x: number; y: number; volume: number };
+  /** A wisp's time is up and it dissolves into motes. */
+  wispDissolve: { x: number; y: number; volume: number };
 }

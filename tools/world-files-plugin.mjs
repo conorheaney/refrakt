@@ -17,7 +17,29 @@ export function worldFilesPlugin() {
       root = config.root;
     },
     async configureServer(server) {
-      server.middlewares.use(await middleware(server));
+      // The schema is loaded afresh before each request (Vite caches it until a source file changes), so a dev
+      // server left running picks up schema changes, such as a new hazard, instead of rejecting worlds that use
+      // them as damaged.
+      let schema = await server.ssrLoadModule('/src/content/authoredWorlds.ts');
+      const handle = worldFileMiddleware(
+        createWorldStore(
+          root,
+          (value) => schema.validateWorld(value),
+          (world) => schema.isPlayable(world),
+        ),
+      );
+      server.middlewares.use(async (req, res, next) => {
+        const pathname = new URL(req.url, 'http://localhost').pathname;
+        if (pathname === '/__world-files' || pathname.startsWith('/worlds/')) {
+          try {
+            schema = await server.ssrLoadModule('/src/content/authoredWorlds.ts');
+          } catch (error) {
+            // A source file mid-edit that doesn't compile: keep validating with the last good schema.
+            server.config.logger.warn(`World schema reload failed; using the previous one. ${error.message}`);
+          }
+        }
+        return handle(req, res, next);
+      });
     },
     async configurePreviewServer(server) {
       // Preview serves built assets, but validation uses exactly the same schema as the game/editor.

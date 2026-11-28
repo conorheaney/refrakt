@@ -14,6 +14,11 @@ export interface LaunchOptions {
   readonly editorPreview: { readonly stage: number } | null;
   /** `?debugArena`: draw the walls the ball bounces off over the scene (GameView). */
   readonly debugArena: boolean;
+  /**
+   * `?debugWisps`: the will-o'-the-wisp panel (app/WispDebugPanel.ts): force them on in any world, spawn and
+   * remove them, draw their fields and tune their settings live.
+   */
+  readonly debugWisps: boolean;
 }
 
 export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
@@ -21,6 +26,7 @@ export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
   autopilot: false,
   editorPreview: null,
   debugArena: false,
+  debugWisps: false,
 };
 
 /** Reads the flags from a URL query string (`location.search`). Malformed numbers count as absent. */
@@ -37,5 +43,6 @@ export function parseLaunchOptions(search: string): LaunchOptions {
     autopilot: params.has('autopilot'),
     editorPreview: params.has('editorPreview') ? { stage: stage !== null && stage >= 0 ? stage : 0 } : null,
     debugArena: params.has('debugArena'),
+    debugWisps: params.has('debugWisps'),
   };
 }
