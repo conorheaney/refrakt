@@ -1,6 +1,7 @@
 import { LOADOUT_SIZE, PLAYER } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { levelNumber } from '../content/worlds';
+import { clock } from './clock';
 import type { Campaign } from '../content/campaign';
 import type { Quality, Settings } from './Storage';
 import { POWERUP_KIND_COUNT, PowerUpKind } from '../gameplay/types';
@@ -36,32 +37,68 @@ const fmt = new Intl.NumberFormat('en-US');
 const TEMPLATE = /* html */ `
 <div class="hud" data-ref="hud">
   <div class="topbar">
-    <!-- Cockpit console: a dark instrument panel with a centre bay for the score. Static, no animation. -->
+    <!--
+      Cockpit console: smoked glass over the scene (the blur behind it takes on each world's own colours), a fine
+      lit edge with a slow glint running along it, and a glowing sill under the score's centre bay.
+    -->
+    <div class="topbar-glass"></div>
     <svg class="topbar-art" viewBox="0 0 1920 120" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="hudPanel" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#070b14" stop-opacity="0.94"/>
-          <stop offset="1" stop-color="#0c1322" stop-opacity="0.86"/>
+          <stop offset="0" stop-color="#04070e" stop-opacity="0.62"/>
+          <stop offset="1" stop-color="#08111f" stop-opacity="0.34"/>
+        </linearGradient>
+        <linearGradient id="hudSheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+          <stop offset="0.7" stop-color="#ffffff" stop-opacity="0.025"/>
+          <stop offset="1" stop-color="#bfe9ff" stop-opacity="0.07"/>
         </linearGradient>
         <linearGradient id="hudEdge" x1="0" x2="1">
           <stop offset="0" stop-color="#6fd0ff" stop-opacity="0"/>
-          <stop offset="0.12" stop-color="#6fd0ff" stop-opacity="0.45"/>
-          <stop offset="0.88" stop-color="#6fd0ff" stop-opacity="0.45"/>
+          <stop offset="0.1" stop-color="#6fd0ff" stop-opacity="0.38"/>
+          <stop offset="0.42" stop-color="#9fe2ff" stop-opacity="0.6"/>
+          <stop offset="0.58" stop-color="#9fe2ff" stop-opacity="0.6"/>
+          <stop offset="0.9" stop-color="#6fd0ff" stop-opacity="0.38"/>
           <stop offset="1" stop-color="#6fd0ff" stop-opacity="0"/>
         </linearGradient>
+        <!-- In user space: a flat line has no height, so a gradient or filter sized to its box would draw nothing. -->
+        <linearGradient id="hudSill" gradientUnits="userSpaceOnUse" x1="814" y1="0" x2="1106" y2="0">
+          <stop offset="0" stop-color="#6fd0ff" stop-opacity="0.2"/>
+          <stop offset="0.5" stop-color="#d4f3ff" stop-opacity="0.95"/>
+          <stop offset="1" stop-color="#6fd0ff" stop-opacity="0.2"/>
+        </linearGradient>
+        <filter id="hudBloom" filterUnits="userSpaceOnUse" x="-40" y="-40" width="2000" height="200"><feGaussianBlur stdDeviation="3.5"/></filter>
+        <filter id="hudGlintBloom" filterUnits="userSpaceOnUse" x="-40" y="-40" width="2000" height="200"><feGaussianBlur stdDeviation="2.5"/></filter>
       </defs>
       <path d="M0 0 H1920 V64 H1834 L1812 82 H1128 L1106 98 H814 L792 82 H108 L86 64 H0 Z" fill="url(#hudPanel)"/>
-      <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.5"/>
-      <path d="M814 98 H1106" stroke="#6fd0ff" stroke-opacity="0.6" stroke-width="2"/>
-      <g stroke="#6fd0ff" stroke-opacity="0.28" stroke-width="1.5">
-        <path d="M232 22 V60 M716 22 V60 M1204 22 V60 M1420 22 V60"/>
+      <path d="M0 0 H1920 V64 H1834 L1812 82 H1128 L1106 98 H814 L792 82 H108 L86 64 H0 Z" fill="url(#hudSheen)"/>
+      <path class="topbar-edge-glow" d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="4" filter="url(#hudBloom)"/>
+      <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.25"/>
+      <g class="topbar-glint" fill="none" stroke-linecap="round">
+        <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" pathLength="1000" stroke="#9fe2ff" stroke-width="7" filter="url(#hudGlintBloom)"/>
+        <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" pathLength="1000" stroke="#ffffff" stroke-width="2"/>
       </g>
+      <g stroke="#cfeeff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round">
+        <path d="M86 64 L108 82 M792 82 L814 98 M1106 98 L1128 82 M1812 82 L1834 64"/>
+      </g>
+      <path d="M834 98 H1086" stroke="url(#hudSill)" stroke-width="8" filter="url(#hudBloom)" opacity="0.85"/>
+      <path d="M814 98 H1106" stroke="url(#hudSill)" stroke-width="2.5"/>
     </svg>
-    <div class="readout level"><label data-ref="levelLabel">Space Level</label><b data-ref="levelNum">1</b></div>
+    <div class="bay left">
+      <div class="readout world"><label>World</label><b data-ref="worldName">Space</b></div>
+      <i class="divider"></i>
+      <div class="readout level"><label>Level</label><b data-ref="levelNum">1</b></div>
+      <i class="divider"></i>
+      <div class="readout time"><label>Time</label><b data-ref="levelTime">0:00</b></div>
+    </div>
     <div class="readout score"><label>Score</label><b data-ref="score">0</b></div>
-    <div class="readout combo idle" data-ref="combo"><label>Multiplier</label><b data-ref="mult">x1</b></div>
-    <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
-    <button class="pause-btn" data-action="pause" aria-label="Pause"><i></i><i></i></button>
+    <div class="bay right">
+      <div class="readout combo idle" data-ref="combo"><label>Multiplier</label><b data-ref="mult">x1</b></div>
+      <i class="divider"></i>
+      <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
+      <i class="divider"></i>
+      <button class="pause-btn" data-action="pause" aria-label="Pause"><i></i><i></i></button>
+    </div>
   </div>
 </div>
 <div class="popups" data-ref="popups"></div>
@@ -196,7 +233,9 @@ export class UI {
   private loadoutKeyTime = -1e9;
 
   // Last rendered HUD values, to avoid redundant DOM writes.
-  private shown = { score: -1, best: -1, lives: -1, slots: -1, mult: -1 };
+  private shown = { score: -1, best: -1, lives: -1, slots: -1, mult: -1, seconds: -1 };
+  /** The score as the HUD shows it, rolling up to the real one (never down: a new game snaps it back). */
+  private rolled = 0;
 
   constructor(
     private readonly root: HTMLElement,
@@ -457,8 +496,11 @@ export class UI {
   }
 
   setLevel(index: number): void {
-    // Every world shares the HUD; only the label names the world ("Sunken Citadel Level 2").
-    this.ref('levelLabel').textContent = `${this.campaign.worldDefAt(index).name} Level`;
+    // Every world shares the HUD: the world's name, and the level's number within it.
+    const name = this.campaign.worldDefAt(index).name;
+    const world = this.ref('worldName');
+    world.textContent = name;
+    world.title = name;
     this.ref('levelNum').textContent = String(levelNumber(index));
   }
 
@@ -545,20 +587,48 @@ export class UI {
 
     const s = this.shown;
     if (world.score !== s.score) {
+      if (world.score > s.score && s.score >= 0) {
+        // Points just landed: a brief lift and brighten of the score as it rolls up.
+        const score = this.ref('score');
+        score.classList.remove('bump');
+        void score.offsetWidth;
+        score.classList.add('bump');
+      }
       s.score = world.score;
-      this.ref('score').textContent = fmt.format(world.score);
     }
+    // Roll the shown score up to the real one (about a quarter of a second for a typical gain).
+    const target = world.score;
+    const rolled =
+      target < this.rolled
+        ? target
+        : Math.min(target, this.rolled + Math.max(1, (target - this.rolled) * Math.min(1, dt * 14)));
+    if (Math.round(rolled) !== Math.round(this.rolled) || this.ref('score').textContent === '') {
+      this.ref('score').textContent = fmt.format(Math.round(rolled));
+    }
+    this.rolled = rolled;
     if (best !== s.best) {
       s.best = best;
       this.ref('pauseBest').textContent = fmt.format(best);
     }
-    const slots = Math.max(PLAYER.lives, world.lives);
+    // Always every slot a player could fill, the empty ones outlined, so the most lives is plain to see.
+    const slots = Math.max(PLAYER.maxLives, world.lives);
     if (world.lives !== s.lives || slots !== s.slots) {
+      // The slot that just changed plays its moment: a life lost drains with a flash, a life gained fills in.
+      const before = s.lives;
       s.lives = world.lives;
       s.slots = slots;
       let html = '';
-      for (let i = 0; i < slots; i++) html += `<i class="${i < world.lives ? 'full' : 'lost'}"></i>`;
+      for (let i = 0; i < slots; i++) {
+        const full = i < world.lives;
+        const moment = before < 0 ? '' : full && i >= before ? ' gained' : !full && i < before ? ' drained' : '';
+        html += `<i class="${full ? 'full' : 'lost'}${moment}"></i>`;
+      }
       this.ref('lives').innerHTML = html;
+    }
+    const seconds = Math.floor(world.levelTime);
+    if (seconds !== s.seconds) {
+      s.seconds = seconds;
+      this.ref('levelTime').textContent = clock(seconds);
     }
     if (world.multiplier !== s.mult) {
       const el = this.ref('mult');

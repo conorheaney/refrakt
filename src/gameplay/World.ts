@@ -142,6 +142,8 @@ export class World implements WorldContext {
   multiplier = 1;
   levelIndex = 0;
   time = 0;
+  /** Game seconds spent on the current level (shown in the HUD); stops once it is cleared or the game is over. */
+  levelTime = 0;
   phase: WorldPhase = 'serve';
   /** Attract mode: infinite lives, auto-launch, no score bonuses. */
   demo = false;
@@ -251,6 +253,7 @@ export class World implements WorldContext {
     const def = campaign.level(levelIndex);
     const entry = campaign.worldAt(levelIndex);
     this.levelIndex = levelIndex;
+    this.levelTime = 0;
     this.worldDefValue = entry.def;
     const areas = entry.playAreas;
     if (areas.ball !== this.boundaryArea) {
@@ -286,6 +289,7 @@ export class World implements WorldContext {
   step(dt: number, input: StepInput): void {
     if (this.phase === 'over') return;
     this.time += dt;
+    if (this.phase !== 'cleared') this.levelTime += dt;
     this.updateRefrakt(dt);
     this.powerUps.updateEffects(dt);
     this.updatePaddle(dt, input);

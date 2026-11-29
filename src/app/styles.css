@@ -87,17 +87,71 @@ body {
   top: 0;
   width: 1920px;
   height: 120px;
-  /* The console panel itself is drawn by .topbar-art; this only softens the scene right under it. */
-  background: linear-gradient(180deg, rgba(5, 8, 14, 0.35), rgba(5, 8, 14, 0) 100%);
-}
-.topbar-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* The console itself is .topbar-glass and .topbar-art; this only lifts it off the scene with a faint shade. */
+  background: linear-gradient(180deg, rgba(4, 7, 12, 0.22), rgba(4, 7, 12, 0) 100%);
 }
 .topbar > * {
   position: absolute;
+}
+/* The console's glass: the scene behind it blurred, cut to the console's outline (as drawn in .topbar-art). */
+.topbar-glass {
+  inset: 0;
+  clip-path: polygon(
+    0 0,
+    1920px 0,
+    1920px 64px,
+    1834px 64px,
+    1812px 82px,
+    1128px 82px,
+    1106px 98px,
+    814px 98px,
+    792px 82px,
+    108px 82px,
+    86px 64px,
+    0 64px
+  );
+  backdrop-filter: blur(14px) saturate(1.25) brightness(0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.82);
+}
+.topbar-art {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* A glint sweeping along the lit edge every few seconds: a bright core in a soft bloom. */
+.topbar-glint path {
+  stroke-dasharray: 60 940;
+  stroke-dashoffset: 1000;
+}
+.topbar-glint {
+  opacity: 0;
+  animation: hud-glint-fade 8s ease-in-out infinite;
+}
+.topbar-glint path {
+  animation: hud-glint 8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes hud-glint {
+  0% {
+    stroke-dashoffset: 1000;
+  }
+  45%,
+  100% {
+    stroke-dashoffset: -60;
+  }
+}
+@keyframes hud-glint-fade {
+  0% {
+    opacity: 0;
+  }
+  5%,
+  38% {
+    opacity: 0.9;
+  }
+  45%,
+  100% {
+    opacity: 0;
+  }
 }
 
 .logo,
@@ -109,105 +163,220 @@ body {
   color: #fff;
 }
 
-/* Instrument readouts: a small spaced label over a monospace value. Steady, no glow, no animation. */
+/*
+ * The two side bays of the console (108-792 and 1128-1812), each holding its readouts spaced evenly with a faint
+ * divider between each pair; the score sits alone in the raised centre bay.
+ */
+.bay {
+  top: 12px;
+  height: 52px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-evenly;
+}
+.bay.left {
+  left: 108px;
+  width: 684px;
+}
+.bay.right {
+  left: 1128px;
+  width: 684px;
+}
+.bay .divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 0 0;
+  background: linear-gradient(180deg, rgba(111, 208, 255, 0), rgba(111, 208, 255, 0.4), rgba(111, 208, 255, 0));
+}
+
+/* Instrument readouts: a small spaced label over a value with a faint glow, quiet so the play stays the star. */
 .readout {
-  top: 14px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 .readout label {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.36em;
   text-transform: uppercase;
-  color: var(--hud-dim);
+  color: rgba(150, 200, 235, 0.62);
 }
 .readout b {
   font-family: var(--mono);
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 1.1;
-  color: var(--hud-ink);
+  line-height: 1.15;
+  color: rgba(230, 242, 255, 0.9);
+  text-shadow:
+    0 0 14px rgba(111, 208, 255, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.6);
 }
-.readout.level {
-  left: 104px;
-}
-/* "<WORLD> LEVEL" is longer than the other labels; tighten it so it stays inside its bay. */
-.readout.level label {
-  letter-spacing: 0.2em;
+/* The world's name: shorter type than the numbers, kept to one line inside its bay. */
+.readout.world b {
+  max-width: 300px;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.47;
 }
 .readout.score {
   left: 814px;
   width: 292px;
-  top: 12px;
+  top: 10px;
   align-items: center;
 }
 .readout.score b {
   font-size: 46px;
+  line-height: 1.05;
   color: #fff;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 22px rgba(130, 215, 255, 0.45),
+    0 0 4px rgba(200, 240, 255, 0.35),
+    0 2px 3px rgba(0, 0, 0, 0.6);
+  transform-origin: 50% 60%;
+}
+/* Points landing: a quick lift and brighten. */
+.readout.score b.bump {
+  animation: hud-bump 0.32s ease-out;
+}
+@keyframes hud-bump {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.06);
+    text-shadow:
+      0 0 30px rgba(170, 230, 255, 0.8),
+      0 0 6px rgba(230, 250, 255, 0.7),
+      0 2px 3px rgba(0, 0, 0, 0.6);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 .readout.combo {
-  left: 1230px;
   transition: opacity 0.4s ease;
 }
 .readout.combo b {
   color: var(--orange);
+  text-shadow:
+    0 0 16px rgba(255, 160, 67, 0.55),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+  transform-origin: 0 60%;
 }
-/* Only shown while a multiplier is running (x2 and up). */
+/* Dimmed while no multiplier is running (x1); kept in place so the readouts stay evenly spaced. */
 .readout.combo.idle {
-  opacity: 0;
+  opacity: 0.38;
 }
-.readout.lives {
-  left: 1450px;
+.readout.combo.idle b {
+  color: rgba(230, 242, 255, 0.9);
+  text-shadow: none;
 }
-/* Lives as status pips. */
+/* The multiplier climbing: a punchy pop. */
+.readout.combo.pop b {
+  animation: hud-pop 0.36s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes hud-pop {
+  0% {
+    transform: scale(1.35);
+    filter: brightness(1.8);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+}
+/* Lives as glowing capsules; empty slots are faint outlines, so the most a player can hold is plain to see. */
 .pips {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 7px;
+  margin-top: 12px;
 }
 .pips i {
   display: block;
-  width: 26px;
-  height: 14px;
-  border-radius: 3px;
-  border: 1.5px solid rgba(111, 208, 255, 0.55);
+  width: 24px;
+  height: 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(111, 208, 255, 0.32);
+  background: rgba(111, 208, 255, 0.04);
 }
 .pips i.full {
-  background: var(--hud-accent);
-  border-color: var(--hud-accent);
+  border-color: rgba(190, 236, 255, 0.9);
+  background: linear-gradient(180deg, #d9f5ff 0%, #7fd6ff 55%, #49b7f0 100%);
+  box-shadow:
+    0 0 10px rgba(111, 208, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.pips i.gained {
+  animation: pip-gain 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes pip-gain {
+  0% {
+    transform: scale(0.2);
+    filter: brightness(2.2);
+  }
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+}
+.pips i.drained {
+  animation: pip-drain 0.7s ease-out;
+}
+@keyframes pip-drain {
+  0% {
+    background: #ffffff;
+    border-color: #ffffff;
+    box-shadow: 0 0 18px rgba(255, 120, 110, 0.9);
+  }
+  35% {
+    background: rgba(255, 107, 94, 0.7);
+    border-color: rgba(255, 107, 94, 0.8);
+    box-shadow: 0 0 12px rgba(255, 107, 94, 0.6);
+  }
+  100% {
+    background: rgba(111, 208, 255, 0.04);
+    border-color: rgba(111, 208, 255, 0.32);
+    box-shadow: none;
+  }
 }
 
 .pause-btn {
-  right: 40px;
-  top: 14px;
-  width: 52px;
-  height: 46px;
-  border-radius: 10px;
-  border: 1.5px solid rgba(111, 208, 255, 0.55);
-  background: rgba(7, 11, 20, 0.6);
+  align-self: center;
+  width: 46px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid rgba(111, 208, 255, 0.32);
+  background: rgba(10, 18, 30, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
   pointer-events: auto;
   transition:
     border-color 0.15s ease,
-    background-color 0.15s ease;
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .pause-btn i {
   display: block;
-  width: 6px;
-  height: 18px;
-  border-radius: 1px;
-  background: var(--hud-ink);
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: rgba(230, 242, 255, 0.85);
 }
 .pause-btn:hover {
   border-color: var(--hud-accent);
-  background: rgba(20, 40, 64, 0.7);
+  background: rgba(20, 40, 64, 0.55);
+  box-shadow: 0 0 14px rgba(111, 208, 255, 0.35);
 }
 
 /* ------------------------------------------------------- banner / popups */
@@ -802,8 +971,16 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   .banner.show,
-  .combo.pop {
+  .combo.pop b,
+  .readout.score b.bump,
+  .pips i.gained,
+  .pips i.drained {
     animation-duration: 0.01s;
+  }
+  .topbar-glint,
+  .topbar-glint path {
+    animation: none;
+    opacity: 0;
   }
 }
 

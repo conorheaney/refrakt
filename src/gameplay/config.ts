@@ -99,7 +99,8 @@ export const PADDLE = {
 
 export const PLAYER = {
   lives: 3,
-  maxLives: 6,
+  /** The most lives a player can hold; the HUD always shows this many slots. */
+  maxLives: 5,
   respawnDelay: 1.0,
   comboStep: 4,
   maxMultiplier: 10,
