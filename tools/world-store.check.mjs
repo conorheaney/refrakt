@@ -9,7 +9,12 @@ import { createWorldStore, worldFileMiddleware } from './world-store.mjs';
 let validator, validateWorld, isPlayable, fixture;
 const roots = [];
 before(async () => {
-  validator = await createServer({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  validator = await createServer({
+    configFile: false,
+    // Only loads the validator: no file watcher (watching .tmp/ alone cost ~20 s).
+    server: { middlewareMode: true, ws: false, watch: null },
+    appType: 'custom',
+  });
   ({ validateWorld, isPlayable } = await validator.ssrLoadModule('/src/content/authoredWorlds.ts'));
   fixture = JSON.parse(await readFile('public/worlds/frozen-sanctuary.json', 'utf8'));
 });

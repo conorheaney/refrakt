@@ -1,4 +1,5 @@
-// Optional Windows browser smoke test: npm run build, then node editor/browser-smoke.mjs.
+// Optional Windows browser smoke test: node editor/browser-smoke.mjs (npm run smoke). It builds the game into its own
+// folder under .tmp/, so the project's dist/ is never touched.
 // Uses installed Chrome/Edge and an isolated profile; no additional npm dependencies.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -7,11 +8,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { createServer as createViteServer } from 'vite';
+import { build, createServer as createViteServer } from 'vite';
 import { createWorldStore, worldFileMiddleware } from '../tools/world-store.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const artifacts = path.join(root, '.tmp', `editor-smoke-${Date.now()}`);
+const dist = path.join(artifacts, 'dist');
+await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
 const profile = path.join(artifacts, 'profile');
 await mkdir(profile, { recursive: true });
 const browserPath = [
@@ -23,7 +26,8 @@ const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const validator = await createViteServer({
   root,
   configFile: false,
-  server: { middlewareMode: true, ws: false },
+  // Only loads the validator: no file watcher (watching .tmp/ alone cost ~20 s).
+  server: { middlewareMode: true, ws: false, watch: null },
   appType: 'custom',
 });
 const { validateWorld, unfinishedLevels } = await validator.ssrLoadModule('/src/content/authoredWorlds.ts');
@@ -37,8 +41,8 @@ const serveStatic = async (req, res) => {
   try {
     let url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (url.endsWith('/')) url += 'index.html';
-    const target = path.resolve(root, 'dist', '.' + url);
-    if (!target.startsWith(path.join(root, 'dist') + path.sep)) throw new Error('Invalid path');
+    const target = path.resolve(dist, '.' + url);
+    if (!target.startsWith(dist + path.sep)) throw new Error('Invalid path');
     res.setHeader('Content-Type', mime[path.extname(target)] ?? 'application/octet-stream');
     res.end(await readFile(target));
   } catch {

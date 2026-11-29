@@ -46,7 +46,8 @@ export function worldFilesPlugin() {
       const validator = await createServer({
         root,
         configFile: false,
-        server: { middlewareMode: true, ws: false },
+        // Only loads the validator: no file watcher (watching .tmp/ alone cost ~20 s).
+        server: { middlewareMode: true, ws: false, watch: null },
         appType: 'custom',
       });
       try {

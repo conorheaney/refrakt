@@ -13,7 +13,9 @@
     "test:world-files": "node --test tools/world-store.check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "oxlint --type-aware --deny-warnings"
+    "lint": "oxlint --type-aware --deny-warnings",
+    "smoke": "node editor/browser-smoke.mjs",
+    "verify": "prettier --check . && oxlint --type-aware --deny-warnings && tsc --noEmit && npm test && vite build --outDir .tmp/verify-dist --emptyOutDir --logLevel warn"
   },
   "dependencies": {
     "three": "^0.187.0"

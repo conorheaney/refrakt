@@ -37,4 +37,4 @@ rebuild before deploying a static copy. `npm test` covers format validation,
 simulation, disk persistence, backup failures, conflicts and local API access.
 `npm run test:world-files` runs only the disk/API checks with isolated fixtures.
 
-On Windows with Chrome or Edge installed, `node editor/browser-smoke.mjs` tests the production build in an isolated browser profile: painting, undo, upload, saving/reloading, importing, playtesting and main-menu selection. It writes screenshots to `.tmp/editor-smoke-*` and closes the browser/server afterwards.
+On Windows with Chrome or Edge installed, `npm run smoke` (`node editor/browser-smoke.mjs`) builds the game into `.tmp/` and tests that production build in an isolated browser profile: painting, undo, upload, saving/reloading, importing, playtesting and main-menu selection. It writes screenshots to `.tmp/editor-smoke-*` and closes the browser/server afterwards.
