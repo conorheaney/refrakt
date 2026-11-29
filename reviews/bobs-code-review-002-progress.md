@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-002.md`](bobs-code-review-002.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-11-29 (Q6 deferred)
+**Last updated:** 2026-11-29 (Q6 and P2 deferred)
 
 File and line references in the review point at commit `c8fd3b0`. Where code has moved, the current location is
 given below.
@@ -20,7 +20,7 @@ given below.
 | S3 | The editor is one module-level script | **Open** | Extract an `EditorModel` (data, undo/redo, dirty flag, session) to test with Vitest |
 | S4 | `GameView` is a 705-line event switchboard | **Open** | Split into per-element FX modules (`IcicleFx`, `ScarabFx`, `BrickFx`) |
 | P1 | Decoded audio never released; loops keep a second copy | **Done (parts 1–3 and the loop copy); part 4 closed by decision** | `5f0cd0a`: `AudioEngine.retain` keeps only the world being played's recordings (`worldSounds`), a clip released mid-load is dropped when it arrives, and nothing is fetched while muted. `c6e4224`: loops are blended in place and play between `loopStart`/`loopEnd`, with no second copy. Part 4 (mono or shorter ambience beds) declined: the user keeps the current recordings |
-| P2 | Ten lights in every world | **Open: measure first** | Needs GPU timing (`EXT_disjoint_timer_query` or Spector) on Pharoughs Tomb. Ties in with the perf readout follow-up below |
+| P2 | Ten lights in every world | **Deferred: with the perf readout** | Ten lights are lit for every pixel of every lit surface in every world, including the rain's lightning and the Tomb's two torches at zero intensity (kept on purpose: adding or removing lights recompiles every material). Agreed 2026-11-29: do it as part of the perf readout work. Add GPU time to the readout (`EXT_disjoint_timer_query`), compare Pharoughs Tomb with all ten lights and without the unused ones, and only then build Bob's shared ambience light rig (about seven lights, no recompiles) if the difference is worth it |
 | P3 | Refrakt rays allocate per ray | **Done** | `3c04c19`: a fixed pool of 256 rays with preallocated colours; the oldest makes way when full; finished rays swap-remove |
 | P4 | Expand's width never settles | **Done** | `0a904f7`: the easing snaps its last 0.001, and a new game resets the width (it was also one of the Q1 carry-overs) |
 | P5 | Dense corner sampling; backgrounds with mipmaps | **Closed by decision** | Adaptive corner samples skipped: it would shift the walls (seeded runs would no longer replay) for ~0.2 ms a frame at most. Background mipmaps kept: dropping them saves ~2.5 MB of GPU memory but would make the backdrop grainy in small windows and at lowered resolution |
@@ -128,5 +128,5 @@ World-store check (`node --test tools/world-store.check.mjs`): 26–50 s → ~3 
 ## Suggested order for what's left
 
 1. Q6, when revisited (see follow-ups): screenshots per world first, then decide.
-2. P2 with the perf readout follow-up: add GPU timing to the readout, then decide on the lights.
+2. P2, as part of the perf readout follow-up: GPU time in the readout first, then measure the lights and decide.
 3. S4, then S3: split `GameView`, extract the editor model. Before the next hazard or ambience is added.
