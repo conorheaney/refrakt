@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-002.md`](bobs-code-review-002.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-11-29 (tidy-up, Q8)
+**Last updated:** 2026-11-29 (Q6 deferred)
 
 File and line references in the review point at commit `c8fd3b0`. Where code has moved, the current location is
 given below.
@@ -29,7 +29,7 @@ given below.
 | Q3 | Editor outline differs from the walls | **Done** | `4f4515a`: the editor draws play areas from the game's own `areaContour` (new optional `PathGroup.outline`), so a ball area's drain corners show sharp. Editor-only; no game code changed. Gaps closed: 0.23 units in Frozen Sanctuary, 0.14 in Pharoughs Tomb, 0.11 in Jungle Ruins |
 | Q4 | Helper Vite servers watch `.tmp/` | **Done** | `0f212a4`: `watch: null` on the validator servers. World-store check ~26–50 s → ~3 s |
 | Q5 | Event-bus re-entrancy | **Done** | `f007d10`: subscribing and unsubscribing replace the handler list (copy-on-write), so a dispatch runs over the list as it began. Emitting allocates nothing. `tests/eventBus.test.ts` |
-| Q6 | Template-arena assumptions | **Open** | Snake bite shoves towards x = 0; stereo pan scales by `FIELD.halfWidth`; wisp bounds default to ±14. All shipped lanes are roughly centred, so nothing fails today |
+| Q6 | Template-arena assumptions | **Deferred: revisit** | Snake bite shoves towards x = 0; stereo pan scales by `FIELD.halfWidth`; wisp bounds default to ±14 (harmless: replaced on every load before use). Every shipped lane is centred within 0.44 of x = 0, so nothing fails today. See the follow-up below |
 | Q7 | Developer readout ships to players | **Closed by decision** | The user keeps the "Frame ms" readout visible. Follow-up below: tidy the HUD and expand the readout |
 | Q8 | Stale comments and dead code | **Done** | `48e22fe`: removed `Music.beat` and its kick ring, `WispView.dispose`, `heartSvg`, `setSurfaceGlow`; dropped `UI.setLevel`'s name and `BrickView.colorOf`'s time; fixed the orphaned and stacked doc comments; removed the editor's `eslint-disable` line (oxlint is clean without it). Bob's note on 001's stale tracker: corrected in `bobs-code-review-001-progress.md` |
 | Q9 | Gaps in tests and verification | **Done (tooling); editor model open** | `0f212a4`: `npm run verify` (Prettier, oxlint, type-check, tests, world-store check, build into `.tmp/verify-dist`, ~26 s) and `npm run smoke` (the editor browser test, now building into `.tmp/` itself, never `dist/`). Q1 and Q2 regression tests added. Unit tests for the editor wait on S3 |
@@ -70,6 +70,28 @@ The fingerprint relies on Q1: seeds now replay exactly, on a fresh or a reused `
 
 ## Known follow-ups
 
+- **Revisit Q6: the play-area centre (user, 2026-11-29).** Deferred. When revisiting, start by showing it in the
+  editor: each world's screenshot with x = 0 and the old ±14 template edges (fixed, the same in every world), the
+  ball area and the paddle lane (per world), and the lane's real centre as a clear marker with a close-up against
+  x = 0. A first try for Jungle Ruins was hard to read because the lane centre sits almost on x = 0. Then decide
+  between: the snake fix (shove away from the snake's wall, towards the lane's centre, as its comment says), the
+  pan fix (scale by the world's own ball area), both, or closing it. Where things stand now:
+
+  | World | Ball area (x) | Paddle lane (x) | Lane centre |
+  |---|---|---|---|
+  | Outer Space | −16.3 to 16.3 | −13.7 to 13.7 | 0.00 |
+  | Verdant Hollow | −14.5 to 14.6 | −8.4 to 8.9 | +0.25 |
+  | Pharoughs Tomb | −14.4 to 14.4 | −10.5 to 10.7 | +0.08 |
+  | Frozen Sanctuary | −14.8 to 14.8 | −10.9 to 10.9 | 0.00 |
+  | Sunken Citadel | −15.2 to 15.3 | −11.5 to 11.5 | −0.03 |
+  | Volcanic Forge | −16.0 to 15.8 | −11.6 to 11.1 | −0.25 |
+  | Jungle Ruins (snakes) | −17.9 to 16.8 | −12.1 to 11.2 | −0.44 |
+
+  It matters only for a world drawn well off-centre (bites would shove the paddle towards x = 0, into a left-wall
+  snake's own wall) or much wider (edge bricks all pan alike). The overlay screenshots work by fitting a
+  perspective mapping from the editor's point handles to world coordinates (the editor shows the scene through the
+  game's tilted camera, so a plain scale-and-offset is off by ~50 px).
+
 - **HUD and perf readout (user, 2026-11-29).** Tidy up the HUD and expand the in-game performance readout (keep it
   visible). Ideas: fps, GPU time (the same timer query P2 needs), the `ResolutionGovernor` scale, simulation steps
   per frame, a small frame-time graph.
@@ -105,6 +127,6 @@ World-store check (`node --test tools/world-store.check.mjs`): 26–50 s → ~3 
 
 ## Suggested order for what's left
 
-1. Q6: hazards centred on the paddle lane, stereo pan by the drawn area (small).
+1. Q6, when revisited (see follow-ups): screenshots per world first, then decide.
 2. P2 with the perf readout follow-up: add GPU timing to the readout, then decide on the lights.
 3. S4, then S3: split `GameView`, extract the editor model. Before the next hazard or ambience is added.
