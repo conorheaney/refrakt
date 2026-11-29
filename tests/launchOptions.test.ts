@@ -25,3 +25,13 @@ it('treats malformed numbers as absent', () => {
   }
   expect(parseLaunchOptions('?editorPreview').editorPreview).toEqual({ stage: 0 });
 });
+
+it('starts in debug mode under the dev server unless ?debug=0; production builds need ?debug', () => {
+  expect(parseLaunchOptions('', true).debug).toBe(true);
+  expect(parseLaunchOptions('?debug=0', true).debug).toBe(false);
+  expect(parseLaunchOptions('').debug).toBe(false);
+  expect(parseLaunchOptions('?debug').debug).toBe(true);
+  expect(parseLaunchOptions('?debug=0').debug).toBe(false);
+  // Nothing else changes with the dev server.
+  expect({ ...parseLaunchOptions('', true), debug: false }).toEqual(DEFAULT_LAUNCH_OPTIONS);
+});

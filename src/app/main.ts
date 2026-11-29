@@ -23,7 +23,8 @@ async function boot(): Promise<void> {
   try {
     if (!(canvas instanceof HTMLCanvasElement) || !uiRoot)
       throw new Error('Page is missing the game canvas or UI root.');
-    const options = parseLaunchOptions(location.search);
+    // Under `npm run dev` debug mode is on by default (launchOptions.ts).
+    const options = parseLaunchOptions(location.search, import.meta.env.DEV);
     let campaign: Campaign;
     if (options.editorPreview) {
       // The editor's test play: just the world being edited.

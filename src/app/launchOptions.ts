@@ -14,7 +14,8 @@ export interface LaunchOptions {
   readonly editorPreview: { readonly stage: number } | null;
   /**
    * `?debug`: debug mode. Debug tools (app/debug/) are available, each with its own switch in the settings
-   * screen: the performance readout.
+   * screen: the performance readout. On by default under `npm run dev` (`?debug=0` turns it off there);
+   * production builds need the flag.
    */
   readonly debug: boolean;
   /** `?debugArena`: draw the walls the ball bounces off over the scene (GameView). */
@@ -35,8 +36,11 @@ export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
   debugWisps: false,
 };
 
-/** Reads the flags from a URL query string (`location.search`). Malformed numbers count as absent. */
-export function parseLaunchOptions(search: string): LaunchOptions {
+/**
+ * Reads the flags from a URL query string (`location.search`). Malformed numbers count as absent. `dev`: running
+ * under the dev server (`import.meta.env.DEV`), where debug mode is on unless `?debug=0`.
+ */
+export function parseLaunchOptions(search: string, dev = false): LaunchOptions {
   const params = new URLSearchParams(search);
   const integer = (key: string): number | null => {
     const value = params.get(key);
@@ -48,7 +52,7 @@ export function parseLaunchOptions(search: string): LaunchOptions {
     level: integer('level'),
     autopilot: params.has('autopilot'),
     editorPreview: params.has('editorPreview') ? { stage: stage !== null && stage >= 0 ? stage : 0 } : null,
-    debug: params.has('debug'),
+    debug: params.get('debug') === '0' ? false : dev || params.has('debug'),
     debugArena: params.has('debugArena'),
     debugWisps: params.has('debugWisps'),
   };
