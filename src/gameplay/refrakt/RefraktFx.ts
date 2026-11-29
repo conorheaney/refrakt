@@ -50,6 +50,8 @@ interface Ray {
   age: number;
   life: number;
   delay: number;
+  /** When it was added (a running count), so the oldest can make way when every slot is taken. */
+  born: number;
 }
 
 interface Pending {
@@ -74,7 +76,25 @@ export class RefraktFx {
   /** Current hue of the Refrakt light (0..1), shared with the ball, its trail and light. */
   hue = 0;
 
-  private readonly rays: Ray[] = [];
+  /**
+   * A fixed pool of RAY_CAPACITY rays, made once: the first `rayCount` are in flight, in no particular order (they
+   * are drawn additively, so order never shows). A finished one swaps places with the last in flight.
+   */
+  private readonly rays: Ray[] = Array.from({ length: RAY_CAPACITY }, () => ({
+    x: 0,
+    y: 0,
+    angle: 0,
+    spin: 0,
+    length: 0,
+    width: 0,
+    color: new THREE.Color(),
+    age: 0,
+    life: 0,
+    delay: 0,
+    born: 0,
+  }));
+  private rayCount = 0;
+  private raysBorn = 0;
   private readonly mesh: THREE.InstancedMesh;
   private readonly halos: THREE.Sprite[] = [];
   private readonly pending: Pending[] = [];
@@ -258,7 +278,8 @@ export class RefraktFx {
 
     let n = 0;
     const colors = this.mesh.instanceColor as THREE.InstancedBufferAttribute;
-    for (let i = this.rays.length - 1; i >= 0; i--) {
+    // Backwards, so the ray swapped into a finished one's place has already been updated this frame.
+    for (let i = this.rayCount - 1; i >= 0; i--) {
       const r = this.rays[i];
       if (r.delay > 0) {
         r.delay -= simDt;
@@ -266,7 +287,9 @@ export class RefraktFx {
       }
       r.age += simDt;
       if (r.age >= r.life) {
-        this.rays.splice(i, 1);
+        const last = --this.rayCount;
+        this.rays[i] = this.rays[last];
+        this.rays[last] = r;
         continue;
       }
       r.angle += r.spin * simDt;
@@ -301,7 +324,7 @@ export class RefraktFx {
 
   /** Drops every effect in flight (a new level or a reset). */
   clear(): void {
-    this.rays.length = 0;
+    this.rayCount = 0;
     this.pending.length = 0;
     this.pulse = 0;
     this.chroma = 0;
@@ -342,8 +365,24 @@ export class RefraktFx {
     life: number,
     delay: number,
   ): void {
-    if (this.rays.length >= RAY_CAPACITY) this.rays.shift();
-    this.rays.push({ x, y, angle, spin, length, width, color: color.clone(), age: 0, life, delay });
+    let r: Ray;
+    if (this.rayCount < RAY_CAPACITY) r = this.rays[this.rayCount++];
+    else {
+      // Every slot taken: the oldest ray makes way.
+      r = this.rays[0];
+      for (let i = 1; i < RAY_CAPACITY; i++) if (this.rays[i].born < r.born) r = this.rays[i];
+    }
+    r.x = x;
+    r.y = y;
+    r.angle = angle;
+    r.spin = spin;
+    r.length = length;
+    r.width = width;
+    r.color.copy(color);
+    r.age = 0;
+    r.life = life;
+    r.delay = delay;
+    r.born = this.raysBorn++;
   }
 
   private later(delay: number, x: number, y: number, hue: number, radius: number, duration: number): void {
