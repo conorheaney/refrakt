@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-002.md`](bobs-code-review-002.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-11-29 (Q6 and P2 deferred)
+**Last updated:** 2026-11-29 (S4)
 
 File and line references in the review point at commit `c8fd3b0`. Where code has moved, the current location is
 given below.
@@ -18,7 +18,7 @@ given below.
 | S1 | Hazard-specific calls bypass `HazardSystem` | **Done** | `1d78fa9`: paddle lean is paddle physics (`src/gameplay/paddle.ts`; `leanKick` moved to `PADDLE`). `HazardSystem` gained `onPaddleBounce(x)` (scarabs crush with it) and `burdensPaddle` (the paddle view's tint). `WorldContext` lists every hazard instead of exposing the scarabs. `GameView` still names hazards in its handlers: that is S4 |
 | S2 | Simulation logic on the event bus, which swallows errors | **Done** | `f007d10`: an ambience pulse sets off its cued hazards by a direct call (`AmbienceClock`'s `onPulse` → `HazardTriggers.cue`) before `ambiencePulse` goes out for the view. Bob's optional "rethrow in tests" mode was not added |
 | S3 | The editor is one module-level script | **Open** | Extract an `EditorModel` (data, undo/redo, dirty flag, session) to test with Vitest |
-| S4 | `GameView` is a 705-line event switchboard | **Open** | Split into per-element FX modules (`IcicleFx`, `ScarabFx`, `BrickFx`) |
+| S4 | `GameView` is a 705-line event switchboard | **Done** | `GameView` is down to ~410 lines and names no hazard (only the wisp debug panel's `showWispFields`). Effects draw on a shared `FxKit` (`src/gameplay/fx/FxKit.ts`). Brick effects: `src/gameplay/bricks/BrickFx.ts`. Each hazard's presentation (its view and its effects) is a `HazardVisual` beside it (`SnakeVisual`, `IcicleVisual`, `ScarabVisual`, `WispVisual`), built and updated from the `HAZARD_VISUALS` list (`src/gameplay/hazards/hazardVisuals.ts`), like `AMBIENCE_TYPES`. A new hazard's look is one more entry there. Checked: the view run headless with seeded randomness (canvas and environment stubbed) draws exactly the same on every frame of 90 s in every shipped world, and the same 256 scene objects in the same order |
 | P1 | Decoded audio never released; loops keep a second copy | **Done (parts 1–3 and the loop copy); part 4 closed by decision** | `5f0cd0a`: `AudioEngine.retain` keeps only the world being played's recordings (`worldSounds`), a clip released mid-load is dropped when it arrives, and nothing is fetched while muted. `c6e4224`: loops are blended in place and play between `loopStart`/`loopEnd`, with no second copy. Part 4 (mono or shorter ambience beds) declined: the user keeps the current recordings |
 | P2 | Ten lights in every world | **Deferred: with the perf readout** | Ten lights are lit for every pixel of every lit surface in every world, including the rain's lightning and the Tomb's two torches at zero intensity (kept on purpose: adding or removing lights recompiles every material). Agreed 2026-11-29: do it as part of the perf readout work. Add GPU time to the readout (`EXT_disjoint_timer_query`), compare Pharoughs Tomb with all ten lights and without the unused ones, and only then build Bob's shared ambience light rig (about seven lights, no recompiles) if the difference is worth it |
 | P3 | Refrakt rays allocate per ray | **Done** | `3c04c19`: a fixed pool of 256 rays with preallocated colours; the oldest makes way when full; finished rays swap-remove |
@@ -129,4 +129,4 @@ World-store check (`node --test tools/world-store.check.mjs`): 26–50 s → ~3 
 
 1. Q6, when revisited (see follow-ups): screenshots per world first, then decide.
 2. P2, as part of the perf readout follow-up: GPU time in the readout first, then measure the lights and decide.
-3. S4, then S3: split `GameView`, extract the editor model. Before the next hazard or ambience is added.
+3. S3: extract the editor model. Before the next hazard or ambience is added.

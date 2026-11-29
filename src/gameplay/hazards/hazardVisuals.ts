@@ -1,0 +1,28 @@
+import type * as THREE from 'three';
+import type { FxKit } from '../fx/FxKit';
+import type { World } from '../World';
+import { IcicleVisual } from './icicles/IcicleVisual';
+import { ScarabVisual } from './scarabs/ScarabVisual';
+import { SnakeVisual } from './snakes/SnakeVisual';
+import { WispVisual } from './wisps/WispVisual';
+
+/**
+ * What GameView needs from each kind of hazard's presentation: made once, it builds its models in the scene and
+ * binds its own effects to the world's events (through the shared FxKit); each frame it mirrors the simulation.
+ * A new kind of hazard is one more entry in HAZARD_VISUALS, and GameView names none of them.
+ */
+export interface HazardVisual {
+  /**
+   * @param alpha interpolation between the last two simulation steps
+   * @param simDt simulation time this frame (0 while paused), for effects that freeze with the game
+   */
+  update(alpha: number, simDt: number): void;
+}
+
+/** Each kind of hazard's presentation, by the World field it shows. */
+export const HAZARD_VISUALS = {
+  snakes: SnakeVisual,
+  icicles: IcicleVisual,
+  scarabs: ScarabVisual,
+  wisps: WispVisual,
+} as const satisfies Record<string, new (scene: THREE.Scene, world: World, fx: FxKit) => HazardVisual>;

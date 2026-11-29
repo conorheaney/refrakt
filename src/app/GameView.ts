@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
-import { clamp, damp, lerp } from '../engine/core/math';
-import { BrickKind, PowerUpKind, type Brick } from '../gameplay/types';
+import { damp, lerp } from '../engine/core/math';
+import { PowerUpKind } from '../gameplay/types';
 import type { World } from '../gameplay/World';
 import { STAGE_ASPECT } from '../engine/Stage';
 import { BrickView } from '../gameplay/bricks/BrickView';
@@ -25,13 +25,11 @@ import type { AmbienceKind } from '../gameplay/ambience/ambiences';
 import { AMBIENCE_TYPES } from '../gameplay/ambience/ambienceTypes';
 import type { AmbienceSettings } from '../gameplay/ambience/settings';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
-import { IcicleView } from '../gameplay/hazards/icicles/IcicleView';
-import { SnakesView } from '../gameplay/hazards/snakes/SnakeView';
-import { ScarabView, SCARAB_Z } from '../gameplay/hazards/scarabs/ScarabView';
-import { ScarabSystem } from '../gameplay/hazards/scarabs/scarabs';
-import { WispView } from '../gameplay/hazards/wisps/WispView';
 import { createGlowTexture } from '../engine/render/textures';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
+import { BrickFx } from '../gameplay/bricks/BrickFx';
+import type { FxKit } from '../gameplay/fx/FxKit';
+import { HAZARD_VISUALS } from '../gameplay/hazards/hazardVisuals';
 import { BAND_Y, PADDLE_POWERS } from '../gameplay/entities/PaddlePowers';
 import type { BackdropSource } from './backdrops';
 import { reducedMotion } from '../engine/reducedMotion';
@@ -57,8 +55,6 @@ export class GameView {
   private readonly drops: DropsView;
   private readonly lasers: LasersView;
   private readonly shield: ShieldView;
-  private readonly snakes: SnakesView;
-  private readonly venomGreen = new THREE.Color(0x6dff3a);
   private readonly shockwaves: ShockwavePool;
   private readonly flashes: ImpactFlashPool;
   private readonly refrakt: RefraktFx;
@@ -71,16 +67,12 @@ export class GameView {
   private ambience: Ambience | null = null;
   private readonly ambienceFrame: AmbienceFrame;
   private readonly ballFocus = { x: 0, y: 0 };
-  private readonly icicles: IcicleView;
-  private readonly scarabs: ScarabView;
-  private readonly wisps: WispView;
-  private readonly iceBlue = new THREE.Color(0.75, 0.9, 1);
+  /** Each hazard's presentation (HAZARD_VISUALS): models and effects, built and updated alike. */
+  private readonly hazards: { readonly [K in keyof typeof HAZARD_VISUALS]: InstanceType<(typeof HAZARD_VISUALS)[K]> };
 
   private readonly tmp = new THREE.Color();
   private readonly white = new THREE.Color(1, 1, 1);
-  private readonly warmWhite = new THREE.Color(1, 0.82, 0.6);
   private readonly spark = new THREE.Color(1, 0.62, 0.25);
-  private readonly orange = new THREE.Color(0xff7a1a);
   private readonly red = new THREE.Color(0xff3040);
   private readonly chromeShard = new THREE.Color(0.75, 0.78, 0.82);
   private readonly ballLightFire = new THREE.Color(0xff7a2a);
@@ -129,11 +121,22 @@ export class GameView {
     this.drops = new DropsView(scene, DROP.capacity, glow);
     this.lasers = new LasersView(scene);
     this.shield = new ShieldView(scene);
-    this.snakes = new SnakesView(scene);
-    this.icicles = new IcicleView(scene);
-    this.scarabs = new ScarabView(scene);
-    this.wisps = new WispView(scene);
-    // (Scarabs hide behind the scenery by a shader discard, not clipping planes: see ScarabView.ts.)
+    // Bricks' and hazards' own effects, on the shared pools. Read when an effect plays, so the hazards' models can
+    // be made here, before the pools, keeping the scene's order (ties between overlapping transparent objects
+    // are drawn in the order they were made).
+    const fx = Object.defineProperties(
+      {
+        particles: this.particles,
+        dustPuffs: this.dustPuffs,
+        debris: this.debris,
+        impact: (trauma: number) => this.impact(trauma),
+      },
+      { flashes: { get: () => this.flashes }, shockwaves: { get: () => this.shockwaves } },
+    ) as FxKit;
+    this.hazards = Object.fromEntries(
+      Object.entries(HAZARD_VISUALS).map(([kind, Visual]) => [kind, new Visual(scene, world, fx)]),
+    ) as typeof this.hazards;
+    new BrickFx(world, this.bricks, fx);
     // Room for Refrakt's ring cascades on top of ordinary hits.
     this.shockwaves = new ShockwavePool(scene, 24);
     // Soft round glow (no hot core or rays) so hit feedback reads as a gentle bloom, not a strobe.
@@ -165,17 +168,12 @@ export class GameView {
 
   /** Debug (the wisp panel): draws each wisp's field and the paddle's safe zone. */
   set showWispFields(on: boolean) {
-    this.wisps.showFields = on;
+    this.hazards.wisps.showFields = on;
   }
 
   /** Refrakt's screen-wide light (edge spectrum, colour split), for the renderer's final pass. */
   get refraktScreen(): { readonly screenGlow: number; readonly chroma: number; readonly hue: number } {
     return this.refrakt;
-  }
-
-  /** Shard and spark tint for a brick. */
-  private brickColor(brick: Brick, out: THREE.Color): THREE.Color {
-    return this.bricks.colorOf(brick, out);
   }
 
   resize(aspect: number, bufferHeight: number): void {
@@ -186,80 +184,8 @@ export class GameView {
     for (const ambience of this.ambiences.values()) ambience.setViewport(bufferHeight, this.rig.fov, aspect);
   }
 
-  /**
-   * Icicle effects that run every frame (simulation time, so they freeze with everything else): powdery snow
-   * sifting from the ceiling above a cracking icicle (its warning), and a faint trail of frost glinting off
-   * one as it falls.
-   */
-  private icicleDust(dt: number): void {
-    if (dt <= 0) return;
-    const world = this.world;
-    const p = this.particles;
-    for (const c of world.icicles.items) {
-      if (c.state === 'falling') {
-        const count = Math.floor(22 * dt + Math.random());
-        const mid = c.def.y - c.drop - c.def.length * 0.5;
-        for (let n = 0; n < count; n++) {
-          p.emit(
-            c.def.x + (Math.random() - 0.5) * 0.35,
-            mid + (Math.random() - 0.5) * c.def.length,
-            0.6,
-            (Math.random() - 0.5) * 0.3,
-            0.4 + Math.random() * 0.4,
-            0,
-            0.6,
-            0.72,
-            0.82,
-            0.05 + Math.random() * 0.05,
-            0.3 + Math.random() * 0.25,
-            2,
-            0,
-          );
-        }
-        continue;
-      }
-      if (c.state !== 'warn') continue;
-      const count = Math.floor(28 * dt + Math.random());
-      for (let n = 0; n < count; n++) {
-        p.emit(
-          c.def.x + (Math.random() - 0.5) * 0.5,
-          c.def.y - 0.1,
-          0.6,
-          (Math.random() - 0.5) * 0.4,
-          -0.5 - Math.random(),
-          0,
-          0.5,
-          0.56,
-          0.62,
-          0.1 + Math.random() * 0.08,
-          0.6 + Math.random() * 0.4,
-          0.5,
-          2,
-        );
-      }
-    }
-  }
-
   private impact(trauma: number): void {
     this.rig.addTrauma(trauma * this.intensity);
-  }
-
-  /** Where the ball met the brick: the closest point on the brick to the nearest ball (or the centre). */
-  private impactPoint(brick: Brick, out: THREE.Vector2): THREE.Vector2 {
-    let best = Infinity;
-    out.set(brick.x, brick.y);
-    for (const ball of this.world.balls.items) {
-      if (!ball.active) continue;
-      const d = Math.hypot(ball.x - brick.x, ball.y - brick.y);
-      if (d < best && d < this.world.grid.cellW * 1.5) {
-        best = d;
-        out.set(
-          clamp(ball.x, brick.x - this.world.grid.halfW, brick.x + this.world.grid.halfW),
-          clamp(ball.y, brick.y - this.world.grid.halfH, brick.y + this.world.grid.halfH),
-        );
-      }
-    }
-    return out;
   }
 
   /** Shown while a world's background decodes: plain dark, rather than a flash of the last world's. */
@@ -295,7 +221,6 @@ export class GameView {
     const world = this.world;
     const p = this.particles;
     const tmp = this.tmp;
-    const hitPoint = new THREE.Vector2();
 
     ev.on('levelLoaded', ({ index }) => {
       this.refrakt.clear();
@@ -329,67 +254,6 @@ export class GameView {
         this.scene.add(this.backdropOutline);
       }
       this.celebrate = 0;
-    });
-
-    // Effects below are deliberately calm: few particles, low gain, soft glows and no full-screen effects.
-    ev.on('brickHit', ({ brick, x, y, nx, ny }) => {
-      if (brick.kind === BrickKind.Steel) {
-        p.sparks(x, y, nx, ny, this.white, 4, 8);
-        this.flashes.spawn(x, y, 1.2, 0.3, 0.3);
-      } else {
-        p.sparks(x, y, nx, ny, this.spark, 4, 7);
-        this.flashes.spawn(x, y, 1.4, 0.3, 0.35);
-        if (brick.kind === BrickKind.Tough || brick.kind === BrickKind.Armored) {
-          this.debris.spawn(x, y, this.brickColor(brick, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
-        }
-      }
-    });
-
-    ev.on('brickDestroyed', ({ brick, cause }) => {
-      this.brickColor(brick, tmp);
-      const chained = cause === 'explosion';
-      const at = cause === 'ball' ? this.impactPoint(brick, hitPoint) : hitPoint.set(brick.x, brick.y);
-      let pushX = 0;
-      let pushY = 0;
-      for (const ball of world.balls.items) {
-        if (
-          ball.active &&
-          Math.abs(ball.x - brick.x) < world.grid.cellW * 1.5 &&
-          Math.abs(ball.y - brick.y) < world.grid.cellH * 2
-        ) {
-          pushX = -ball.dx;
-          pushY = -ball.dy;
-          break;
-        }
-      }
-      this.debris.spawn(
-        brick.x,
-        brick.y,
-        tmp,
-        chained ? 3 : 6,
-        chained ? 5 : 4.5,
-        world.grid.halfW * 0.8,
-        world.grid.halfH * 0.7,
-        pushX,
-        pushY,
-        1.1,
-      );
-      p.burst(brick.x, brick.y, tmp, chained ? 4 : 6, 5, 0.3, 0.45, 0.8);
-      if (!chained) {
-        this.flashes.spawn(at.x, at.y, 2, 0.4, 0.4);
-        p.sparks(at.x, at.y, pushX || 0, pushY || 1, this.warmWhite, 6, 9);
-      }
-    });
-
-    ev.on('brickSpawned', ({ brick }) => {
-      p.burst(brick.x, brick.y, this.brickColor(brick, tmp), 6, 4, 0.3, 0.45, 0.8);
-    });
-
-    ev.on('explosion', ({ x, y }) => {
-      this.shockwaves.spawn(x, y, this.orange, 2.8, 0.6);
-      this.flashes.spawn(x, y, 3.2, 0.5, 0.5);
-      p.burst(x, y, this.orange, 16, 10, 0.45, 0.6, 1);
-      this.impact(0.12);
     });
 
     ev.on('ballWall', ({ x, y, nx, ny }) => {
@@ -462,165 +326,8 @@ export class GameView {
       p.sparks(x, y, 0, -1, this.spark, 3, 6);
     });
 
-    ev.on('paddleBitten', ({ x, y }) => {
-      p.burst(x, y, this.venomGreen, 14, 6, 0.35, 0.5, 1);
-      this.flashes.spawn(x, y, 1.6, 0.35, 0.5);
-      this.impact(0.1);
-    });
-
-    // Icicles: a spray of ice shards when one breaks, and a bigger one when one smashes on the paddle.
-    ev.on('icicleShatter', ({ x, y, byBall }) => {
-      p.burst(x, y, this.iceBlue, byBall ? 18 : 14, byBall ? 7 : 5, 0.32, 0.55, 1);
-      if (byBall) this.flashes.spawn(x, y, 1.2, 0.25, 0.4);
-    });
-    // Knocked off the ceiling: a cold flash where it snaps from the stone, chunks of ice and glinting
-    // splinters thrown out sideways, and a cloud of frost and snow shaken loose from the lintel.
-    ev.on('icicleKnocked', ({ x, y }) => {
-      const root = y - 0.12;
-      this.flashes.spawn(x, root, 1.7, 0.3, 1.6);
-      this.debris.spawn(x, root, this.iceBlue, 6, 4.5, 0.25, 0.08, 0, -0.4, 0.35);
-      p.sparks(x, root, -1, -0.15, this.iceBlue, 5, 6);
-      p.sparks(x, root, 1, -0.15, this.iceBlue, 5, 6);
-      for (let n = 0; n < 14; n++) {
-        // Bright glints that hang in the air a moment.
-        p.emit(
-          x + (Math.random() - 0.5) * 0.5,
-          root + (Math.random() - 0.5) * 0.2,
-          0.7,
-          (Math.random() - 0.5) * 3,
-          Math.random() * 1.5 - 0.5,
-          0,
-          0.9,
-          1,
-          1.1,
-          0.06 + Math.random() * 0.06,
-          0.4 + Math.random() * 0.4,
-          2.5,
-          3,
-        );
-      }
-      for (let n = 0; n < 30; n++) {
-        // Powder snow spilling from the lintel and drifting down.
-        const spread = (Math.random() - 0.5) * 1.4;
-        p.emit(
-          x + spread,
-          y + Math.random() * 0.1,
-          0.55,
-          spread * 1.2,
-          -0.2 - Math.random() * 1.4,
-          0,
-          0.55,
-          0.6,
-          0.66,
-          0.1 + Math.random() * 0.14,
-          0.7 + Math.random() * 0.6,
-          1.2,
-          1.5,
-        );
-      }
-      this.impact(0.04);
-    });
-    ev.on('paddleStruck', ({ x, y }) => {
-      p.burst(x, y, this.iceBlue, 22, 7, 0.34, 0.55, 1.1);
-      this.flashes.spawn(x, y, 1.4, 0.25, 0.4);
-      this.impact(0.1);
-    });
-
-    // Scarabs (gameplay/hazards/scarabs/scarabs.ts): sand kicked up as they climb on, leap, land or get scared off; a puff of red dust
-    // thrown up into the air when the ball crushes one.
-    const sandPuff = (x: number, y: number, count: number, up: number): void => {
-      const c = ScarabView.sand;
-      for (let n = 0; n < count; n++) {
-        p.emit(
-          x + (Math.random() - 0.5) * 0.5,
-          y + Math.random() * 0.1,
-          SCARAB_Z,
-          (Math.random() - 0.5) * 2.4,
-          up * (0.4 + Math.random()),
-          0,
-          c.r,
-          c.g,
-          c.b,
-          0.07 + Math.random() * 0.08,
-          0.4 + Math.random() * 0.4,
-          2,
-          4,
-        );
-      }
-    };
     // The ambience pulses when the simulation says so (gameplay/ambience/AmbienceClock.ts).
     ev.on('ambiencePulse', () => this.ambience?.pulse());
-    ev.on('scarabCling', ({ x, y }) => {
-      sandPuff(x, y, 6, 1.2);
-    });
-    ev.on('scarabCrushed', ({ x, y }) => {
-      // The shell bursts: a cloud of red and brown shell dust blown out all round, billowing outwards and
-      // hanging in the air before it thins away, finer grit flung higher through it, and a few shell chips.
-      const red = ScarabView.redDust;
-      const brown = ScarabView.brownDust;
-      const cloud = (
-        count: number,
-        size: number,
-        speed: number,
-        lift: number,
-        life: number,
-        browner: number,
-        gravity: number,
-      ): void => {
-        for (let n = 0; n < count; n++) {
-          // Out in every direction across the play plane, mostly sideways and up (the paddle is under it).
-          const a = Math.PI * (0.05 + 0.9 * Math.random());
-          const v = speed * (0.35 + 0.65 * Math.random());
-          const c = Math.random() < browner ? brown : red;
-          const shade = 0.8 + Math.random() * 0.45;
-          this.dustPuffs.emit(
-            x + (Math.random() - 0.5) * 0.6,
-            y + 0.2 + Math.random() * 0.2,
-            SCARAB_Z + (Math.random() - 0.5) * 0.5,
-            Math.cos(a) * v,
-            Math.sin(a) * v * 0.8 + lift,
-            (Math.random() - 0.5) * 1.6,
-            c.r * shade,
-            c.g * shade,
-            c.b * shade,
-            size * (0.7 + Math.random() * 0.6),
-            life * (0.8 + Math.random() * 0.4),
-            4,
-            gravity,
-          );
-        }
-      };
-      cloud(36, 1.1, 5, 0.6, 1.6, 0.35, 0.3);
-      cloud(24, 0.6, 8, 1, 1.2, 0.25, 0.8);
-      cloud(40, 0.18, 11, 3.5, 0.8, 0.15, 4);
-      this.debris.spawn(x, y + 0.25, ScarabView.redDust, 8, 5, 0.35, 0.15, 0, 1, 0.35);
-      this.flashes.spawn(x, y + 0.3, 1.1, 0.18, 0.35);
-      this.impact(0.05);
-    });
-    ev.on('scarabLeap', ({ x, y, fly }) => {
-      // Kicked back as it springs off; a flyer's wings blow a fan of grit off the floor.
-      sandPuff(x, y, fly ? 10 : 5, fly ? 1.4 : 1);
-    });
-    ev.on('scarabSwatted', ({ x, y }) => {
-      // Smacked out of the air by the ball.
-      this.flashes.spawn(x, y, 0.8, 0.15, 0.3);
-      this.debris.spawn(x, y, ScarabView.sand, 3, 3, 0.25, 0.3, 0, 0, 0.3);
-    });
-    ev.on('scarabLand', ({ x, y, fly }) => {
-      sandPuff(x, y, fly ? 9 : 7, 1.3);
-    });
-    ev.on('scarabScared', ({ x, y }) => {
-      this.debris.spawn(x, y, ScarabView.sand, 5, 3.5, 0.3, 0.3, 0, -0.2, 0.3);
-      this.flashes.spawn(x, y, 1.2, 0.25, 0.6);
-      this.impact(0.04);
-      for (const nest of world.scarabs.nests) {
-        if (nest.state !== 'scared') continue;
-        // A burst of sand where it was coming out.
-        const foot = ScarabSystem.foot(nest);
-        sandPuff(foot.x, foot.y, 18, 2.2);
-      }
-    });
-
     ev.on('levelCleared', () => {
       this.celebrate = 1.6;
       this.celebrateTimer = 0;
@@ -644,10 +351,7 @@ export class GameView {
     this.drops.update(world, alpha);
     this.lasers.update(world, alpha);
     this.shield.update(world, realDt);
-    this.snakes.update(world, alpha);
-    this.icicles.update(world, alpha);
-    this.scarabs.update(world, alpha, simDt, this.particles);
-    this.wisps.update(world, alpha, simDt, this.particles);
+    for (const hazard of Object.values(this.hazards)) hazard.update(alpha, simDt);
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
@@ -668,7 +372,6 @@ export class GameView {
       }
     }
 
-    this.icicleDust(simDt);
     this.particles.update(fxDt);
     this.dustPuffs.update(fxDt);
     this.debris.update(fxDt, world.shieldY);
