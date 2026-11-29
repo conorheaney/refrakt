@@ -64,6 +64,13 @@ export interface NoiseBed {
 /** Crossfade length when a recording is turned into a seamless loop (see `setLoop`). */
 const LOOP_CROSSFADE = 1.5;
 
+/** A looped sample, blended so that its stretch from `start` to `end` (seconds) repeats with no seam. */
+interface LoopRegion {
+  buffer: AudioBuffer;
+  start: number;
+  end: number;
+}
+
 interface LoopState {
   /** Volume wanted; 0 means stopped (or stopping). */
   vol: number;
@@ -95,8 +102,8 @@ export class AudioEngine {
   private readonly requested = new Map<string, number>();
   private nextRequest = 0;
   private readonly samples = new Map<string, AudioBuffer>();
-  /** Seamless versions of looped samples, built on first use. */
-  private readonly loopBuffers = new Map<string, AudioBuffer>();
+  /** The stretch of each looped sample that repeats seamlessly, prepared on first use (see loopRegion). */
+  private readonly loopRegions = new Map<string, LoopRegion>();
   private readonly loops = new Map<string, LoopState>();
   private ambienceVolume = 0.7;
   private musicVolume = 0.6;
@@ -204,7 +211,7 @@ export class AudioEngine {
   }
 
   /**
-   * Lets go of every clip not in `keep`: no longer wanted, its decoded audio (and seamless loop copy) freed, a
+   * Lets go of every clip not in `keep`: no longer wanted, its decoded audio freed, a
    * loop of it stopped. Wanted again, it is fetched again. Decoded audio is large (a minute of stereo is about
    * 23 MB), so only the sounds of the world being played are kept.
    */
@@ -218,7 +225,7 @@ export class AudioEngine {
     this.wanted.delete(name);
     this.requested.delete(name);
     this.samples.delete(name);
-    this.loopBuffers.delete(name);
+    this.loopRegions.delete(name);
     const loop = this.loops.get(name);
     if (loop?.src && loop.gain && this.ctx) {
       // Out quickly rather than cut off with a click; its wish (vol) stays, for if it is wanted again.
@@ -330,16 +337,18 @@ export class AudioEngine {
     if (!ctx || !state) return;
     const t = ctx.currentTime;
     if (state.vol > 0 && !state.src) {
-      const buffer = this.loopBuffer(name);
-      if (!buffer) return;
+      const region = this.loopRegion(name);
+      if (!region) return;
       const src = ctx.createBufferSource();
-      src.buffer = buffer;
+      src.buffer = region.buffer;
       src.loop = true;
+      src.loopStart = region.start;
+      src.loopEnd = region.end;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, t);
       src.connect(gain);
       this.output(gain, 0, state.bus);
-      src.start(t, Math.random() * buffer.duration);
+      src.start(t, region.start + Math.random() * (region.end - region.start));
       state.src = src;
       state.gain = gain;
     }
@@ -356,32 +365,35 @@ export class AudioEngine {
   }
 
   /**
-   * A copy of a sample whose last LOOP_CROSSFADE seconds are blended into its start (equal power), so it
-   * repeats with no seam. Decoded MP3s can carry a few silent padding frames at either end; those are trimmed.
+   * Prepares a sample to repeat with no seam, without copying it: its last LOOP_CROSSFADE seconds are blended
+   * (equal power) into the start of the stretch that loops, in the decoded audio itself, and the loop then runs
+   * over that stretch only (loopStart/loopEnd), skipping the tail it was blended from. Decoded MP3s can carry a
+   * few silent padding frames at either end; those are left out too. Done once per load, so a sample played as a
+   * loop should not also be played as a one-off (its opening has the tail in it).
    */
-  private loopBuffer(name: string): AudioBuffer | null {
-    const cached = this.loopBuffers.get(name);
+  private loopRegion(name: string): LoopRegion | null {
+    const cached = this.loopRegions.get(name);
     if (cached) return cached;
-    const ctx = this.ctx;
-    const source = this.samples.get(name);
-    if (!ctx || !source) return null;
-    const sr = source.sampleRate;
+    const buffer = this.samples.get(name);
+    if (!buffer) return null;
+    const sr = buffer.sampleRate;
     const trim = Math.floor(0.06 * sr);
     const xf = Math.floor(LOOP_CROSSFADE * sr);
-    const length = source.length - 2 * trim - xf;
-    if (length <= xf) return source;
-    const out = ctx.createBuffer(source.numberOfChannels, length, sr);
-    for (let c = 0; c < source.numberOfChannels; c++) {
-      const x = source.getChannelData(c).subarray(trim, trim + length + xf);
-      const y = out.getChannelData(c);
-      y.set(x.subarray(0, length));
-      for (let i = 0; i < xf; i++) {
-        const k = i / xf;
-        y[i] = x[i] * Math.sin((k * Math.PI) / 2) + x[length + i] * Math.cos((k * Math.PI) / 2);
+    const length = buffer.length - 2 * trim - xf;
+    let region: LoopRegion;
+    if (length <= xf) region = { buffer, start: 0, end: buffer.duration };
+    else {
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const d = buffer.getChannelData(c);
+        for (let i = 0; i < xf; i++) {
+          const k = i / xf;
+          d[trim + i] = d[trim + i] * Math.sin((k * Math.PI) / 2) + d[trim + length + i] * Math.cos((k * Math.PI) / 2);
+        }
       }
+      region = { buffer, start: trim / sr, end: (trim + length) / sr };
     }
-    this.loopBuffers.set(name, out);
-    return out;
+    this.loopRegions.set(name, region);
+    return region;
   }
 
   setVolumes(music: number, sfx: number, ambience: number): void {

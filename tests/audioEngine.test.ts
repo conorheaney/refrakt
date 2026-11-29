@@ -31,7 +31,15 @@ function buffer(seconds: number, sampleRate = 8000): FakeBuffer {
 
 /** A context just real enough for the engine: buffers are real arrays, sources record start and stop. */
 function fakeContext() {
-  const sources: { buffer: FakeBuffer | null; loop: boolean; stopped: boolean }[] = [];
+  const sources: {
+    buffer: FakeBuffer | null;
+    loop: boolean;
+    loopStart: number;
+    loopEnd: number;
+    offset: number;
+    stopped: boolean;
+  }[] = [];
+  const decoded: FakeBuffer[] = [];
   const ctx = {
     currentTime: 0,
     sampleRate: 8000,
@@ -44,11 +52,25 @@ function fakeContext() {
     },
     createBufferSource: () => {
       const node = anything() as Record<string, unknown>;
-      const record = { buffer: null as FakeBuffer | null, loop: false, stopped: false };
+      const record = {
+        buffer: null as FakeBuffer | null,
+        loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        offset: 0,
+        stopped: false,
+      };
       sources.push(record);
+      const start = (_when: number, offset = 0) => (record.offset = offset);
       return new Proxy(node, {
         get: (t, p) =>
-          p === 'stop' ? () => (record.stopped = true) : p in record ? record[p as 'loop'] : t[p as string],
+          p === 'stop'
+            ? () => (record.stopped = true)
+            : p === 'start'
+              ? start
+              : p in record
+                ? record[p as 'loop']
+                : t[p as string],
         set: (t, p, v) => {
           if (p in record) (record as Record<string, unknown>)[p as string] = v;
           else t[p as string] = v;
@@ -56,11 +78,17 @@ function fakeContext() {
         },
       });
     },
-    decodeAudioData: () => Promise.resolve(buffer(10)),
+    // Each decoded clip is 10 s whose every frame holds its own index, so a blend can be traced.
+    decodeAudioData: () => {
+      const b = buffer(10);
+      for (let c = 0; c < 2; c++) b.getChannelData(c).forEach((_, i, d) => (d[i] = i));
+      decoded.push(b);
+      return Promise.resolve(b);
+    },
   };
   for (const kind of ['Gain', 'DynamicsCompressor', 'Delay', 'BiquadFilter', 'StereoPanner', 'Oscillator'])
     (ctx as Record<string, unknown>)[`create${kind}`] = () => anything();
-  return { ctx, sources };
+  return { ctx, sources, decoded };
 }
 
 /** fetch, answering each url only when `respond` is called, so a test can release a clip mid-load. */
@@ -89,11 +117,13 @@ describe('AudioEngine recordings', () => {
   let audio: AudioEngine;
   let net: ReturnType<typeof fakeFetch>;
   let sources: ReturnType<typeof fakeContext>['sources'];
+  let decoded: ReturnType<typeof fakeContext>['decoded'];
 
   beforeEach(() => {
     net = fakeFetch();
     const fake = fakeContext();
     sources = fake.sources;
+    decoded = fake.decoded;
     audio = new AudioEngine();
     audio.addSamples({ core: 'core.mp3', drone: 'drone.mp3', hiss: 'hiss.mp3' });
     audio.attach(fake.ctx as unknown as BaseAudioContext);
@@ -113,22 +143,49 @@ describe('AudioEngine recordings', () => {
     expect(net.fetched.filter((u) => u === 'drone.mp3').length).toBe(2);
   });
 
-  it('stops a loop of a released recording, and drops its seamless copy', async () => {
+  it('loops a recording seamlessly without copying it: blended in place, between loop points', async () => {
     audio.want(['drone']);
     await net.flush();
     audio.setLoop('drone', 0.5);
     const loop = sources.find((s) => s.loop)!;
-    expect(loop.stopped).toBe(false);
-    const copy = loop.buffer;
+    const clip = decoded[0];
+    // No second buffer: the loop plays the decoded clip itself.
+    expect(loop.buffer).toBe(clip);
+    const sr = clip.sampleRate;
+    const trim = Math.floor(0.06 * sr);
+    const xf = Math.floor(1.5 * sr);
+    const length = clip.length - 2 * trim - xf;
+    expect(loop.loopStart).toBeCloseTo(trim / sr, 9);
+    expect(loop.loopEnd).toBeCloseTo((trim + length) / sr, 9);
+    expect(loop.offset).toBeGreaterThanOrEqual(loop.loopStart);
+    expect(loop.offset).toBeLessThan(loop.loopEnd);
+    // The loop's first frame is wholly the tail it carries on from, half way through the blend is an equal-power
+    // mix, and past the blend the clip is untouched.
+    const d = clip.getChannelData(1);
+    expect(d[trim]).toBeCloseTo(trim + length, 3);
+    const h = xf / 2;
+    expect(d[trim + h]).toBeCloseTo((trim + h) * Math.SQRT1_2 + (trim + length + h) * Math.SQRT1_2, 0);
+    expect(d[trim + xf]).toBe(trim + xf);
+    // Played again, it is not blended twice.
+    audio.setLoop('drone', 0);
+    audio.setLoop('drone', 0.5);
+    expect(d[trim]).toBeCloseTo(trim + length, 3);
+  });
+
+  it('stops a loop of a released recording, and restarts it when the recording is back', async () => {
+    audio.want(['drone']);
+    await net.flush();
+    audio.setLoop('drone', 0.5);
+    const loop = sources.find((s) => s.loop)!;
     audio.retain([]);
     expect(loop.stopped).toBe(true);
-    // Back again: the loop (still asked for) restarts on a fresh copy.
+    // Back again: the loop (still asked for) restarts on the newly decoded clip.
     audio.want(['drone']);
     await net.flush();
     const again = sources.filter((s) => s.loop).at(-1)!;
     expect(again).not.toBe(loop);
     expect(again.stopped).toBe(false);
-    expect(again.buffer).not.toBe(copy);
+    expect(again.buffer).toBe(decoded.at(-1));
   });
 
   it('drops a recording that arrives after it was let go', async () => {
