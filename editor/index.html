@@ -94,7 +94,6 @@
           <label title="Quiet time from one cycle's exit to the next warning, shortest and longest: each cycle picks its own. Up to a third shorter by the tenth level. Every time counts only while the ball is in play.">Calm<span class="inputs"><input id="ambience-calm-min" type="number" aria-label="Shortest calm, seconds" /> – <input id="ambience-calm-max" type="number" aria-label="Longest calm, seconds" /> s</span></label>
           <label title="From the warning pulse (fog: the foghorn) to the action, shortest and longest: each cycle picks its own. 0 – 0: no warning, the action comes straight away.">Warning<span class="inputs"><input id="ambience-warning-min" type="number" aria-label="Shortest warning, seconds" /> – <input id="ambience-warning-max" type="number" aria-label="Longest warning, seconds" /> s</span></label>
           <label title="From the action pulse (fog: the bank rolling in) to the exit pulse (it thinning away), shortest and longest: each cycle picks its own. 0 – 0: over in a moment. The hazard can respond to each pulse (Hazard in the design menu).">Action<span class="inputs"><input id="ambience-action-min" type="number" aria-label="Shortest action, seconds" /> – <input id="ambience-action-max" type="number" aria-label="Longest action, seconds" /> s</span></label>
-          <div id="ambience-options"></div>
         </div>
         <div class="hazard-paths">
           <h3 id="ambience-paths-title">Lines</h3>
@@ -103,6 +102,7 @@
           <label>Curve <span id="ambience-curve-value"></span><input id="ambience-curve" type="range" /></label>
           <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
         </div>
+        <button id="ambience-more" aria-haspopup="dialog" hidden>Settings…</button>
       </div>
     </section>
     <div id="status-bar" class="hud-panel">
@@ -134,6 +134,15 @@
           <label>Hazard<select id="hazard"><option value="">None</option></select></label>
           <p class="hint">Place and tune it with Hazard in the design menu, beside the world.</p>
         </section>
+      </div>
+    </dialog>
+    <dialog id="ambience-dialog" class="settings-dialog" aria-labelledby="ambience-dialog-title">
+      <form method="dialog" class="dialog-head"><h2 id="ambience-dialog-title">Ambience</h2><button>Close</button></form>
+      <div class="settings-layout">
+        <nav class="settings-groups" role="tablist" aria-label="Setting groups" aria-orientation="vertical"><button type="button" role="tab" aria-selected="true">Look</button></nav>
+        <div class="settings-pane">
+          <section class="settings-group" role="tabpanel"><h3>Look</h3><div id="ambience-options"></div></section>
+        </div>
       </div>
     </dialog>
     <dialog id="hazard-dialog" class="settings-dialog" aria-labelledby="hazard-dialog-title">

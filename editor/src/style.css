@@ -50,6 +50,8 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .hazard-paths { margin-top: 16px; border-top: 1px solid #84b8d94d; }
 /* The ambience and hazard panels' titles, ruled off from their controls like the sections below them. */
 #ambience-title, #hazard-title { padding-bottom: 12px; border-bottom: 1px solid #84b8d94d; }
+/* The ambience panel's Settings… button, at its foot below the lines. */
+#ambience-more { margin-top: 16px; }
 #hazard-settings { margin-top: 6px; }
 .layer-panel .actions { gap: 6px; }
 .layer-panel button { font-size: 18px; }

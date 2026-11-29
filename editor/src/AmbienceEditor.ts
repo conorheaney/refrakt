@@ -84,6 +84,7 @@ export class AmbienceEditor {
     el('ambience-draw').addEventListener('click', () => this.tool.draw('path'));
     el('ambience-delete').addEventListener('click', () => this.tool.removeSelected());
     el('ambience-reset').addEventListener('click', () => this.resetPaths());
+    el('ambience-more').addEventListener('click', () => el<HTMLDialogElement>('ambience-dialog').showModal());
     for (const id of ['ambience-calm-min', 'ambience-calm-max'])
       el(id).addEventListener('change', () => this.setCycle());
     const [shortest, longest] = CALM_SECONDS;
@@ -188,6 +189,11 @@ export class AmbienceEditor {
     el('ambience-title').textContent = info ? info.label : 'Ambience';
     el('ambience-none').hidden = !!info;
     el('ambience-settings').hidden = !info;
+    // The rest of its settings (colour, thickness) live in the Settings dialog, for an ambience that has any.
+    const more = !!info?.options?.length;
+    el('ambience-more').hidden = !more;
+    if (!more) el<HTMLDialogElement>('ambience-dialog').close();
+    if (info) el('ambience-dialog-title').textContent = `${this.getData().world.name} · ${info.label}`;
     if (!ambience || !info) {
       this.optionsFor = null;
       return;
@@ -232,6 +238,7 @@ export class AmbienceEditor {
 
   private optionControl(option: AmbienceOption): HTMLLabelElement {
     const label = document.createElement('label');
+    label.className = 'setting';
     const name = document.createElement('span');
     const value = document.createElement('small');
     value.dataset.optionValue = option.key;
