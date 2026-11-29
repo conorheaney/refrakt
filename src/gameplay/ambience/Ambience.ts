@@ -155,6 +155,11 @@ export abstract class Ambience {
     this.onStop();
   }
 
+  /** A pulse is coming in `lead` seconds (the ambienceWarning event). */
+  warn(lead: number): void {
+    if (this.active) this.onWarning(lead);
+  }
+
   /** A pulse hits (the ambiencePulse event). */
   pulse(): void {
     if (this.active) this.onPulse();
@@ -184,6 +189,8 @@ export abstract class Ambience {
   protected abstract onStop(): void;
   /** A pulse hits. */
   protected abstract onPulse(): void;
+  /** The world warns of each pulse (AmbienceSettings.lead): what this ambience does then. Default: nothing. */
+  protected onWarning(_lead: number): void {}
   /** Every frame while active. */
   protected abstract onFrame(frame: AmbienceFrame): void;
   /** Its sound may now be heard, or must stop (`on`): start or fade out anything that plays on its own. */

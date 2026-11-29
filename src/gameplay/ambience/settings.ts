@@ -15,9 +15,15 @@ export interface AmbienceSettings {
   /**
    * Seconds between pulses (a gust, a lightning strike, the tomb shaking) on a world's first level, shortest
    * and longest; they come up to a third sooner by its last level. They only count down while the ball is in
-   * play (gameplay/ambience/AmbienceClock.ts).
+   * play (gameplay/ambience/AmbienceClock.ts). With a warning (`lead`), they count from one pulse to the next
+   * warning.
    */
   readonly every: readonly [number, number];
+  /**
+   * Seconds from a pulse's warning to the pulse itself (the foghorn, then the fog bank and whatever it sets off).
+   * Absent or 0: no warning, the pulse comes at once. Counts down only while the ball is in play.
+   */
+  readonly lead?: number;
   /** Its own settings (AmbienceInfo.options), by key; any left out are at their defaults. */
   readonly options?: Readonly<Record<string, string | number>>;
 }
@@ -63,6 +69,8 @@ export interface AmbiencePath {
 export const PATH_POINTS: readonly [number, number] = [2, 8];
 /** The range a pulse interval may be set to, seconds. */
 export const PULSE_SECONDS: readonly [number, number] = [3, 300];
+/** The longest warning before a pulse, seconds. */
+export const LEAD_MAX = 30;
 
 /** The settings a world starts with when it picks `kind`, keeping any paths already drawn (`keep`). */
 export function defaultAmbience(kind: AmbienceKind, ball: BallArea, keep?: AmbienceSettings): AmbienceSettings {
@@ -95,8 +103,17 @@ export function validateAmbience(value: unknown): AmbienceSettings {
     every[0] > every[1]
   )
     throw new Error(`Pulses must come every ${shortest}-${longest} seconds, the shortest wait first.`);
+  const lead = data.lead;
+  if (lead !== undefined && (typeof lead !== 'number' || !Number.isFinite(lead) || lead < 0 || lead > LEAD_MAX))
+    throw new Error(`The warning before a pulse must be 0-${LEAD_MAX} seconds.`);
   const options = validateOptions(data.kind, data.options);
-  return { kind: data.kind, paths, every: [every[0] as number, every[1] as number], ...(options ? { options } : {}) };
+  return {
+    kind: data.kind,
+    paths,
+    every: [every[0] as number, every[1] as number],
+    ...(lead ? { lead } : {}),
+    ...(options ? { options } : {}),
+  };
 }
 
 function validateOptions(kind: AmbienceKind, value: unknown): Record<string, string | number> | undefined {

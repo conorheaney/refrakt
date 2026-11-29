@@ -3,6 +3,7 @@ import {
   ambienceOption,
   defaultAmbience,
   PATH_POINTS,
+  LEAD_MAX,
   PULSE_SECONDS,
   validateAmbience,
   withAmbienceOption,
@@ -87,6 +88,8 @@ export class AmbienceEditor {
     const [shortest, longest] = PULSE_SECONDS;
     for (const id of ['ambience-every-min', 'ambience-every-max'])
       Object.assign(el<HTMLInputElement>(id), { min: String(shortest), max: String(longest), step: '1' });
+    el('ambience-lead').addEventListener('change', () => this.setLead());
+    Object.assign(el<HTMLInputElement>('ambience-lead'), { min: '0', max: String(LEAD_MAX), step: '0.5' });
   }
 
   refresh(): void {
@@ -157,6 +160,21 @@ export class AmbienceEditor {
     }
   }
 
+  private setLead(): void {
+    const ambience = this.getData().ambience;
+    if (!ambience) return;
+    const lead = Number(el<HTMLInputElement>('ambience-lead').value);
+    try {
+      this.commit(
+        validateAmbience({ ...ambience, lead }),
+        lead > 0 ? `Each pulse is now warned of ${lead} seconds ahead.` : 'Pulses now come without a warning.',
+      );
+    } catch (error) {
+      this.status(error instanceof Error ? error.message : String(error), true);
+      this.refresh();
+    }
+  }
+
   private panel(model: PathModel, selected: number): void {
     this.worldFields();
     const active = document.body.dataset.tool === 'ambience';
@@ -183,6 +201,7 @@ export class AmbienceEditor {
     el('ambience-hint').textContent = info.paths.hint;
     el<HTMLInputElement>('ambience-every-min').value = String(ambience.every[0]);
     el<HTMLInputElement>('ambience-every-max').value = String(ambience.every[1]);
+    el<HTMLInputElement>('ambience-lead').value = String(ambience.lead ?? 0);
     this.options(ambience, info);
   }
 

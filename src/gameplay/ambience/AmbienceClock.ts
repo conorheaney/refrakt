@@ -11,7 +11,9 @@ const FIRST_WAIT = 0.5;
 
 /**
  * Decides when the world's ambience pulses (part of the simulation, so it is deterministic, waits while the ball
- * is out of play and pauses with the game). Each pulse it first calls `onPulse`, for what the simulation does with
+ * is out of play and pauses with the game). With a warning (AmbienceSettings.lead), each pulse is announced first
+ * (`ambienceWarning`: the foghorn) and comes `lead` seconds later; the wait for the next one starts after it. Each
+ * pulse it first calls `onPulse`, for what the simulation does with
  * a pulse (World sets off the hazards cued by it, gameplay/hazards/HazardTriggers.ts), then announces
  * `ambiencePulse` for presentation: the view passes it to the ambience itself (gameplay/ambience/Ambience.ts).
  * The simulation is called directly rather than through the event bus, so an error there is not swallowed by the
@@ -20,8 +22,10 @@ const FIRST_WAIT = 0.5;
 export class AmbienceClock {
   private settings: AmbienceSettings | undefined;
   private difficulty = 0;
-  /** Seconds until the next pulse (Infinity without ambience). */
+  /** Seconds until the next pulse, or its warning (Infinity without ambience). */
   private untilPulse = Infinity;
+  /** Seconds from a warning until its pulse arrives (Infinity when none is on its way). */
+  private untilArrival = Infinity;
 
   constructor(
     private readonly rng: Random,
@@ -41,6 +45,8 @@ export class AmbienceClock {
 
   /** A fresh wait (a level start, or a life lost). */
   reset(firstOfLevel = false): void {
+    // A pulse already announced is called off with the level or the life.
+    this.untilArrival = Infinity;
     this.untilPulse = this.settings ? this.wait() * (firstOfLevel ? FIRST_WAIT : 1) : Infinity;
   }
 
@@ -53,9 +59,26 @@ export class AmbienceClock {
   update(dt: number, live: boolean): void {
     const settings = this.settings;
     if (!settings || !live) return;
+    if (this.untilArrival !== Infinity) {
+      // Warned: the pulse arrives when its lead runs out; the next wait starts after it.
+      this.untilArrival -= dt;
+      if (this.untilArrival <= 0) {
+        this.untilArrival = Infinity;
+        this.arrive(settings);
+      }
+      return;
+    }
     this.untilPulse -= dt;
     if (this.untilPulse > 0) return;
     this.untilPulse = this.wait();
+    const lead = settings.lead ?? 0;
+    if (lead > 0) {
+      this.untilArrival = lead;
+      this.events.emit('ambienceWarning', { kind: settings.kind, lead });
+    } else this.arrive(settings);
+  }
+
+  private arrive(settings: AmbienceSettings): void {
     this.onPulse();
     this.events.emit('ambiencePulse', { kind: settings.kind });
   }

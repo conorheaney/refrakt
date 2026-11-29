@@ -327,6 +327,7 @@ export class GameView {
     });
 
     // The ambience pulses when the simulation says so (gameplay/ambience/AmbienceClock.ts).
+    ev.on('ambienceWarning', ({ lead }) => this.ambience?.warn(lead));
     ev.on('ambiencePulse', () => this.ambience?.pulse());
     ev.on('levelCleared', () => {
       this.celebrate = 1.6;

@@ -479,6 +479,7 @@
       10,
       24
     ],
+    "lead": 4,
     "options": {
       "minThickness": 0.05,
       "maxThickness": 0.15,

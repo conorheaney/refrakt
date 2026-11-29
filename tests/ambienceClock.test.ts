@@ -6,7 +6,7 @@ import type { GameEvents } from '../src/gameplay/events';
 import type { HazardSystem } from '../src/gameplay/hazards/hazards';
 import { HazardTriggers } from '../src/gameplay/hazards/HazardTriggers';
 import { AmbienceClock } from '../src/gameplay/ambience/AmbienceClock';
-import type { AmbienceSettings } from '../src/gameplay/ambience/settings';
+import { validateAmbience, type AmbienceSettings } from '../src/gameplay/ambience/settings';
 import { World } from '../src/gameplay/World';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
 
@@ -93,6 +93,72 @@ describe('ambience clock', () => {
     const times = pulses(c, events, 100);
     expect(hazard.triggered).toBe(times.length);
     expect(times.length).toBeGreaterThan(2);
+  });
+});
+
+describe('a warning before each pulse', () => {
+  const WARNED: AmbienceSettings = { ...SNOW, lead: 4 };
+  /** Runs the clock, returning the times of each warning and pulse, and when the cued hazard came out. */
+  function run(settings: AmbienceSettings, seconds: number, live: (t: number) => boolean = () => true) {
+    const hazard = cueable();
+    const triggers = new HazardTriggers([hazard]);
+    const warnings: number[] = [];
+    const arrivals: number[] = [];
+    const cued: number[] = [];
+    let t = 0;
+    const events = new EventBus<GameEvents>();
+    const c = new AmbienceClock(new Random(4), events, () => {
+      triggers.cue('pulse');
+      cued.push(t);
+    });
+    events.on('ambienceWarning', ({ lead }) => {
+      expect(lead).toBe(4);
+      warnings.push(t);
+    });
+    events.on('ambiencePulse', () => arrivals.push(t));
+    c.load(settings, 0);
+    triggers.load({ scarabs: 'pulse' });
+    for (; t < seconds; t += SIM.step) c.update(SIM.step, live(t));
+    return { warnings, arrivals, cued, hazard, clock: c };
+  }
+
+  it('warns, and the pulse (and the hazards it sets off) comes the lead later', () => {
+    const { warnings, arrivals, cued, hazard } = run(WARNED, 600);
+    expect(warnings.length).toBeGreaterThan(5);
+    expect(arrivals.length).toBeGreaterThanOrEqual(warnings.length - 1);
+    for (let i = 0; i < arrivals.length; i++) expect(arrivals[i] - warnings[i]).toBeCloseTo(4, 1);
+    expect(cued).toEqual(arrivals);
+    expect(hazard.triggered).toBe(arrivals.length);
+    // The wait for the next warning starts once the pulse has come.
+    for (let i = 1; i < warnings.length; i++) {
+      expect(warnings[i] - arrivals[i - 1]).toBeGreaterThanOrEqual(20 - SIM.step);
+      expect(warnings[i] - arrivals[i - 1]).toBeLessThanOrEqual(30 + SIM.step);
+    }
+  });
+
+  it('keeps the same waits as without a warning, and no warning at all without a lead', () => {
+    const plain = run(SNOW, 600);
+    const warned = run(WARNED, 600);
+    expect(plain.warnings).toHaveLength(0);
+    expect(warned.warnings[0]).toBeCloseTo(plain.arrivals[0], 6);
+    expect(warned.warnings[1] - warned.arrivals[0]).toBeCloseTo(plain.arrivals[1] - plain.arrivals[0], 6);
+  });
+
+  it('holds the lead while the ball is out of play, and a level start or lost life calls the pulse off', () => {
+    // Out of play for 10 s straight after the first warning: the pulse comes 10 s later than it would.
+    const first = run(WARNED, 60).warnings[0];
+    const held = run(WARNED, 60, (t) => t < first + 1 || t >= first + 11);
+    expect(held.arrivals[0] - held.warnings[0]).toBeCloseTo(14, 1);
+    const { clock: c, arrivals } = run(WARNED, first + 1);
+    c.reset();
+    for (let t = 0; t < 4; t += SIM.step) c.update(SIM.step, true);
+    expect(arrivals).toHaveLength(0);
+  });
+
+  it('is a setting of 0-30 seconds, left out when 0', () => {
+    expect(validateAmbience({ ...SNOW, lead: 4.5 }).lead).toBe(4.5);
+    expect('lead' in validateAmbience({ ...SNOW, lead: 0 })).toBe(false);
+    for (const lead of [-1, 31, Number.NaN, '4']) expect(() => validateAmbience({ ...SNOW, lead })).toThrow(/warning/);
   });
 });
 

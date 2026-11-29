@@ -430,6 +430,8 @@ export class Fog extends Ambience {
   private bankHold = 0;
   /** The side the bank rolls in from: 1 from the left, -1 from the right. */
   private bankDir: 1 | -1 = 1;
+  /** The side the foghorn warned of the next bank from (null: no warning, the bank picks its own side). */
+  private warnedDir: 1 | -1 | null = null;
   private droneUp = false;
   private untilBell = between(...BELL_FIRST);
   private untilGhost = between(...GHOST_FIRST);
@@ -590,6 +592,7 @@ export class Fog extends Ambience {
 
   protected onStop(): void {
     this.bankAge = -1;
+    this.warnedDir = null;
     this.surgeNow = 0;
     this.ghostsDue.length = 0;
     this.ghosts.fill(null);
@@ -603,20 +606,32 @@ export class Fog extends Ambience {
   }
 
   /**
-   * A pulse: the foghorn sounds and a fog bank rolls in from one side, the wind turning to blow from that side,
-   * bringing ghost lights and whispers.
+   * A warning (the world's AmbienceSettings.lead): the foghorn sounds from the side the next bank will roll in from,
+   * `lead` seconds before it does.
+   */
+  protected override onWarning(): void {
+    this.warnedDir = Math.random() < 0.5 ? 1 : -1;
+    this.foghorn(-this.warnedDir);
+  }
+
+  /**
+   * A pulse: a fog bank rolls in from one side (the side the foghorn warned from; without a warning the foghorn
+   * sounds now), the wind turning to blow from that side, bringing ghost lights and whispers.
    */
   protected onPulse(): void {
+    const warned = this.warnedDir;
+    this.warnedDir = null;
     if (this.bankAge >= 0) return;
     this.surgePeak = 0.85 + Math.random() * 0.15;
     this.bankHold = between(BANK.holdMin, BANK.holdMax);
-    this.bankDir = Math.random() < 0.5 ? 1 : -1;
+    this.bankDir = warned ?? (Math.random() < 0.5 ? 1 : -1);
     this.windDir = this.bankDir;
     this.bankAge = 0;
     this.uniforms.uDir.value = this.bankDir;
     const ghosts = 3 + Math.floor(Math.random() * 3);
     this.ghostsDue.length = 0;
     for (let i = 0; i < ghosts; i++) this.ghostsDue.push(between(1.5, BANK.rise + this.bankHold - 1));
+    if (warned === null) this.foghorn(-this.bankDir);
     this.bankSound();
   }
 
@@ -753,23 +768,29 @@ export class Fog extends Ambience {
     }
   }
 
+  /** A foghorn, panned towards `side` (-1 left, 1 right). */
+  private foghorn(side: number): void {
+    const sound = this.sound;
+    if (!sound) return;
+    sound.audio.sample(Math.random() < 0.5 ? 'foghornFar' : 'foghornEcho', {
+      vol: HORN_LEVEL * between(0.85, 1),
+      rate: between(0.84, 0.94),
+      filter: 1900,
+      pan: side * 0.45,
+      when: sound.now,
+      bus: 'ambience',
+    });
+  }
+
   /**
-   * A fog bank's sound: a foghorn from the side it rolls in from, a low swell under it, and whispers passing from
-   * that side to the other (a stretch of the recording well away from the last one).
+   * A fog bank's sound as it rolls in: a low swell from the side it comes from, and whispers passing from that
+   * side to the other (a stretch of the recording well away from the last one).
    */
   private bankSound(): void {
     const sound = this.sound;
     if (!sound) return;
     const { audio, now } = sound;
     const side = -this.bankDir;
-    audio.sample(Math.random() < 0.5 ? 'foghornFar' : 'foghornEcho', {
-      vol: HORN_LEVEL * between(0.85, 1),
-      rate: between(0.84, 0.94),
-      filter: 1900,
-      pan: side * 0.45,
-      when: now,
-      bus: 'ambience',
-    });
     audio.swell({
       source: 'noise',
       filter: 170,
