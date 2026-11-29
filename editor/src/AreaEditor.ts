@@ -1,6 +1,7 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { PADDLE } from '../../src/gameplay/config';
 import {
+  areaContour,
   areaSegments,
   distance,
   findPaddleLane,
@@ -135,6 +136,10 @@ export class AreaEditor {
       maxPaths: 1,
       deletable: false,
       editable: () => this.mode === kind,
+      // Drawn from the game's own contour (the walls the ball meets, the lane the paddle runs in), so the outline
+      // is exactly what plays: the ball area's drain corners stay sharp, as in the game.
+      outline: (path: EditPath) =>
+        path.points.length < 3 ? path.points : areaContour(this.toArea(kind, path as AreaPath)),
       // The drain stays on the same edge of the outline as points are added or removed around it.
       ...(kind === 'ball'
         ? {

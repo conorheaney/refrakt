@@ -48,6 +48,11 @@ export interface PathGroup {
   readonly deletable?: boolean;
   /** Whether its paths show and can be edited right now (only the current play area); default true. */
   editable?(): boolean;
+  /**
+   * The path's curve as the game uses it, when that differs from plain corner rounding (the ball area keeps its
+   * drain's corners sharp). Default: roundedPath.
+   */
+  outline?(path: EditPath): Point[];
 }
 
 export type PathModel = Record<string, EditPath[]>;
@@ -673,7 +678,7 @@ export class PathTool {
                 ...(point >= 0 ? { 'data-point': String(point) } : {}),
               }
             : {};
-        const curve = roundedPath(path.points, group.closed, path.radius).map(this.project);
+        const curve = (group.outline?.(path) ?? roundedPath(path.points, group.closed, path.radius)).map(this.project);
         const d = curve.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ') + (group.closed ? ' Z' : '');
         if (group.closed) g.append(svg('path', { d, class: 'path-fill', ...attrs('body') }));
         g.append(svg('path', { d, class: 'path-line' }));

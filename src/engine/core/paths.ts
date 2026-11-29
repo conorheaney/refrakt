@@ -5,8 +5,9 @@
  *
  * Rounding: each corner is cut back by up to `radius` along both its edges (never more than 40% of either,
  * so neighbouring curves never overlap) and the cut is bridged by a quadratic curve with the corner as its
- * control point. The ends of an open path stay where they are. gameplay/arena/playAreas.ts areaSegments
- * rounds play areas the same way.
+ * control point. The ends of an open path stay where they are. Play areas are rounded by gameplay/arena/
+ * playAreas.ts areaSegments in the same way, except that a ball area's drain keeps both its corners sharp (the
+ * editor draws play areas from that contour, not from roundedPath).
  */
 export interface PathPoint {
   readonly x: number;
