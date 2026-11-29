@@ -15,13 +15,14 @@ export interface AmbienceSettings {
   /**
    * Seconds between pulses (a gust, a lightning strike, the tomb shaking) on a world's first level, shortest
    * and longest; they come up to a third sooner by its last level. They only count down while the ball is in
-   * play (gameplay/ambience/AmbienceClock.ts). With a warning (`lead`), they count from one pulse to the next
-   * warning.
+   * play (gameplay/ambience/AmbienceClock.ts). They count from when the last pulse has played out (a fog bank
+   * clearing: AmbienceInfo.pulseSeconds) to the next pulse, or its warning (`lead`).
    */
   readonly every: readonly [number, number];
   /**
    * Seconds from a pulse's warning to the pulse itself (the foghorn, then the fog bank and whatever it sets off).
-   * Absent or 0: no warning, the pulse comes at once. Counts down only while the ball is in play.
+   * Absent or 0: no warning, the pulse comes at once. Counts down only while the ball is in play; a lost life
+   * holds it, a new level calls it off.
    */
   readonly lead?: number;
   /** Its own settings (AmbienceInfo.options), by key; any left out are at their defaults. */

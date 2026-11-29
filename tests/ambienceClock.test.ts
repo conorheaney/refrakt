@@ -144,15 +144,41 @@ describe('a warning before each pulse', () => {
     expect(warned.warnings[1] - warned.arrivals[0]).toBeCloseTo(plain.arrivals[1] - plain.arrivals[0], 6);
   });
 
-  it('holds the lead while the ball is out of play, and a level start or lost life calls the pulse off', () => {
+  it('holds the lead while the ball is out of play, keeps it through a lost life, and a new level calls it off', () => {
     // Out of play for 10 s straight after the first warning: the pulse comes 10 s later than it would.
     const first = run(WARNED, 60).warnings[0];
     const held = run(WARNED, 60, (t) => t < first + 1 || t >= first + 11);
     expect(held.arrivals[0] - held.warnings[0]).toBeCloseTo(14, 1);
-    const { clock: c, arrivals } = run(WARNED, first + 1);
-    c.reset();
-    for (let t = 0; t < 4; t += SIM.step) c.update(SIM.step, true);
-    expect(arrivals).toHaveLength(0);
+    const lost = run(WARNED, first + 1);
+    lost.clock.reset();
+    for (let t = 0; t < 3.1; t += SIM.step) lost.clock.update(SIM.step, true);
+    expect(lost.arrivals).toHaveLength(1);
+    const level = run(WARNED, first + 1);
+    level.clock.reset(true);
+    for (let t = 0; t < 4; t += SIM.step) level.clock.update(SIM.step, true);
+    expect(level.arrivals).toHaveLength(0);
+  });
+
+  it('waits out a pulse that lasts (a fog bank) before the next wait begins, through a lost life too', () => {
+    const FOGGY: AmbienceSettings = { ...WARNED, kind: 'fog' };
+    const { warnings, arrivals } = run(FOGGY, 900);
+    expect(arrivals.length).toBeGreaterThan(5);
+    for (let i = 1; i < warnings.length; i++) {
+      expect(warnings[i] - arrivals[i - 1]).toBeGreaterThanOrEqual(18 + 20 - SIM.step);
+      expect(warnings[i] - arrivals[i - 1]).toBeLessThanOrEqual(18 + 30 + SIM.step);
+    }
+    // A life lost in the middle of a bank: the next warning still waits for the bank to clear first.
+    const one = run(FOGGY, 120);
+    const after = one.arrivals[0];
+    const lost = run(FOGGY, after + 5);
+    lost.clock.reset();
+    let next = Infinity;
+    const events = lost.warnings.length;
+    for (let t = 0; t < 60 && next === Infinity; t += SIM.step) {
+      lost.clock.update(SIM.step, true);
+      if (lost.warnings.length > events) next = t;
+    }
+    expect(next).toBeGreaterThanOrEqual(13 + 20 - 0.1);
   });
 
   it('is a setting of 0-30 seconds, left out when 0', () => {

@@ -220,14 +220,25 @@ it('rolls a fog bank in on each pulse, with a foghorn and ghost lights, then cle
   expect(audio.loops.get('fogDrone')).toBeLessThan(1);
 });
 
-it('lets one fog bank play out before another can come', () => {
+it('renews a bank still in when another pulse comes, smoothly, without a second foghorn', () => {
   const { ambience, audio, run } = foggy();
   run(1);
   ambience.pulse();
-  run(3);
+  // 13 s in, the bank is thinning (4 s in + at most 8 held).
+  run(13);
+  const thinning = ambience.surge;
+  expect(thinning).toBeGreaterThan(0);
+  expect(thinning).toBeLessThan(0.8);
   ambience.pulse();
-  run(25);
+  const surges: number[] = [];
+  run(8, true, () => surges.push(ambience.surge));
+  // No jump: it thickens again from where it was.
+  expect(Math.abs(surges[0] - thinning)).toBeLessThan(0.05);
+  for (let i = 1; i < surges.length; i++) expect(Math.abs(surges[i] - surges[i - 1])).toBeLessThan(0.05);
+  expect(Math.max(...surges)).toBeGreaterThan(0.8);
   expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
+  run(25);
+  expect(ambience.surge).toBe(0);
 });
 
 it('sounds the foghorn at a warning, and the bank then comes from that side without another', () => {

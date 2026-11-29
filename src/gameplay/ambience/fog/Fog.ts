@@ -4,7 +4,7 @@ import { between, envelope, Ambience, type AmbienceContext, type AmbienceFrame }
 import fogDrone from './sfx/fog-drone.mp3';
 import foghornEcho from './sfx/foghorn-echo.mp3';
 import foghornFar from './sfx/foghorn-far.mp3';
-import { FOG } from './fogInfo';
+import { BANK, FOG } from './fogInfo';
 
 /**
  * The fog is a volume, drawn in two full-screen slices that sample one drifting 3D noise volume: one just in front
@@ -101,16 +101,6 @@ const BILLOW = 28;
 /** How much a full fog bank darkens the painted backdrop, and the fog itself (it turns eerie, not bright). */
 const GLOOM = 0.25;
 const FOG_GLOOM = 0.25;
-
-/** A pulse: a fog bank rolls in from one side, lingers and thins away again (seconds). */
-const BANK = {
-  rise: 4,
-  holdMin: 5,
-  holdMax: 8,
-  fall: 6,
-  /** Seconds for the bank's leading edge to cross the scene. */
-  sweep: 6.5,
-} as const;
 
 /**
  * Light the fog scatters towards the eye: the ghost lights glow in the fog behind the play, scattered mostly
@@ -418,6 +408,8 @@ export class Fog extends Ambience {
   private surgePeak = 0;
   /** Seconds since the current fog bank began; -1 between banks. */
   private bankAge = -1;
+  /** Seconds since the bank's leading edge set off across the scene (not set back when a bank is renewed). */
+  private sweepAge = 0;
   private bankHold = 0;
   /** The side the bank rolls in from: 1 from the left, -1 from the right. */
   private bankDir: 1 | -1 = 1;
@@ -609,7 +601,11 @@ export class Fog extends Ambience {
   protected onPulse(): void {
     const warned = this.warnedDir;
     this.warnedDir = null;
-    if (this.bankAge >= 0) return;
+    if (this.bankAge >= 0) {
+      this.renewBank();
+      return;
+    }
+    this.sweepAge = 0;
     this.surgePeak = 0.85 + Math.random() * 0.15;
     this.bankHold = between(BANK.holdMin, BANK.holdMax);
     this.bankDir = warned ?? (Math.random() < 0.5 ? 1 : -1);
@@ -620,6 +616,30 @@ export class Fog extends Ambience {
     this.ghostsDue.length = 0;
     for (let i = 0; i < ghosts; i++) this.ghostsDue.push(between(1.5, BANK.rise + this.bankHold - 1));
     if (warned === null) this.foghorn(-this.bankDir);
+  }
+
+  /**
+   * A pulse while a bank is still in (a level ending mid-bank, the next level's first pulse coming soon after): the
+   * bank is renewed rather than ignored. Still rolling in or lingering, it lingers for a fresh hold from now;
+   * already thinning, it thickens again smoothly from where it is (no jump), then lingers. It stays on its side.
+   */
+  private renewBank(): void {
+    const hold = between(BANK.holdMin, BANK.holdMax);
+    if (this.bankAge < BANK.rise + this.bankHold) {
+      this.bankHold = Math.max(this.bankHold, this.bankAge - BANK.rise + hold);
+      return;
+    }
+    // Thinning: back onto the rise at the same thickness (its smoothstep inverted by halving).
+    const level = envelope(this.bankAge, BANK.rise, this.bankHold, BANK.fall);
+    let lo = 0;
+    let hi: number = BANK.rise;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (envelope(mid, BANK.rise, 1, BANK.fall) < level) lo = mid;
+      else hi = mid;
+    }
+    this.bankAge = lo;
+    this.bankHold = hold;
   }
 
   protected override onViewport(pointScale: number): void {
@@ -639,8 +659,9 @@ export class Fog extends Ambience {
     let front = 0;
     if (this.bankAge >= 0) {
       this.bankAge += dt;
+      this.sweepAge += dt;
       this.surgeNow = this.surgePeak * envelope(this.bankAge, BANK.rise, this.bankHold, BANK.fall);
-      front = Math.min(1.25, this.bankAge / BANK.sweep);
+      front = Math.min(1.25, this.sweepAge / BANK.sweep);
       if (this.bankAge > BANK.rise + this.bankHold + BANK.fall) this.bankAge = -1;
     }
     // The wind gusts and slackens so the drift never looks mechanical, and a bank drives the patches faster. Both

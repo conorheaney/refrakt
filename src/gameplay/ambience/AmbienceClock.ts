@@ -2,6 +2,7 @@ import type { EventBus } from '../../engine/core/EventBus';
 import { lerp } from '../../engine/core/math';
 import type { Random } from '../../engine/core/Random';
 import type { GameEvents } from '../events';
+import { AMBIENCES } from './ambiences';
 import type { AmbienceSettings } from './settings';
 
 /** By a world's last level, pulses come this much sooner than on its first. */
@@ -12,7 +13,8 @@ const FIRST_WAIT = 0.5;
 /**
  * Decides when the world's ambience pulses (part of the simulation, so it is deterministic, waits while the ball
  * is out of play and pauses with the game). With a warning (AmbienceSettings.lead), each pulse is announced first
- * (`ambienceWarning`: the foghorn) and comes `lead` seconds later; the wait for the next one starts after it. Each
+ * (`ambienceWarning`: the foghorn) and comes `lead` seconds later. The wait for the next one starts once a pulse has
+ * played out (AmbienceInfo.pulseSeconds: a fog bank clearing), so pulses never overlap. Each
  * pulse it first calls `onPulse`, for what the simulation does with
  * a pulse (World sets off the hazards cued by it, gameplay/hazards/HazardTriggers.ts), then announces
  * `ambiencePulse` for presentation: the view passes it to the ambience itself (gameplay/ambience/Ambience.ts).
@@ -26,6 +28,8 @@ export class AmbienceClock {
   private untilPulse = Infinity;
   /** Seconds from a warning until its pulse arrives (Infinity when none is on its way). */
   private untilArrival = Infinity;
+  /** Seconds until the last pulse has played out (AmbienceInfo.pulseSeconds); the next wait starts after. */
+  private untilQuiet = 0;
 
   constructor(
     private readonly rng: Random,
@@ -43,10 +47,15 @@ export class AmbienceClock {
     this.reset(true);
   }
 
-  /** A fresh wait (a level start, or a life lost). */
+  /**
+   * A fresh wait (a level start, or a life lost). A pulse already announced is called off with the level, but kept
+   * through a lost life: it comes once the ball is back in play, so a warning is always followed by its pulse.
+   */
   reset(firstOfLevel = false): void {
-    // A pulse already announced is called off with the level or the life.
-    this.untilArrival = Infinity;
+    if (firstOfLevel) {
+      this.untilArrival = Infinity;
+      this.untilQuiet = 0;
+    }
     this.untilPulse = this.settings ? this.wait() * (firstOfLevel ? FIRST_WAIT : 1) : Infinity;
   }
 
@@ -68,6 +77,10 @@ export class AmbienceClock {
       }
       return;
     }
+    if (this.untilQuiet > 0) {
+      this.untilQuiet -= dt;
+      return;
+    }
     this.untilPulse -= dt;
     if (this.untilPulse > 0) return;
     this.untilPulse = this.wait();
@@ -79,6 +92,8 @@ export class AmbienceClock {
   }
 
   private arrive(settings: AmbienceSettings): void {
+    // The next wait starts once this pulse has played out (a fog bank clearing).
+    this.untilQuiet = AMBIENCES[settings.kind].pulseSeconds ?? 0;
     this.onPulse();
     this.events.emit('ambiencePulse', { kind: settings.kind });
   }
