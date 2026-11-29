@@ -166,15 +166,11 @@ export const ICICLE = {
 
 /**
  * Wall snakes (gameplay/hazards/snakes/snakes.ts). Each one waits in its den, rears back with a warning, lunges at where the
- * paddle was when the warning began, holds briefly and pulls back. Pairs are [first level of the world,
- * tenth level]: later levels wait less and warn more briefly. Timers only run while the ball is in play.
+ * paddle was when the warning began, holds briefly and pulls back. Timers only run while the ball is in play. What a
+ * world can tune (waits, warning, feints, the bite's shove, looks, sound) is in snakes/snakeInfo.ts; this is what
+ * stays fixed: the lunge's feel and the bite's fit to the model.
  */
 export const SNAKE = {
-  /** Extra wait before a level's first strike, on top of a normal wait. */
-  firstDelay: 3,
-  waitMin: [4, 2.5],
-  waitMax: [9, 5.5],
-  warn: [0.8, 0.55],
   strike: 0.12,
   hold: 0.28,
   retract: 0.45,
@@ -184,15 +180,12 @@ export const SNAKE = {
   headRadius: 0.45,
   /** Strike height above the paddle's centre. */
   aimLift: 0.15,
-  /** Chance of a warning-and-lunge anyway when the paddle is out of reach (a feint; it can still connect). */
-  feintChance: 0.3,
   /** Wait before trying again when the paddle is out of reach or another snake is busy. */
   retry: [0.8, 1.8],
   /**
-   * For snakes cued by the ambience cycle (hazardCues): seconds to slide in from off the scene along their bodies,
-   * or back out; and the wait before the first strike once they may strike (instead of a full wait).
+   * For snakes cued by the ambience cycle (hazardCues): the wait before the first strike once they may strike
+   * (instead of a full wait).
    */
-  slide: 2.5,
   firstStrike: [0.4, 1.4],
 } as const;
 
@@ -351,11 +344,10 @@ export const SCARAB = {
 } as const;
 
 /**
- * A snake bite shoves the paddle `distance` units towards the centre (never past it). The push eases
- * out at `rate` per second (about a third of a second in all); player control returns once it ends.
+ * A snake bite shoves the paddle towards the centre (never past it; how far is the world's snake setting `shove`).
+ * The push eases out at `rate` per second (about a third of a second in all); player control returns once it ends.
  */
 export const BITE = {
-  distance: 5,
   rate: 16,
 } as const;
 

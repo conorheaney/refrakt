@@ -432,7 +432,9 @@ export class PaddleView {
   private readonly goal = new THREE.Color();
   // Light-bar colours. Kept modest so the bar (and its floor reflection) reads clearly without blooming.
   private readonly cBase = hdr(0xff7a1f, 2);
+  /** The world's snake venom colour (its snake settings), lit up; `venomOf` is the setting it was made from. */
   private readonly cVenom = hdr(0x5dff3a, 1.8);
+  private venomOf = '';
   private readonly cScarab = hdr(0xffb020, 1.7);
 
   constructor(scene: THREE.Scene) {
@@ -539,6 +541,11 @@ export class PaddleView {
     this.cannonL.position.x = -(half - 0.45);
     this.cannonR.position.x = half - 0.45;
 
+    const venom = world.snakes.settings.venomColor;
+    if (venom !== this.venomOf) {
+      this.venomOf = venom;
+      this.cVenom.set(venom).multiplyScalar(1.8);
+    }
     if (p.shove !== 0) this.goal.copy(this.cVenom);
     else if (burdened(world.hazardSystems)) this.goal.copy(this.cScarab);
     else this.goal.copy(this.cBase);

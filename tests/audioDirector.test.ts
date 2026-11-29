@@ -36,7 +36,7 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a power-up ending', (e) => e.emit('powerUpExpired', { kind: PowerUpKind.Expand, x: 0 })],
   ['the barrier saving a ball', (e) => e.emit('shieldHit', { x: 0, charges: 1 })],
   ['an icicle striking the paddle', (e) => e.emit('paddleStruck', { x: 0, y: -9 })],
-  ['a snake biting the paddle', (e) => e.emit('paddleBitten', { x: 0, y: -9 })],
+  ['a snake biting the paddle', (e) => e.emit('paddleBitten', { x: 0, y: -9, volume: 1 })],
 ];
 
 describe('AudioDirector', () => {

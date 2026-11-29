@@ -3,6 +3,7 @@ import { MAX_PATH_RADIUS, roundedPath } from '../../engine/core/paths';
 import type { Ball, Paddle } from '../types';
 import type { ArenaBounds } from '../arena/boundary';
 import { validateWispSettings, type WispSettings } from './wisps/wispInfo';
+import { validateSnakeSettings, type SnakeSettings } from './snakes/snakeInfo';
 
 /**
  * Hazards are enemies that belong to a world rather than to a level: they live in the world's JSON file
@@ -11,7 +12,7 @@ import { validateWispSettings, type WispSettings } from './wisps/wispInfo';
  * (gameplay/hazards/icicles/icicles.ts), scarab nests by ScarabSystem (gameplay/hazards/scarabs/scarabs.ts) and
  * will-o'-the-wisps by WispSystem (gameplay/hazards/wisps/wisps.ts).
  */
-export type HazardKind = 'snake' | 'icicle' | 'icicles' | 'scarabs' | 'wisps';
+export type HazardKind = 'snake' | 'snakes' | 'icicle' | 'icicles' | 'scarabs' | 'wisps';
 
 /**
  * The hazards a world can be given (AuthoredWorld.hazard), one per world: everything in its `hazards` list is of
@@ -24,7 +25,7 @@ export const isWorldHazard = (value: unknown): value is WorldHazard =>
 
 /** The world hazard a definition belongs to. */
 export function hazardOf(def: HazardDef): WorldHazard {
-  if (def.kind === 'snake') return 'snakes';
+  if (def.kind === 'snake' || def.kind === 'snakes') return 'snakes';
   if (def.kind === 'scarabs' || def.kind === 'wisps') return def.kind;
   return 'icicles';
 }
@@ -129,13 +130,19 @@ export interface HazardArea {
   contains(x: number, y: number): boolean;
 }
 
-export type HazardDef = SnakeDef | IcicleDef | IcicleAreaDef | ScarabNestDef | WispsDef;
+export type HazardDef = SnakeDef | SnakesDef | IcicleDef | IcicleAreaDef | ScarabNestDef | WispsDef;
 
 /**
  * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts): placed nowhere, they come out anywhere in the ball area.
  * The one entry holds the world's wisp settings; any left out are the defaults (wispInfo.ts, WISP_DEFAULTS).
  */
 export type WispsDef = { readonly kind: 'wisps' } & Readonly<Partial<WispSettings>>;
+
+/**
+ * The world's wall snake settings (gameplay/hazards/snakes/snakeInfo.ts), beside its placed snakes (SnakeDef): at most
+ * one entry; any setting left out (or the entry itself) is the default (SNAKE_DEFAULTS).
+ */
+export type SnakesDef = { readonly kind: 'snakes' } & Readonly<Partial<SnakeSettings>>;
 
 /**
  * A scarab nest (gameplay/hazards/scarabs/scarabs.ts): a spawn point at (x, y), off centre (its side of centre
@@ -294,6 +301,11 @@ export function validateHazards(value: unknown): HazardDef[] {
       if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'wisps'))
         throw new Error(`Hazard ${i + 1}: a world has one set of wisp settings.`);
       return { kind: 'wisps', ...validateWispSettings(h, `Hazard ${i + 1}`) };
+    }
+    if (h.kind === 'snakes') {
+      if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'snakes'))
+        throw new Error(`Hazard ${i + 1}: a world has one set of snake settings.`);
+      return { kind: 'snakes', ...validateSnakeSettings(h, `Hazard ${i + 1}`) };
     }
     if (h.kind !== 'snake') throw new Error(`Hazard ${i + 1}: unknown kind.`);
     const limits: Record<string, [number, number]> = { x: [-25, 25], y: [-12, 12], reach: [1, 16] };

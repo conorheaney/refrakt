@@ -1,9 +1,10 @@
-import { BITE, PADDLE, SNAKE } from '../../config';
+import { PADDLE, SNAKE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import { overlapCircleAabb, type SweepHit } from '../../arena/collision';
 import type { GameEvents } from '../../events';
-import type { CueResponses, HazardDef, HazardResponse, HazardSystem, SnakeDef } from '../hazards';
+import type { CueResponses, HazardDef, HazardResponse, HazardSystem, SnakeDef, SnakesDef } from '../hazards';
+import { SNAKE_DEFAULTS, SNAKE_RAMP_FLOOR, SNAKE_RAMP_WAIT, SNAKE_RAMP_WARN, type SnakeSettings } from './snakeInfo';
 import type { Ball, Paddle } from '../../types';
 
 export type SnakeState = 'idle' | 'warn' | 'strike' | 'hold' | 'retract';
@@ -55,6 +56,8 @@ export class SnakeSystem implements HazardSystem {
   /** What they do on the ambience cycle's cues (HazardTriggers). */
   cues: CueResponses = {};
   readonly items: Snake[] = [];
+  /** The world's snake settings (its `snakes` hazard entry over the defaults). */
+  settings: SnakeSettings = { ...SNAKE_DEFAULTS };
   /** Where they are heading: in (true) or out of sight. */
   private wantIn = true;
   /** Whether they may strike now (always, unless a cue starts their strikes). */
@@ -71,6 +74,9 @@ export class SnakeSystem implements HazardSystem {
   load(defs: readonly HazardDef[] | undefined, difficulty: number): void {
     this.difficulty = Math.min(1, Math.max(0, difficulty));
     this.items.length = 0;
+    const tuned = defs?.find((d): d is SnakesDef => d.kind === 'snakes');
+    const { kind: _kind, ...given } = tuned ?? { kind: 'snakes' };
+    this.settings = { ...SNAKE_DEFAULTS, ...given };
     for (const def of defs ?? []) {
       if (def.kind !== 'snake') continue;
       this.items.push({
@@ -110,7 +116,7 @@ export class SnakeSystem implements HazardSystem {
       h.bit = false;
       h.headX = h.phx = h.def.x;
       h.headY = h.phy = h.def.y;
-      h.timer = h.duration = (firstOfLevel ? SNAKE.firstDelay : 0) + this.wait();
+      h.timer = h.duration = (firstOfLevel ? this.settings.firstDelay : 0) + this.wait();
     }
   }
 
@@ -138,17 +144,24 @@ export class SnakeSystem implements HazardSystem {
   /** Slides it towards where they are heading; one only leaves once its strike is over. */
   private slide(h: Snake, dt: number): void {
     h.pPresence = h.presence;
-    const step = dt / SNAKE.slide;
+    const step = dt / this.settings.slide;
     if (this.wantIn) h.presence = Math.min(1, h.presence + step);
     else if (h.state === 'idle') h.presence = Math.max(0, h.presence - step);
   }
 
-  private scaled(pair: readonly [number, number]): number {
-    return lerp(pair[0], pair[1], this.difficulty);
+  /** A first-level time cut for this level: by `cut` on the tenth level at ramp 1, never below the floor. */
+  private scaled(seconds: number, cut: number): number {
+    return seconds * Math.max(SNAKE_RAMP_FLOOR, 1 - cut * this.difficulty * this.settings.ramp);
   }
 
   private wait(): number {
-    return this.rng.range(this.scaled(SNAKE.waitMin), this.scaled(SNAKE.waitMax));
+    const s = this.settings;
+    return this.rng.range(this.scaled(s.waitMin, SNAKE_RAMP_WAIT), this.scaled(s.waitMax, SNAKE_RAMP_WAIT));
+  }
+
+  /** The bite's radius around the head: it grows with the drawn size, so it stays at the snout. */
+  get headRadius(): number {
+    return SNAKE.headRadius * this.settings.size;
   }
 
   /**
@@ -178,7 +191,7 @@ export class SnakeSystem implements HazardSystem {
           overlapCircleAabb(
             h.headX,
             h.headY,
-            SNAKE.headRadius,
+            this.headRadius,
             paddle.x,
             paddle.y,
             paddle.width / 2,
@@ -188,8 +201,8 @@ export class SnakeSystem implements HazardSystem {
         ) {
           h.bit = true;
           // Pushed towards the centre, away from the snake's wall, stopping at the centre.
-          paddle.shove = -Math.sign(paddle.x) * Math.min(BITE.distance, Math.abs(paddle.x));
-          this.events.emit('paddleBitten', { x: h.headX, y: h.headY });
+          paddle.shove = -Math.sign(paddle.x) * Math.min(this.settings.shove, Math.abs(paddle.x));
+          this.events.emit('paddleBitten', { x: h.headX, y: h.headY, volume: this.settings.volume });
         }
       }
     }
@@ -197,11 +210,11 @@ export class SnakeSystem implements HazardSystem {
   }
 
   private tryStrike(h: Snake, paddle: Paddle): void {
-    const busy = this.items.some((other) => other !== h && other.state !== 'idle');
+    const busy = !this.settings.together && this.items.some((other) => other !== h && other.state !== 'idle');
     const ty = paddle.y + SNAKE.aimLift;
     const nearestX = Math.max(paddle.x - paddle.width / 2, Math.min(paddle.x + paddle.width / 2, h.def.x));
-    const inReach = Math.hypot(nearestX - h.def.x, ty - h.def.y) <= h.def.reach + SNAKE.headRadius;
-    if (busy || (!inReach && !this.rng.chance(SNAKE.feintChance))) {
+    const inReach = Math.hypot(nearestX - h.def.x, ty - h.def.y) <= h.def.reach + this.headRadius;
+    if (busy || (!inReach && !this.rng.chance(this.settings.feint))) {
       h.timer = h.duration = this.rng.range(SNAKE.retry[0], SNAKE.retry[1]);
       return;
     }
@@ -218,15 +231,15 @@ export class SnakeSystem implements HazardSystem {
     h.targetX = h.def.x + dx;
     h.targetY = h.def.y + dy;
     h.bit = false;
-    this.enter(h, 'warn', this.scaled(SNAKE.warn));
-    this.events.emit('snakeWarn', { x: h.def.x, y: h.def.y });
+    this.enter(h, 'warn', this.scaled(this.settings.warn, SNAKE_RAMP_WARN));
+    this.events.emit('snakeWarn', { x: h.def.x, y: h.def.y, volume: this.settings.volume });
   }
 
   private advance(h: Snake): void {
     switch (h.state) {
       case 'warn':
         this.enter(h, 'strike', SNAKE.strike);
-        this.events.emit('snakeStrike', { x: h.def.x, y: h.def.y });
+        this.events.emit('snakeStrike', { x: h.def.x, y: h.def.y, volume: this.settings.volume });
         break;
       case 'strike':
         this.enter(h, 'hold', SNAKE.hold);

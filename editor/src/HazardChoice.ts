@@ -14,12 +14,8 @@ import {
   type HazardDef,
   type WorldHazard,
 } from '../../src/gameplay/hazards/hazards';
-import {
-  WISP_DEFAULTS,
-  WISP_FIELDS,
-  WISP_QUALITIES,
-  type WispSettings,
-} from '../../src/gameplay/hazards/wisps/wispInfo';
+import { WISP_DEFAULTS, WISP_FIELDS, WISP_QUALITIES } from '../../src/gameplay/hazards/wisps/wispInfo';
+import { SNAKE_DEFAULTS, SNAKE_FIELDS, SNAKE_LABELS } from '../../src/gameplay/hazards/snakes/snakeInfo';
 import type { Mode } from './AreaEditor';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -37,24 +33,77 @@ export function hazardLayer(hazard: WorldHazard | undefined): Mode {
   return (hazard && HAZARDS[hazard].layer) || 'hazard';
 }
 
-/** The wisps' settings as the Hazard dialog groups them (every one in WISP_DEFAULTS; any left out go under Other). */
-const WISP_GROUPS: readonly { id: string; label: string; keys: readonly (keyof WispSettings)[] }[] = [
-  { id: 'waves', label: 'Waves', keys: ['countMin', 'countMax', 'everyMin', 'everyMax', 'life', 'cooldown', 'ramp'] },
-  {
-    id: 'pull',
-    label: 'Movement & pull',
-    keys: ['speed', 'turbulence', 'depth', 'radius', 'strength', 'maxDeflection', 'safeZone'],
-  },
-  { id: 'look', label: 'Appearance', keys: ['size', 'glow', 'coreColor', 'bodyColor', 'quality'] },
-  { id: 'sound', label: 'Sound', keys: ['volume'] },
-];
+/**
+ * A hazard's settings as the Hazard dialog shows them, read from the hazard's own settings table (wispInfo.ts,
+ * snakeInfo.ts). The dialog is the same for every hazard; each row's control follows its default's type: a number
+ * field (with its limits), a checkbox (true/false), a colour picker (#rrggbb) or a list (`choices`). The settings
+ * are saved in the world's one hazard entry of the hazard's own name (`{ kind: 'wisps', ... }`), only those that
+ * differ from the defaults.
+ */
+interface SettingsSpec {
+  readonly defaults: Readonly<Record<string, unknown>>;
+  readonly fields: readonly { key: string; label: string; min: number; max: number; step: number }[];
+  /** Names for the settings that are not numbers (the numbers are named in `fields`). */
+  readonly labels: Readonly<Record<string, string>>;
+  /** Settings picked from a list. */
+  readonly choices?: Readonly<Record<string, readonly string[]>>;
+  /** The dialog's tabs; any setting left out goes under Other. */
+  readonly groups: readonly { id: string; label: string; keys: readonly string[] }[];
+  /** Settings with nothing to do given what the hazard does on the ambience cycle's cues (hidden). */
+  unused?(responses: readonly HazardResponse[]): readonly string[];
+}
 
-/** Names for the wisp settings that are not numbers (the numbers are named in WISP_FIELDS). */
-const WISP_LABELS: Partial<Record<keyof WispSettings, string>> = {
-  coreColor: 'Core colour',
-  bodyColor: 'Body colour',
-  quality: 'Visual quality',
+type TunedHazard = 'wisps' | 'snakes';
+
+const SETTINGS: Record<TunedHazard, SettingsSpec> = {
+  wisps: {
+    defaults: WISP_DEFAULTS,
+    fields: WISP_FIELDS,
+    labels: { coreColor: 'Core colour', bodyColor: 'Body colour', quality: 'Visual quality' },
+    choices: { quality: WISP_QUALITIES },
+    groups: [
+      {
+        id: 'waves',
+        label: 'Waves',
+        keys: ['countMin', 'countMax', 'everyMin', 'everyMax', 'life', 'cooldown', 'ramp'],
+      },
+      {
+        id: 'pull',
+        label: 'Movement & pull',
+        keys: ['speed', 'turbulence', 'depth', 'radius', 'strength', 'maxDeflection', 'safeZone'],
+      },
+      { id: 'look', label: 'Appearance', keys: ['size', 'glow', 'coreColor', 'bodyColor', 'quality'] },
+      { id: 'sound', label: 'Sound', keys: ['volume'] },
+    ],
+    // Their own timer and lifetime go when the ambience cycle brings them and takes them away instead.
+    unused: (responses) => [
+      ...(responses.includes('appear') ? ['everyMin', 'everyMax', 'cooldown'] : []),
+      ...(responses.includes('dissolve') ? ['life'] : []),
+    ],
+  },
+  snakes: {
+    defaults: SNAKE_DEFAULTS,
+    fields: SNAKE_FIELDS,
+    labels: SNAKE_LABELS,
+    groups: [
+      { id: 'strikes', label: 'Strikes', keys: ['waitMin', 'waitMax', 'warn', 'firstDelay', 'slide', 'ramp'] },
+      { id: 'bite', label: 'Bite', keys: ['feint', 'shove', 'together'] },
+      {
+        id: 'look',
+        label: 'Appearance',
+        keys: ['size', 'backColor', 'flankColor', 'bellyColor', 'markColor', 'rimColor', 'eyeColor', 'venomColor'],
+      },
+      { id: 'sound', label: 'Sound', keys: ['volume'] },
+    ],
+    // Cued to strike, the first strike follows the cue (no first-strike delay); never cued, they never slide.
+    unused: (responses) => [
+      ...(responses.includes('strike') ? ['firstDelay'] : []),
+      ...(responses.length ? [] : ['slide']),
+    ],
+  },
 };
+
+const isTuned = (hazard: WorldHazard | undefined): hazard is TunedHazard => !!hazard && hazard in SETTINGS;
 
 /** A world's hazard settings: which hazard it has, where they are placed and what sets them off. */
 export interface HazardParts {
@@ -68,8 +117,8 @@ export interface HazardParts {
  * (Hazard in the design menu), for one that can be cued, what it does on each pulse of the world's ambience cycle
  * (warning, action, exit: AuthoredWorld.hazardCues); one that neither appears nor swarms on a pulse keeps its own
  * timer. Below that the panel shows where it is placed (its layer's paths,
- * edited by its own editor) and, for one with detailed settings (wisps), a Settings button opening the Hazard
- * dialog. Changing the hazard removes any of the old one placed.
+ * edited by its own editor) and, for one with detailed settings (SETTINGS: wisps, snakes), a Settings button
+ * opening the Hazard dialog. Changing the hazard removes any of the old one placed.
  */
 export class HazardChoice {
   constructor(
@@ -85,24 +134,26 @@ export class HazardChoice {
       select.addEventListener('change', () => this.setCue(cue, select.value));
     }
     el('hazard-settings').addEventListener('click', () => el<HTMLDialogElement>('hazard-dialog').showModal());
-    this.buildWispSettings();
+    for (const hazard of Object.keys(SETTINGS) as TunedHazard[]) this.buildSettings(hazard);
     this.showGroup('');
   }
 
   /** The group of settings the dialog shows. */
   private group = '';
 
-  /** Wisps are placed nowhere; their settings (gameplay/hazards/wisps/wispInfo.ts) are edited here instead. */
-  private buildWispSettings(): void {
-    const fields = new Map(WISP_FIELDS.map((field) => [field.key as keyof WispSettings, field]));
-    const grouped = new Set<keyof WispSettings>(WISP_GROUPS.flatMap((group) => group.keys));
-    // A setting added to wispInfo.ts but not to a group here still shows, under Other.
-    const others = (Object.keys(WISP_DEFAULTS) as (keyof WispSettings)[]).filter((key) => !grouped.has(key));
-    const groups = others.length ? [...WISP_GROUPS, { id: 'other', label: 'Other', keys: others }] : WISP_GROUPS;
+  /** One hazard's rows in the dialog, from its settings table. */
+  private buildSettings(hazard: TunedHazard): void {
+    const spec = SETTINGS[hazard];
+    const fields = new Map(spec.fields.map((field) => [field.key, field]));
+    const grouped = new Set(spec.groups.flatMap((group) => group.keys));
+    // A setting added to the hazard's table but not to a group here still shows, under Other.
+    const others = Object.keys(spec.defaults).filter((key) => !grouped.has(key));
+    const groups = others.length ? [...spec.groups, { id: 'other', label: 'Other', keys: others }] : spec.groups;
     for (const group of groups) {
-      const section = this.addGroup(`wisps-${group.id}`, group.label, 'wisps');
+      const section = this.addGroup(`${hazard}-${group.id}`, group.label, hazard);
       for (const key of group.keys) {
         const field = fields.get(key);
+        const choices = spec.choices?.[key];
         let input: HTMLInputElement | HTMLSelectElement;
         let range = '';
         if (field) {
@@ -112,23 +163,19 @@ export class HazardChoice {
           input.max = String(field.max);
           input.step = String(field.step);
           range = `${field.min}–${field.max}`;
-        } else if (key === 'quality') {
+        } else if (choices) {
           input = document.createElement('select');
-          for (const q of WISP_QUALITIES) input.add(new Option(q[0].toUpperCase() + q.slice(1), q));
+          for (const c of choices) input.add(new Option(c[0].toUpperCase() + c.slice(1), c));
         } else {
           input = document.createElement('input');
-          input.type = 'color';
+          input.type = typeof spec.defaults[key] === 'boolean' ? 'checkbox' : 'color';
         }
         input.dataset.key = key;
-        input.addEventListener('change', () => {
-          const value =
-            input instanceof HTMLInputElement && input.type === 'number' ? Number(input.value) : input.value;
-          this.setWisp(key, value);
-        });
+        input.addEventListener('change', () => this.setSetting(hazard, key, valueOf(input)));
         const row = document.createElement('label');
         row.className = 'setting';
         const name = document.createElement('span');
-        name.textContent = field?.label ?? WISP_LABELS[key] ?? key;
+        name.textContent = field?.label ?? spec.labels[key] ?? key;
         if (range) {
           const limits = document.createElement('small');
           limits.textContent = range;
@@ -177,23 +224,26 @@ export class HazardChoice {
     el('hazard-pane').scrollTop = 0;
   }
 
-  /** The world's wisp settings entry (there is one while its hazard is wisps). */
-  private wispDef(): Record<string, unknown> {
-    return ((this.getData().hazards ?? []).find((h) => h.kind === 'wisps') ?? { kind: 'wisps' }) as Record<
+  /** The world's settings entry for a hazard (its one entry of the hazard's name; none yet: an empty one). */
+  private settingsDef(hazard: TunedHazard): Record<string, unknown> {
+    return ((this.getData().hazards ?? []).find((h) => h.kind === hazard) ?? { kind: hazard }) as Record<
       string,
       unknown
     >;
   }
 
-  private setWisp(key: keyof WispSettings, value: unknown): void {
+  private setSetting(hazard: TunedHazard, key: string, value: unknown): void {
     const data = this.getData();
-    const def: Record<string, unknown> = { ...this.wispDef() };
+    const def: Record<string, unknown> = { ...this.settingsDef(hazard) };
     // Only settings that differ from the defaults are saved, so later tuning of the defaults reaches the world.
-    if (value === WISP_DEFAULTS[key] || (typeof value === 'number' && !Number.isFinite(value))) delete def[key];
+    if (value === SETTINGS[hazard].defaults[key] || (typeof value === 'number' && !Number.isFinite(value)))
+      delete def[key];
     else def[key] = value;
+    // The settings entry first, then whatever is placed (snakes).
+    const placed = (data.hazards ?? []).filter((h) => h.kind !== hazard);
     this.commit(
-      { hazard: 'wisps', hazards: [def as unknown as HazardDef], hazardCues: data.hazardCues },
-      `Wisp setting changed: ${key}.`,
+      { hazard, hazards: [def as unknown as HazardDef, ...placed], hazardCues: data.hazardCues },
+      `${HAZARDS[hazard].label} setting changed: ${key}.`,
     );
   }
 
@@ -214,7 +264,8 @@ export class HazardChoice {
       }
     }
     const cued = Object.keys(cues).length > 0;
-    const placed = (data.hazards ?? []).length;
+    // The settings entry (named for the hazard itself) is not something placed.
+    const placed = (data.hazards ?? []).filter((h) => h.kind !== hazard).length;
     const layerName = hazard && HAZARDS[hazard].layerName;
     el('hazard-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
     el('hazard-none').hidden = !!hazard;
@@ -238,18 +289,19 @@ export class HazardChoice {
     el('hazard-dialog-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
     if (!hasSettings) el<HTMLDialogElement>('hazard-dialog').close();
     this.showGroup(this.group);
-    if (hazard === 'wisps') {
-      const settings = { ...WISP_DEFAULTS, ...this.wispDef() } as unknown as Record<string, unknown>;
-      // Settings for their own timer and lifetime go when the ambience cycle drives them instead.
-      const values = Object.values(cues);
-      const unused = new Set<string>([
-        ...(values.includes('appear') ? ['everyMin', 'everyMax', 'cooldown'] : []),
-        ...(values.includes('dissolve') ? ['life'] : []),
-      ]);
-      for (const input of el('hazard-pane').querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-key]')) {
-        input.value = String(settings[input.dataset.key as string]);
+    if (isTuned(hazard)) {
+      const spec = SETTINGS[hazard];
+      const settings = { ...spec.defaults, ...this.settingsDef(hazard) };
+      const unused = new Set(spec.unused?.(Object.values(cues)) ?? []);
+      const inputs = el('hazard-pane').querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+        `[data-hazard="${hazard}"] [data-key]`,
+      );
+      for (const input of inputs) {
+        const key = input.dataset.key as string;
+        if (input instanceof HTMLInputElement && input.type === 'checkbox') input.checked = settings[key] === true;
+        else input.value = String(settings[key]);
         const row = input.closest<HTMLElement>('.setting');
-        if (row) row.style.display = unused.has(input.dataset.key as string) ? 'none' : '';
+        if (row) row.style.display = unused.has(key) ? 'none' : '';
       }
     }
   }
@@ -258,8 +310,10 @@ export class HazardChoice {
     const data = this.getData();
     const next = isWorldHazard(value) ? value : undefined;
     if (next === data.hazard) return;
-    // Wisp settings are not placed, so dropping them needs no asking.
-    const old = (data.hazards ?? []).filter((def) => hazardOf(def) !== next && def.kind !== 'wisps');
+    // Settings entries are not placed, so dropping them needs no asking.
+    const old = (data.hazards ?? []).filter(
+      (def) => hazardOf(def) !== next && def.kind !== 'wisps' && def.kind !== 'snakes',
+    );
     if (
       old.length &&
       !confirm(
@@ -298,6 +352,13 @@ export class HazardChoice {
         : `${label}: nothing on the ${cue}.`,
     );
   }
+}
+
+/** A dialog control's value: a number, a checkbox's tick, or the text of a colour or a list. */
+function valueOf(input: HTMLInputElement | HTMLSelectElement): unknown {
+  if (input instanceof HTMLInputElement && input.type === 'number') return Number(input.value);
+  if (input instanceof HTMLInputElement && input.type === 'checkbox') return input.checked;
+  return input.value;
 }
 
 /** How each response reads in the panel. */

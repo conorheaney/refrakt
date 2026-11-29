@@ -39,11 +39,11 @@ export interface GameEvents {
   warningPulse: { kind: AmbienceKind; warning: number };
   actionPulse: { kind: AmbienceKind; action: number };
   exitPulse: { kind: AmbienceKind };
-  /** A wall snake starts its warning; (x, y) is its den. */
-  snakeWarn: { x: number; y: number };
-  snakeStrike: { x: number; y: number };
+  /** A wall snake starts its warning; (x, y) is its den; `volume` is the world's snake volume (1: as mixed). */
+  snakeWarn: { x: number; y: number; volume: number };
+  snakeStrike: { x: number; y: number; volume: number };
   /** A snake bit the paddle; (x, y) is the head. */
-  paddleBitten: { x: number; y: number };
+  paddleBitten: { x: number; y: number; volume: number };
   /** An icicle starts to crack before it drops; (x, y) is where it hangs from the ceiling. */
   icicleWarn: { x: number; y: number };
   icicleFall: { x: number; y: number };

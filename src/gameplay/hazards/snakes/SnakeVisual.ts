@@ -7,7 +7,7 @@ import { SnakesView } from './SnakeView';
 /** The wall snakes as seen: their models, and a spray of venom where one bites the paddle. */
 export class SnakeVisual implements HazardVisual {
   private readonly view: SnakesView;
-  private readonly venomGreen = new THREE.Color(0x6dff3a);
+  private readonly venom = new THREE.Color();
 
   constructor(
     scene: THREE.Scene,
@@ -16,7 +16,8 @@ export class SnakeVisual implements HazardVisual {
   ) {
     this.view = new SnakesView(scene);
     world.events.on('paddleBitten', ({ x, y }) => {
-      fx.particles.burst(x, y, this.venomGreen, 14, 6, 0.35, 0.5, 1);
+      this.venom.set(world.snakes.settings.venomColor);
+      fx.particles.burst(x, y, this.venom, 14, 6, 0.35, 0.5, 1);
       fx.flashes.spawn(x, y, 1.6, 0.35, 0.5);
       fx.impact(0.1);
     });

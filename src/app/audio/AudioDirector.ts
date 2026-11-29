@@ -329,22 +329,23 @@ export class AudioDirector {
    */
   private bindSnakes(events: EventBus<GameEvents>): void {
     const audio = this.audio;
-    events.on('snakeWarn', ({ x }) => {
-      if (!this.gate('snakeWarn', 0.2)) return;
+    // `v`: the world's snake volume (snakeInfo.ts).
+    events.on('snakeWarn', ({ x, volume: v }) => {
+      if (v <= 0 || !this.gate('snakeWarn', 0.2)) return;
       const pan = panOf(x);
-      // The shortest warning is 0.55 s (SNAKE.warn); the rattle fades out just as the lunge begins.
-      if (audio.sample('snakeRattle', { vol: 0.5, pan, rate: 0.95 + Math.random() * 0.1, dur: 0.6 })) {
-        audio.noise({ dur: 0.55, vol: 0.14, filterType: 'highpass', filter: 4200, endFilter: 6500, pan });
+      // The rattle lasts about as long as a first-level warning; it fades out around when the lunge begins.
+      if (audio.sample('snakeRattle', { vol: 0.5 * v, pan, rate: 0.95 + Math.random() * 0.1, dur: 0.6 })) {
+        audio.noise({ dur: 0.55, vol: 0.14 * v, filterType: 'highpass', filter: 4200, endFilter: 6500, pan });
       } else {
-        audio.noise({ dur: 0.6, vol: 0.3, filterType: 'highpass', filter: 4200, endFilter: 6500, pan });
-        audio.noise({ dur: 0.45, vol: 0.14, filterType: 'bandpass', filter: 7000, pan });
+        audio.noise({ dur: 0.6, vol: 0.3 * v, filterType: 'highpass', filter: 4200, endFilter: 6500, pan });
+        audio.noise({ dur: 0.45, vol: 0.14 * v, filterType: 'bandpass', filter: 7000, pan });
       }
     });
-    events.on('snakeStrike', ({ x }) => {
-      if (!this.gate('snakeStrike', 0.1)) return;
+    events.on('snakeStrike', ({ x, volume: v }) => {
+      if (v <= 0 || !this.gate('snakeStrike', 0.1)) return;
       const pan = panOf(x);
-      if (!audio.sample('snakeStrike', { vol: 0.6, pan, rate: 1.1 + Math.random() * 0.15 })) {
-        audio.noise({ dur: 0.12, vol: 0.35, filterType: 'bandpass', filter: 1800, endFilter: 600, pan });
+      if (!audio.sample('snakeStrike', { vol: 0.6 * v, pan, rate: 1.1 + Math.random() * 0.15 })) {
+        audio.noise({ dur: 0.12, vol: 0.35 * v, filterType: 'bandpass', filter: 1800, endFilter: 600, pan });
       }
     });
     // Icicles (gameplay/hazards/icicles/icicles.ts), all synthesised.
@@ -549,17 +550,17 @@ export class AudioDirector {
       audio.tone({ freq: 660, endFreq: 990, dur: 0.18, vol: 0.05, type: 'triangle', pan });
     });
 
-    events.on('paddleBitten', ({ x }) => {
-      if (!this.enabled) return;
+    events.on('paddleBitten', ({ x, volume: v }) => {
+      if (!this.enabled || v <= 0) return;
       const pan = panOf(x);
-      if (audio.sample('snakeBite', { vol: 0.7, pan, rate: 0.85 })) {
+      if (audio.sample('snakeBite', { vol: 0.7 * v, pan, rate: 0.85 })) {
         // A sour, sinking tone under the bite.
-        audio.tone({ freq: 620, endFreq: 300, dur: 0.7, vol: 0.12, type: 'sine', pan });
-        audio.tone({ freq: 180, endFreq: 70, dur: 0.4, vol: 0.25, type: 'sawtooth', filter: 700, pan });
+        audio.tone({ freq: 620, endFreq: 300, dur: 0.7, vol: 0.12 * v, type: 'sine', pan });
+        audio.tone({ freq: 180, endFreq: 70, dur: 0.4, vol: 0.25 * v, type: 'sawtooth', filter: 700, pan });
       } else {
-        audio.tone({ freq: 240, endFreq: 90, dur: 0.35, vol: 0.3, type: 'sawtooth', filter: 900, pan });
-        audio.tone({ freq: 620, endFreq: 380, dur: 0.5, vol: 0.08, type: 'sine', pan });
-        audio.noise({ dur: 0.15, vol: 0.2, filter: 3000, pan });
+        audio.tone({ freq: 240, endFreq: 90, dur: 0.35, vol: 0.3 * v, type: 'sawtooth', filter: 900, pan });
+        audio.tone({ freq: 620, endFreq: 380, dur: 0.5, vol: 0.08 * v, type: 'sine', pan });
+        audio.noise({ dur: 0.15, vol: 0.2 * v, filter: 3000, pan });
       }
     });
   }

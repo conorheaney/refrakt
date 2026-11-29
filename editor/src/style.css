@@ -194,6 +194,7 @@ dialog.settings-dialog[open] { display: flex; }
 .setting { display: grid; grid-template-columns: 1fr minmax(200px, 340px); align-items: center; gap: 24px; margin: 0; padding: 13px 0; border-bottom: 1px solid #84b8d926; font-size: 20px; color: #d5e4ee; }
 .setting small { display: block; margin-top: 3px; font-size: 16px; color: #8ea8ba; }
 .setting input[type=color] { justify-self: start; }
+.setting input[type=checkbox] { justify-self: start; width: 24px; height: 24px; accent-color: #a5e7de; }
 .settings-group .hint { font-size: 19px; margin: 16px 0; }
 .dialog-body { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 8px 22px 22px; overflow: auto; }
 .dialog-body h3 { font-size: 19px; letter-spacing: .16em; text-transform: uppercase; color: #a5e7de; margin: 14px 0 0; }

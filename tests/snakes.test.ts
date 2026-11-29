@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import jungle from '../public/worlds/jungle-ruins.json';
-import { BITE, PADDLE, SIM, SNAKE } from '../src/gameplay/config';
+import { PADDLE, SIM, SNAKE } from '../src/gameplay/config';
+import { SNAKE_DEFAULTS } from '../src/gameplay/hazards/snakes/snakeInfo';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
@@ -49,15 +50,15 @@ function run(sys: SnakeSystem, paddle: Paddle, seconds: number, live = true): vo
 describe('wall snakes', () => {
   it('bites a paddle that stays where it was aimed, once per strike, and shoves it towards the centre', () => {
     const { sys, paddle, bites } = warned(-9);
-    run(sys, paddle, SNAKE.warn[0] + SNAKE.strike + SNAKE.hold + 0.05);
+    run(sys, paddle, SNAKE_DEFAULTS.warn + SNAKE.strike + SNAKE.hold + 0.05);
     expect(bites).toHaveLength(1);
-    expect(paddle.shove).toBe(BITE.distance);
+    expect(paddle.shove).toBe(SNAKE_DEFAULTS.shove);
   });
 
   it('misses a paddle that moves away during the warning', () => {
     const { sys, paddle, bites } = warned(-9);
     paddle.x = 0;
-    run(sys, paddle, SNAKE.warn[0] + SNAKE.strike + SNAKE.hold + SNAKE.retract + 0.1);
+    run(sys, paddle, SNAKE_DEFAULTS.warn + SNAKE.strike + SNAKE.hold + SNAKE.retract + 0.1);
     expect(bites).toHaveLength(0);
     expect(paddle.shove).toBe(0);
     expect(sys.items[0].state).toBe('idle');
@@ -98,22 +99,23 @@ describe('wall snakes', () => {
     const world = new World(CLASSIC);
     world.newGame(1);
     world.paddle.x = world.paddle.px = -8;
-    world.paddle.shove = BITE.distance;
+    world.paddle.shove = SNAKE_DEFAULTS.shove;
     // Input pulling the other way is ignored while the shove plays out.
     let steps = 0;
     while (world.paddle.shove !== 0 && steps++ < 1000) world.step(SIM.step, { targetX: -12, axis: 0, action: false });
     expect(steps * SIM.step).toBeLessThan(0.45);
-    expect(world.paddle.x).toBeCloseTo(-8 + BITE.distance, 9);
+    expect(world.paddle.x).toBeCloseTo(-8 + SNAKE_DEFAULTS.shove, 9);
     world.step(SIM.step, { targetX: -12, axis: 0, action: false });
-    expect(world.paddle.x).toBeLessThan(-8 + BITE.distance);
+    expect(world.paddle.x).toBeLessThan(-8 + SNAKE_DEFAULTS.shove);
   });
 });
 
 describe('Jungle Ruins snakes', () => {
   it('ships with a snake on each side', () => {
     const data = validateWorld(jungle);
-    expect(data.hazards).toHaveLength(2);
-    expect(data.hazards!.map((h) => (h.kind === 'snake' ? Math.sign(h.x) : 0)).sort((a, b) => a - b)).toEqual([-1, 1]);
+    const snakes = data.hazards!.filter((h) => h.kind === 'snake');
+    expect(snakes).toHaveLength(2);
+    expect(snakes.map((h) => Math.sign(h.x)).sort((a, b) => a - b)).toEqual([-1, 1]);
   });
 
   it('loads the world hazards into the simulation and clears them for worlds without any', () => {
@@ -143,6 +145,94 @@ describe('Jungle Ruins snakes', () => {
   });
 });
 
+describe('snake settings', () => {
+  /** A system loaded with LEFT (and any more) under the given settings, in reach of a paddle at x -11. */
+  function tuned(settings: Record<string, unknown>, more: HazardDef[] = [], difficulty = 0) {
+    const events = new EventBus<GameEvents>();
+    const bites: number[] = [];
+    events.on('paddleBitten', ({ volume }) => bites.push(volume));
+    const sys = new SnakeSystem(new Random(5), events);
+    sys.load(validateHazards([{ kind: 'snakes', ...settings }, LEFT, ...more]), difficulty);
+    return { sys, bites };
+  }
+
+  it('reads the world settings entry over the defaults, and goes back to the defaults without one', () => {
+    const { sys } = tuned({ shove: 2, warn: 1.2 });
+    expect(sys.settings.shove).toBe(2);
+    expect(sys.settings.feint).toBe(SNAKE_DEFAULTS.feint);
+    expect(sys.items).toHaveLength(1);
+    sys.load([LEFT], 0);
+    expect(sys.settings).toEqual(SNAKE_DEFAULTS);
+  });
+
+  it('warns for the set time, and bites with the set shove and volume', () => {
+    const { sys, bites } = tuned({ warn: 1.5, shove: 2, volume: 0.4 });
+    const paddle = paddleAt(-9);
+    sys.items[0].timer = 0;
+    sys.update(SIM.step, paddle, [], true);
+    expect(sys.items[0].duration).toBeCloseTo(1.5, 9);
+    run(sys, paddle, 1.5 + SNAKE.strike + SNAKE.hold);
+    expect(bites).toEqual([0.4]);
+    expect(paddle.shove).toBe(2);
+  });
+
+  it('shortens the waits and the warning on later levels by the difficulty ramp', () => {
+    const warnAt = (ramp: number, difficulty: number): number => {
+      const { sys } = tuned({ ramp }, [], difficulty);
+      sys.items[0].timer = 0;
+      sys.update(SIM.step, paddleAt(-9), [], true);
+      return sys.items[0].duration;
+    };
+    expect(warnAt(1, 0)).toBeCloseTo(SNAKE_DEFAULTS.warn, 9);
+    expect(warnAt(0, 1)).toBeCloseTo(SNAKE_DEFAULTS.warn, 9);
+    expect(warnAt(1, 1)).toBeLessThan(SNAKE_DEFAULTS.warn * 0.75);
+    expect(warnAt(2, 1)).toBeLessThan(warnAt(1, 1));
+    expect(warnAt(2, 1)).toBeGreaterThan(0);
+  });
+
+  it('lets snakes strike together when set to', () => {
+    const together = (on: boolean): number => {
+      // Out of reach of both, so feint every time: each tries to strike as soon as it can.
+      const { sys } = tuned({ together: on, feint: 1 }, [{ ...LEFT, x: 14 }]);
+      const paddle = paddleAt(0);
+      for (const h of sys.items) h.timer = 0.01;
+      run(sys, paddle, 0.1);
+      return sys.items.filter((h) => h.state !== 'idle').length;
+    };
+    expect(together(false)).toBe(1);
+    expect(together(true)).toBe(2);
+  });
+
+  it('never feints at feint chance 0', () => {
+    const { sys } = tuned({ feint: 0 });
+    const paddle = paddleAt(14);
+    for (let i = 0; i < 40; i++) {
+      sys.items[0].timer = 0;
+      sys.update(SIM.step, paddle, [], true);
+      expect(sys.items[0].state).toBe('idle');
+    }
+  });
+
+  it('grows the bite with the drawn size', () => {
+    expect(tuned({ size: 1.5 }).sys.headRadius).toBeCloseTo(SNAKE.headRadius * 1.5, 9);
+  });
+
+  it('rejects bad settings, and a second settings entry', () => {
+    expect(() => validateHazards([{ kind: 'snakes', warn: 9 }])).toThrow('warning');
+    expect(() => validateHazards([{ kind: 'snakes', waitMin: 10, waitMax: 5 }])).toThrow('wait');
+    expect(() => validateHazards([{ kind: 'snakes', eyeColor: 'red' }])).toThrow('#rrggbb');
+    expect(() => validateHazards([{ kind: 'snakes', together: 'yes' }])).toThrow('true or false');
+    expect(() => validateHazards([{ kind: 'snakes' }, { kind: 'snakes' }])).toThrow('one set');
+  });
+
+  it('Jungle Ruins carries its own snake settings', () => {
+    const data = validateWorld(jungle);
+    const settings = data.hazards!.filter((h) => h.kind === 'snakes');
+    expect(settings).toHaveLength(1);
+    expect(data.hazard).toBe('snakes');
+  });
+});
+
 describe('snakes on the ambience cycle', () => {
   const CUES = { warning: 'slideIn', action: 'strike', exit: 'slideOut' } as const;
 
@@ -168,10 +258,10 @@ describe('snakes on the ambience cycle', () => {
   it('slides in on the warning, strikes from the action until the exit, then slides out once its strike is over', () => {
     const { sys, paddle, strikes } = cued();
     sys.respond('slideIn');
-    run(sys, paddle, SNAKE.slide / 2);
+    run(sys, paddle, SNAKE_DEFAULTS.slide / 2);
     expect(sys.items[0].presence).toBeGreaterThan(0.3);
     expect(sys.items[0].presence).toBeLessThan(0.7);
-    run(sys, paddle, SNAKE.slide);
+    run(sys, paddle, SNAKE_DEFAULTS.slide);
     expect(sys.items[0].presence).toBe(1);
     // In, but not striking until the action.
     run(sys, paddle, 10);
@@ -179,7 +269,7 @@ describe('snakes on the ambience cycle', () => {
     sys.respond('strike');
     // Until its first strike lands, which is soon after the cue.
     let waited = 0;
-    while (strikes() === 0 && waited < SNAKE.firstStrike[1] + SNAKE.warn[0] + 0.1) {
+    while (strikes() === 0 && waited < SNAKE.firstStrike[1] + SNAKE_DEFAULTS.warn + 0.1) {
       sys.update(SIM.step, paddle, [], true);
       waited += SIM.step;
     }
@@ -187,7 +277,7 @@ describe('snakes on the ambience cycle', () => {
     // The exit mid-strike    expect(sys.items[0].state).not.toBe('idle');
     sys.respond('slideOut');
     expect(sys.items[0].presence).toBe(1);
-    run(sys, paddle, SNAKE.strike + SNAKE.hold + SNAKE.retract + SNAKE.slide + 0.1);
+    run(sys, paddle, SNAKE.strike + SNAKE.hold + SNAKE.retract + SNAKE_DEFAULTS.slide + 0.1);
     expect(sys.items[0].presence).toBe(0);
     run(sys, paddle, 20);
     expect(strikes()).toBe(1);
@@ -196,16 +286,16 @@ describe('snakes on the ambience cycle', () => {
   it('with no warning, slides in on the action and strikes once it is in', () => {
     const { sys, paddle, strikes } = cued();
     sys.respond('strike');
-    run(sys, paddle, SNAKE.slide - 0.1);
+    run(sys, paddle, SNAKE_DEFAULTS.slide - 0.1);
     expect(strikes()).toBe(0);
-    run(sys, paddle, 0.2 + SNAKE.firstStrike[1] + SNAKE.warn[0]);
+    run(sys, paddle, 0.2 + SNAKE.firstStrike[1] + SNAKE_DEFAULTS.warn);
     expect(strikes()).toBe(1);
   });
 
   it('keeps its place in the cycle when a life is lost, and starts each level out of sight', () => {
     const { sys, paddle } = cued();
     sys.respond('slideIn');
-    run(sys, paddle, SNAKE.slide + 0.1);
+    run(sys, paddle, SNAKE_DEFAULTS.slide + 0.1);
     sys.reset();
     expect(sys.items[0].presence).toBe(1);
     sys.reset(true);

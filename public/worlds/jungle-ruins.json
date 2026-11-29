@@ -608,6 +608,27 @@
   "hazard": "snakes",
   "hazards": [
     {
+      "kind": "snakes",
+      "waitMin": 4,
+      "waitMax": 9,
+      "warn": 0.8,
+      "ramp": 1,
+      "feint": 0.3,
+      "firstDelay": 3,
+      "shove": 5,
+      "together": false,
+      "slide": 2.5,
+      "size": 1,
+      "backColor": "#2c4618",
+      "flankColor": "#608028",
+      "bellyColor": "#dacc8e",
+      "markColor": "#1a200c",
+      "rimColor": "#ccb83e",
+      "eyeColor": "#ffc81e",
+      "venomColor": "#6dff3a",
+      "volume": 1
+    },
+    {
       "kind": "snake",
       "x": -15.71,
       "y": -9.09,

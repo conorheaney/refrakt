@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SNAKE } from '../../config';
 import { lerp } from '../../../engine/core/math';
 import type { Snake } from './snakes';
+import { SNAKE_DEFAULTS, type SnakeSettings } from './snakeInfo';
 import type { World } from '../../World';
 
 // ------------------------------------------------------------------ skin texture
@@ -18,13 +19,21 @@ const smoothstep = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** The skin's colours (a world's snake settings), as #rrggbb. */
+type SkinColours = Pick<SnakeSettings, 'backColor' | 'flankColor' | 'bellyColor' | 'markColor' | 'rimColor'>;
+
+const rgb = (hex: string): number[] => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
 /**
- * Tileable jungle-viper skin: u runs around the body (u = 0.25 is the back, which faces the camera; 0.75 is
- * the belly), v along it. Staggered domed scales with dark creases, olive flanks fading to a cream belly,
- * dark yellow-rimmed diamonds down the spine and blotches along the sides. Returns a colour map and a
- * matching height map for bump shading.
+ * Tileable viper skin: u runs around the body (u = 0.25 is the back, which faces the camera; 0.75 is
+ * the belly), v along it. Staggered domed scales with dark creases, flanks fading to a pale belly,
+ * dark rimmed diamonds down the spine and blotches along the sides (by default a jungle viper's olive,
+ * cream and yellow). Returns a colour map and a matching height map for bump shading.
  */
-function createSnakeSkin(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+function createSnakeSkin(colours: SkinColours): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   const make = (): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData } => {
     const canvas = document.createElement('canvas');
     canvas.width = SKIN_W;
@@ -35,11 +44,11 @@ function createSnakeSkin(): { map: THREE.CanvasTexture; bump: THREE.CanvasTextur
   };
   const color = make();
   const height = make();
-  const back = [44, 70, 24];
-  const flank = [96, 128, 40];
-  const belly = [218, 204, 142];
-  const core = [26, 32, 12];
-  const rim = [204, 184, 62];
+  const back = rgb(colours.backColor);
+  const flank = rgb(colours.flankColor);
+  const belly = rgb(colours.bellyColor);
+  const core = rgb(colours.markColor);
+  const rim = rgb(colours.rimColor);
   const c = [0, 0, 0];
   const mix = (a: readonly number[], b: readonly number[], t: number): void => {
     c[0] = a[0] + (b[0] - a[0]) * t;
@@ -167,6 +176,9 @@ class SnakeMesh {
   private readonly b = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 0, 1);
   private readonly seed = Math.random() * 100;
+  /** Drawn size (the world's snake setting), and the eye colour last applied. */
+  private size = 1;
+  private eyeOf = '';
 
   constructor(skin: THREE.MeshStandardMaterial, mouth: THREE.Material, fang: THREE.Material, tongue: THREE.Material) {
     const verts = (SEG + 1) * (RAD + 1);
@@ -249,7 +261,15 @@ class SnakeMesh {
     this.group.add(this.body, this.head);
   }
 
-  update(h: Snake, alpha: number, time: number): void {
+  update(h: Snake, alpha: number, time: number, settings: SnakeSettings): void {
+    this.size = settings.size;
+    if (settings.eyeColor !== this.eyeOf) {
+      this.eyeOf = settings.eyeColor;
+      // A glossy iris a shade darker than its glow (the default's as first modelled).
+      this.eyeMaterial.emissive.set(settings.eyeColor);
+      if (settings.eyeColor === SNAKE_DEFAULTS.eyeColor) this.eyeMaterial.color.setHex(0xd9c22a);
+      else this.eyeMaterial.color.set(settings.eyeColor).multiplyScalar(0.85);
+    }
     const def = h.def;
     const p = h.duration > 0 ? Math.min(1, Math.max(0, 1 - h.timer / h.duration)) : 1;
     const warn = h.state === 'warn' ? p : 0;
@@ -485,7 +505,7 @@ class SnakeMesh {
       this.b.copy(this.up).addScaledVector(this.t, -this.up.dot(this.t)).normalize();
       this.n.crossVectors(this.b, this.t);
       const t = s / SEG;
-      const r = BODY_RADIUS * (0.18 + 0.82 * smoothstep(0, 0.4, t)) * (1 - 0.2 * smoothstep(0.82, 0.98, t));
+      const r = BODY_RADIUS * this.size * (0.18 + 0.82 * smoothstep(0, 0.4, t)) * (1 - 0.2 * smoothstep(0.82, 0.98, t));
       for (let k = 0; k <= RAD; k++) {
         const th = (k / RAD) * Math.PI * 2;
         const cx = Math.cos(th);
@@ -530,11 +550,12 @@ class SnakeMesh {
     const angle = Math.atan2(ey, ex);
     // The snout tip (local x ~ 1.0) should sit at the edge of the bite circle around (hx, hy), so what the
     // player sees touching the paddle is what bites; the neck then ends inside the skull.
-    const back = 1.0 * HEAD_SCALE - SNAKE.headRadius;
+    const scale = HEAD_SCALE * this.size;
+    const back = (1.0 * HEAD_SCALE - SNAKE.headRadius) * this.size;
     const el = Math.hypot(ex, ey) || 1;
     this.head.position.set(hx - (ex / el) * back, hy - (ey / el) * back, Z);
     this.head.rotation.set(0, 0, angle);
-    this.head.scale.set(HEAD_SCALE, (ex < 0 ? -1 : 1) * HEAD_SCALE, HEAD_SCALE);
+    this.head.scale.set(scale, (ex < 0 ? -1 : 1) * scale, scale);
 
     // Jaw: parts while warning, gapes on the strike, snaps shut as it pulls back.
     let open = 0;
@@ -561,6 +582,8 @@ class SnakeMesh {
 
 // ------------------------------------------------------------------------ view
 
+const skinKey = (c: SkinColours): string => [c.backColor, c.flankColor, c.bellyColor, c.markColor, c.rimColor].join();
+
 /**
  * Draws the current world's snakes (gameplay/hazards/snakes/snakes.ts). Meshes are made on first use and reused after.
  * Snakes draw over everything else, rain and particles included: they sit in one layer that renders
@@ -572,6 +595,8 @@ export class SnakesView {
   private readonly meshes: SnakeMesh[] = [];
   private readonly layer = new THREE.Group();
   private readonly skin: THREE.MeshStandardMaterial;
+  /** The skin colours the textures were painted with. */
+  private skinOf: string;
   private readonly mouth = new THREE.MeshStandardMaterial({ color: 0xb8475e, roughness: 0.55 });
   private readonly fang = new THREE.MeshStandardMaterial({ color: 0xf4efe0, roughness: 0.3 });
   private readonly tongue = new THREE.MeshStandardMaterial({ color: 0xc0182c, roughness: 0.4, emissive: 0x400008 });
@@ -590,7 +615,8 @@ export class SnakesView {
     depthClear.onBeforeRender = (renderer) => renderer.clearDepth();
     this.layer.add(depthClear);
     scene.add(this.layer);
-    const { map, bump } = createSnakeSkin();
+    const { map, bump } = createSnakeSkin(SNAKE_DEFAULTS);
+    this.skinOf = skinKey(SNAKE_DEFAULTS);
     this.skin = new THREE.MeshStandardMaterial({
       map,
       bumpMap: bump,
@@ -603,6 +629,17 @@ export class SnakesView {
 
   update(world: World, alpha: number): void {
     const items = world.snakes.items;
+    const settings = world.snakes.settings;
+    const key = skinKey(settings);
+    if (key !== this.skinOf) {
+      // A world with its own colours: repaint the skin.
+      this.skinOf = key;
+      this.skin.map?.dispose();
+      this.skin.bumpMap?.dispose();
+      const { map, bump } = createSnakeSkin(settings);
+      this.skin.map = map;
+      this.skin.bumpMap = bump;
+    }
     while (this.meshes.length < items.length) {
       const mesh = new SnakeMesh(this.skin, this.mouth, this.fang, this.tongue);
       this.meshes.push(mesh);
@@ -619,7 +656,7 @@ export class SnakesView {
       mesh.group.visible =
         hazard !== undefined &&
         (hazard.def.body ? Math.max(hazard.presence, hazard.pPresence) > 0 : hazard.presence >= 1);
-      if (hazard) mesh.update(hazard, alpha, world.time);
+      if (hazard) mesh.update(hazard, alpha, world.time, settings);
     }
   }
 }
