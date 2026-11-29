@@ -557,8 +557,8 @@ describe('scarab nests', () => {
       return { dx: b.dx, y: b.y - p.y };
     };
     expect(drop(0, 0).dx).toBeCloseTo(0, 5);
-    expect(drop(1, 0).dx).toBeCloseTo(Math.sin(SCARAB.leanKick), 2);
-    expect(drop(-1, 0).dx).toBeCloseTo(-Math.sin(SCARAB.leanKick), 2);
+    expect(drop(1, 0).dx).toBeCloseTo(Math.sin(PADDLE.leanKick), 2);
+    expect(drop(-1, 0).dx).toBeCloseTo(-Math.sin(PADDLE.leanKick), 2);
     // Leaning right (right end down), the raised left end meets the ball higher up than the lowered right end.
     expect(drop(1, -1.5).y).toBeGreaterThan(drop(1, 1.5).y + 0.5);
   });

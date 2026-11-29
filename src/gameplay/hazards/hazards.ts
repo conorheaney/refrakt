@@ -84,6 +84,10 @@ export interface HazardSystem {
    * (0 for hazards that never score).
    */
   update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number;
+  /** A ball bounced off the paddle at `x` (for a hazard the return can hit, such as clinging scarabs). */
+  onPaddleBounce?(x: number): void;
+  /** True while it weighs on the paddle (clinging scarabs); the paddle shows it. */
+  readonly burdensPaddle?: boolean;
 }
 
 /** The ball area as a hazard may ask of it: whether a point lies inside its walls. */

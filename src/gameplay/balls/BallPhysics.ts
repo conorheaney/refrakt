@@ -1,9 +1,9 @@
-import { BALL, PADDLE, SCARAB } from '../config';
+import { BALL, PADDLE } from '../config';
 import { clamp } from '../../engine/core/math';
 import { speedSteps } from '../../content/worlds';
 import { Contact, TrapGuard } from '../arena/boundary';
 import { overlapCircleAabb, sweepCircleAabb, type SweepHit } from '../arena/collision';
-import { paddleSlope } from '../hazards/scarabs/scarabs';
+import { paddleLeanTurn, paddleSlope } from '../paddle';
 import { BrickKind, type Ball, type Brick } from '../types';
 import type { WorldContext } from '../WorldContext';
 
@@ -259,7 +259,7 @@ export class BallPhysics {
         }
       }
 
-      // Paddle, in its own (possibly scarab-tilted) frame; only when travelling into its top, so the ball can
+      // Paddle, in its own (possibly leaning) frame; only when travelling into its top, so the ball can
       // never get trapped inside.
       {
         const slope = paddleSlope(paddle);
@@ -356,7 +356,7 @@ export class BallPhysics {
 
   /**
    * Classic arcade paddle: outgoing angle depends on where the ball lands, nudged by paddle motion and turned
-   * towards the low end when clinging scarabs weigh one end down.
+   * towards the low end when the paddle leans (a hazard weighing one end down).
    */
   private paddleBounce(ball: Ball): void {
     const world = this.world;
@@ -370,7 +370,7 @@ export class BallPhysics {
     // ...and in the paddle's own (possibly tilted) frame, for sitting it back on the top face.
     const along = (ball.x - p.x) * c + (ball.y - p.y) * s;
     const angle = clamp(
-      offset * PADDLE.maxBounceAngle + clamp(p.vx * 0.006, -0.2, 0.2) + p.lean * SCARAB.leanKick,
+      offset * PADDLE.maxBounceAngle + clamp(p.vx * 0.006, -0.2, 0.2) + paddleLeanTurn(p),
       -PADDLE.maxBounceAngle,
       PADDLE.maxBounceAngle,
     );
@@ -391,7 +391,7 @@ export class BallPhysics {
       ball.stuckTime = 0;
     }
     world.events.emit('ballPaddle', { x: ball.x, y: ball.y - r, offset, caught });
-    world.scarabs.crush(ball.x);
+    for (const hazard of world.hazardSystems) hazard.onPaddleBounce?.(ball.x);
   }
 
   /** Resolves any residual overlap (moving paddle, bricks that appear or re-solidify on top of a ball). */

@@ -7,7 +7,7 @@ import type { BallPhysics } from './balls/BallPhysics';
 import type { BrickField } from './bricks/BrickField';
 import type { FieldDef, GridDef } from './config';
 import type { GameEvents } from './events';
-import type { ScarabSystem } from './hazards/scarabs/scarabs';
+import type { HazardSystem } from './hazards/hazards';
 import type { PowerUpSystem } from './powerups/PowerUpSystem';
 import type { Ball, Paddle, WorldPhase } from './types';
 
@@ -57,5 +57,6 @@ export interface WorldContext {
   readonly ballPhysics: BallPhysics;
   readonly brickField: BrickField;
   readonly powerUps: PowerUpSystem;
-  readonly scarabs: ScarabSystem;
+  /** Every hazard, for the hooks they share (HazardSystem). */
+  readonly hazardSystems: readonly HazardSystem[];
 }

@@ -79,6 +79,11 @@ export const BALL = {
 } as const;
 
 export const PADDLE = {
+  /**
+   * Bounce turn towards the low end at a full lean (Paddle.lean, which a hazard such as clinging scarabs sets),
+   * radians (about 43 degrees): twice the paddle's slope, as off a tilted mirror (see gameplay/paddle.ts).
+   */
+  leanKick: 0.75,
   /** Resting on the floor: FIELD.floorY + halfH. */
   y: -9.25,
   halfH: 0.55,
@@ -194,7 +199,7 @@ export const SNAKE = {
  * at `flySteer`, so a quick paddle can dodge it. One that misses lands, recovers, turns round and tries again.
  * One that lands on the paddle clings where it came down, and its weight tips the paddle down on that side:
  * `fullLean` worth of summed cling offsets (-1 left end .. 1 right end) gives a full lean, which turns every
- * bounce up to `leanKick` radians towards the low end (as off a sloping mirror). With riders on both ends the
+ * bounce up to `PADDLE.leanKick` radians towards the low end (as off a sloping mirror). With riders on both ends the
  * paddle see-saws between them (`teeter*`). The only way to get one off is to return the ball off it: a
  * paddle bounce crushes a clinging scarab only if the ball comes down within `crushReach` of it; nothing else
  * kills one. On the floor they never let the paddle run into them: brought within `startle` of it, one springs
@@ -229,11 +234,6 @@ export const SCARAB = {
   maxClinging: 2,
   /** Most scarabs out of their nests at once (clinging ones included). */
   maxActive: 6,
-  /**
-   * Bounce turn towards the low end at full lean, radians (about 43 degrees): twice the drawn paddle's slope,
-   * as off a tilted mirror (gameplay/entities/EntityViews.ts derives the drawn tip from this).
-   */
-  leanKick: 0.75,
   /**
    * Any rider see-saws the paddle end to end: how far it rocks either way (1 = a full lean; past 1 it holds
    * fully over for a moment at each end), from a world's first level to its tenth...

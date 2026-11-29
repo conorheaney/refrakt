@@ -1,4 +1,5 @@
 import { PADDLE, SCARAB } from '../../config';
+import { paddleSlope } from '../../paddle';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { GameEvents } from '../../events';
@@ -121,14 +122,6 @@ export function rideLimit(paddle: Paddle): number {
   return Math.max(0, (half - BODY - 0.08) / half);
 }
 
-/**
- * The paddle's slope (radians, counter-clockwise) under clinging scarabs' weight: half the bounce turn the lean
- * gives (SCARAB.leanKick), as a mirror tilted by a turns a reflection by 2a. The ball meets this sloped top.
- */
-export function paddleSlope(p: Paddle): number {
-  return (-p.lean * SCARAB.leanKick) / 2;
-}
-
 /** Runs a world's scarab nests. Owned by World; deterministic for a given seed. */
 export class ScarabSystem implements HazardSystem {
   readonly cueable = 'scarabs';
@@ -233,6 +226,14 @@ export class ScarabSystem implements HazardSystem {
       n.timer = n.duration = 0;
     }
     this.untilSwarm = (firstOfLevel ? SCARAB.firstDelay : 0) + this.wait();
+  }
+
+  get burdensPaddle(): boolean {
+    return this.clinging > 0;
+  }
+
+  onPaddleBounce(x: number): void {
+    this.crush(x);
   }
 
   /** Scarabs clinging to the paddle. */

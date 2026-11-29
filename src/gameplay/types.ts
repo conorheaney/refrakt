@@ -94,8 +94,9 @@ export interface Paddle {
   /** Signed distance an icicle's blow still has to push the paddle; added on top of input. */
   slide: number;
   /**
-   * How far clinging scarabs (gameplay/hazards/scarabs/scarabs.ts) weigh the paddle down at one end: -1 (left end fully down) to 1
-   * (right end). Turns every bounce towards the low end (see SCARAB.leanKick) and rolls the drawn paddle.
+   * How far a hazard (clinging scarabs, gameplay/hazards/scarabs/scarabs.ts) weighs the paddle down at one end:
+   * -1 (left end fully down) to 1 (right end). Turns every bounce towards the low end (PADDLE.leanKick,
+   * gameplay/paddle.ts) and rolls the drawn paddle.
    */
   lean: number;
   hitTime: number;

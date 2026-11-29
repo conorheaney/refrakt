@@ -4,7 +4,8 @@ import { BALL, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
 import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
 import { POWERUP_KIND_COUNT, PowerUpKind, type Paddle } from '../types';
-import { paddleSlope } from '../hazards/scarabs/scarabs';
+import { paddleSlope } from '../paddle';
+import type { HazardSystem } from '../hazards/hazards';
 import type { World } from '../World';
 import { createSlabGeometry } from '../../engine/render/geometry';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
@@ -402,9 +403,15 @@ export function paddleTilt(tilt: number, halfWidth: number): number {
 }
 
 /**
- * The paddle's drawn roll about z: an icicle's wobble plus the steady lean of clinging scarabs, drawn at half
+ * The paddle's drawn roll about z: an icicle's wobble plus its steady lean (clinging scarabs), drawn at half
  * the bounce turn it gives (a mirror tilted by a turns a reflection by 2a), so the slope reads true.
  */
+/** Whether any hazard weighs on the paddle (HazardSystem.burdensPaddle). */
+function burdened(hazards: readonly HazardSystem[]): boolean {
+  for (const hazard of hazards) if (hazard.burdensPaddle) return true;
+  return false;
+}
+
 export function paddleRoll(p: Paddle): number {
   return paddleTilt(p.tilt, p.width / 2) + paddleSlope(p);
 }
@@ -533,7 +540,7 @@ export class PaddleView {
     this.cannonR.position.x = half - 0.45;
 
     if (p.shove !== 0) this.goal.copy(this.cVenom);
-    else if (world.scarabs.clinging > 0) this.goal.copy(this.cScarab);
+    else if (burdened(world.hazardSystems)) this.goal.copy(this.cScarab);
     else this.goal.copy(this.cBase);
     this.color.lerp(this.goal, 1 - Math.exp(-6 * dt));
     this.barMaterial.color.copy(this.color).multiplyScalar(1 + hit * 0.35);
