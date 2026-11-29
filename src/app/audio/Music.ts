@@ -16,8 +16,6 @@ interface StepContext {
   readonly lvl: number;
   /** This bar's chord, as semitone offsets from A. */
   readonly chord: readonly number[];
-  /** Report a downbeat hit so beat-synced visuals can pulse with it. */
-  readonly kick: (t: number) => void;
 }
 
 interface TrackDef {
@@ -42,7 +40,7 @@ function semitone(base: number, n: number): number {
 
 const SPACE_ARP: readonly number[] = [0, 1, 2, 3, 2, 1, 4, 2];
 
-function scheduleSpace({ a, pos, t, stepDur, lvl, chord, kick }: StepContext): void {
+function scheduleSpace({ a, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
 
   // Pad: one soft chord per bar, always present.
@@ -66,7 +64,6 @@ function scheduleSpace({ a, pos, t, stepDur, lvl, chord, kick }: StepContext): v
   // Kick: four on the floor.
   if (lvl > 0.22 && pos % 4 === 0) {
     a.tone({ freq: 150, endFreq: 42, dur: 0.22, vol: 0.5, when: t, bus: 'music' });
-    kick(t);
   }
 
   // Hats: off-beats, then 16ths when things heat up.
@@ -118,7 +115,7 @@ function scheduleSpace({ a, pos, t, stepDur, lvl, chord, kick }: StepContext): v
 /** Glassy plucks cascade down two octaves of chord tones and back, like water over stones. */
 const FOREST_RIPPLE: readonly number[] = [6, 4, 5, 3, 4, 2, 3, 1, 2, 0, 1, 3, 2, 4, 3, 5];
 
-function scheduleForest({ a, step, pos, t, stepDur, lvl, chord, kick }: StepContext): void {
+function scheduleForest({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
 
   // Pad: pairs of detuned triangles for a soft, shimmering wash whose filter opens with intensity.
@@ -144,7 +141,6 @@ function scheduleForest({ a, step, pos, t, stepDur, lvl, chord, kick }: StepCont
   // Soft, round kick: four on the floor.
   if (lvl > 0.22 && pos % 4 === 0) {
     a.tone({ freq: 120, endFreq: 45, dur: 0.26, vol: 0.42, type: 'sine', when: t, bus: 'music' });
-    kick(t);
   }
 
   // Leaf-rustle hats: band-passed noise on the off-beats, rippling 16ths at high intensity.
@@ -277,7 +273,7 @@ function brass(a: AudioEngine, t: number, freq: number, dur: number, vol: number
   }
 }
 
-function scheduleJungle({ a, step, pos, t, stepDur, lvl, chord, kick }: StepContext): void {
+function scheduleJungle({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
   const fillBar = step >= 48;
 
@@ -303,7 +299,6 @@ function scheduleJungle({ a, step, pos, t, stepDur, lvl, chord, kick }: StepCont
   if (lvl > 0.22) {
     if (JUNGLE_LOW_TOM.has(pos)) {
       jungleTom(a, t, 140, 0.45, -0.1);
-      if (pos === 0 || pos === 8) kick(t);
     }
     if (lvl > 0.4 && JUNGLE_MID_TOM.has(pos)) jungleTom(a, t, 210, 0.28, 0.25);
     if (lvl > 0.6 && fillBar && pos >= 12) jungleTom(a, t, 320 - (pos - 12) * 35, 0.22, 0.4 - (pos - 12) * 0.25);
@@ -404,7 +399,7 @@ function iceBell(a: AudioEngine, t: number, freq: number, vol: number, dur: numb
   });
 }
 
-function scheduleCrystal({ a, step, pos, t, stepDur, lvl, chord, kick }: StepContext): void {
+function scheduleCrystal({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
 
   // Pad: detuned sine pairs, a soft shimmering bed that opens up a little with intensity.
@@ -455,7 +450,6 @@ function scheduleCrystal({ a, step, pos, t, stepDur, lvl, chord, kick }: StepCon
   // Kick: a broken beat.
   if (lvl > 0.24 && CRYSTAL_KICK.has(pos)) {
     a.tone({ freq: 130, endFreq: 42, dur: 0.2, vol: 0.42, type: 'sine', when: t, bus: 'music' });
-    if (pos % 4 === 0) kick(t);
   }
 
   // Snare on 2 and 4 (a frosty bandpassed snap), with ghost notes leading into them at high intensity.
@@ -628,7 +622,7 @@ function reed(a: AudioEngine, t: number, freq: number, dur: number, vol: number,
   a.tone({ freq, type: 'sine', dur: dur * 1.2, attack: 0.08, vol: vol * 0.5, when: t + 0.05, bus: 'echo' });
 }
 
-function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord, kick }: StepContext): void {
+function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
   const fillBar = step >= 48;
   const bar = stepDur * 16;
@@ -671,7 +665,6 @@ function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord, kick }: StepCont
   if (lvl > 0.2) {
     if (DESERT_DOUM.has(pos)) {
       frameDrum(a, t, true, 0.44, -0.1);
-      if (pos === 0 || pos === 8) kick(t);
     }
     if (lvl > 0.3 && DESERT_TEK.has(pos)) frameDrum(a, t, false, 0.17, 0.25);
     else if (lvl > 0.62 && pos % 2 === 1) frameDrum(a, t, false, 0.05, 0.3);
@@ -855,12 +848,6 @@ export class Music {
   private targetIntensity = 0.15;
   private nextTime = 0;
   private step = 0;
-  private readonly kicks: number[] = [0, 0, 0, 0];
-  private kickCursor = 0;
-  private readonly kick = (t: number): void => {
-    this.kicks[this.kickCursor] = t;
-    this.kickCursor = (this.kickCursor + 1) % this.kicks.length;
-  };
 
   constructor(private readonly audio: AudioEngine) {}
 
@@ -878,16 +865,6 @@ export class Music {
   /** 0 = ambient pad only, 1 = everything firing. */
   setIntensity(value: number): void {
     this.targetIntensity = Math.max(0, Math.min(1, value));
-  }
-
-  /** Decaying pulse in [0, 1] locked to the kick drum, for beat-synced visuals. */
-  get beat(): number {
-    const ctx = this.audio.context;
-    if (!ctx || ctx.state !== 'running') return 0;
-    const now = ctx.currentTime;
-    let latest = -1;
-    for (const t of this.kicks) if (t <= now && t > latest) latest = t;
-    return latest < 0 ? 0 : Math.exp(-(now - latest) * 7);
   }
 
   /** Call once per frame; schedules any steps that fall inside the look-ahead window. */
@@ -908,7 +885,6 @@ export class Music {
         stepDur,
         lvl: this.intensity,
         chord: track.progressions[this.mode][Math.floor(this.step / 16) % 4],
-        kick: this.kick,
       });
       this.nextTime += stepDur;
       this.step = (this.step + 1) % 64;

@@ -177,7 +177,7 @@ export class BrickView {
   }
 
   /** Base (unlit, un-flashed) tint of a brick in linear space; also used for shards and sparks. */
-  colorOf(brick: Brick, _time: number, out: THREE.Color): THREE.Color {
+  colorOf(brick: Brick, out: THREE.Color): THREE.Color {
     switch (brick.kind) {
       case BrickKind.Tough:
         return out.copy(this.charcoalTint);
@@ -233,7 +233,7 @@ export class BrickView {
       let damage = 0;
       let ghost = 0;
 
-      this.colorOf(b, time, tmp);
+      this.colorOf(b, tmp);
       if (b.kind === BrickKind.Tough || b.kind === BrickKind.Armored) {
         damage = 1 - b.hp / b.maxHp;
       } else if (b.kind === BrickKind.Explosive) {

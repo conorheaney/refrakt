@@ -953,26 +953,6 @@ export class WispView {
     this.fields = { rings, safe };
     return this.fields;
   }
-
-  /** Frees the GPU resources. */
-  dispose(): void {
-    for (const mesh of [this.bellFront, this.bellBack, this.core, this.ribbons]) this.scene.remove(mesh);
-    this.bellFront.geometry.dispose();
-    this.core.geometry.dispose();
-    this.ribbons.geometry.dispose();
-    for (const m of this.materials) m.dispose();
-    if (this.fields) {
-      for (const ring of this.fields.rings) {
-        this.scene.remove(ring);
-        (ring.material as THREE.Material).dispose();
-      }
-      this.fields.rings[0]?.geometry.dispose();
-      this.scene.remove(this.fields.safe);
-      this.fields.safe.geometry.dispose();
-      (this.fields.safe.material as THREE.Material).dispose();
-      this.fields = null;
-    }
-  }
 }
 
 /** A chain hung straight down from (x, y, z), at rest. */

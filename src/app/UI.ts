@@ -456,7 +456,7 @@ export class UI {
     this.ref('hud').classList.toggle('visible', visible);
   }
 
-  setLevel(index: number, _name: string): void {
+  setLevel(index: number): void {
     // Every world shares the HUD; only the label names the world ("Sunken Citadel Level 2").
     this.ref('levelLabel').textContent = `${this.campaign.worldDefAt(index).name} Level`;
     this.ref('levelNum').textContent = String(levelNumber(index));
@@ -485,8 +485,7 @@ export class UI {
     this.bannerTimer = seconds;
   }
 
-  /** Floating text at a projected playfield position (NDC). */
-  /** `grand`: Refrakt's title, large and in sweeping spectrum colours. */
+  /** Floating text at a projected playfield position (NDC); `grand`: Refrakt's title, large and in sweeping spectrum colours. */
   popup(text: string, ndcX: number, ndcY: number, color: number, style: 'normal' | 'grand' = 'normal'): void {
     const el = this.popups[this.popupCursor];
     this.popupCursor = (this.popupCursor + 1) % this.popups.length;

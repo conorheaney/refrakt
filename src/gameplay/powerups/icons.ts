@@ -93,8 +93,3 @@ export function iconSvg(kind: PowerUpKind): string {
       );
   }
 }
-
-/** Heart glyph for the lives display; `filled` hearts are coral, lost ones white. */
-export function heartSvg(): string {
-  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M32 56 C14 43 6 33 6 22 C6 13 13 7 21 7 C26 7 30 10 32 14 C34 10 38 7 43 7 C51 7 58 13 58 22 C58 33 50 43 32 56 Z"/></svg>`;
-}

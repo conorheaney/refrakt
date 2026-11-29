@@ -8,7 +8,7 @@ import pharoughsTomb from '../public/worlds/pharoughs-tomb.json';
 import { createWorld, validateWorld } from '../src/content/authoredWorlds';
 
 /** Runs `seconds` of a track at full intensity against a fake engine and returns what it scheduled. */
-function render(track: MusicTrackId, seconds = 8): { tones: ToneOptions[]; noises: NoiseOptions[]; beatSeen: boolean } {
+function render(track: MusicTrackId, seconds = 8): { tones: ToneOptions[]; noises: NoiseOptions[] } {
   const tones: ToneOptions[] = [];
   const noises: NoiseOptions[] = [];
   const context = { state: 'running', currentTime: 0 };
@@ -21,16 +21,14 @@ function render(track: MusicTrackId, seconds = 8): { tones: ToneOptions[]; noise
   music.track = track;
   music.mode = 'game';
   music.setIntensity(1);
-  let beatSeen = false;
   for (let t = 0; t < seconds; t += 1 / 60) {
     context.currentTime = t;
     music.update();
-    if (music.beat > 0.5) beatSeen = true;
   }
-  return { tones, noises, beatSeen };
+  return { tones, noises };
 }
 
-it('plays distinct, well-formed forest, jungle, crystal and desert tracks with a beat for visuals', () => {
+it('plays distinct, well-formed forest, jungle, crystal and desert tracks', () => {
   const forest = render('forest');
   const space = render('space');
   const jungle = render('jungle');
@@ -38,7 +36,6 @@ it('plays distinct, well-formed forest, jungle, crystal and desert tracks with a
   const desert = render('desert');
   for (const result of [forest, space, jungle, crystal, desert]) {
     expect(result.tones.length).toBeGreaterThan(50);
-    expect(result.beatSeen).toBe(true);
     for (const o of result.tones) {
       expect(Number.isFinite(o.freq) && o.freq > 20 && o.freq < 8000).toBe(true);
       expect(o.vol).toBeLessThanOrEqual(0.5);

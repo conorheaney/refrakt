@@ -174,8 +174,8 @@ export class GameView {
   }
 
   /** Shard and spark tint for a brick. */
-  private brickColor(brick: Brick, time: number, out: THREE.Color): THREE.Color {
-    return this.bricks.colorOf(brick, time, out);
+  private brickColor(brick: Brick, out: THREE.Color): THREE.Color {
+    return this.bricks.colorOf(brick, out);
   }
 
   resize(aspect: number, bufferHeight: number): void {
@@ -186,7 +186,6 @@ export class GameView {
     for (const ambience of this.ambiences.values()) ambience.setViewport(bufferHeight, this.rig.fov, aspect);
   }
 
-  /** Small camera sway for rare, significant events only (no zoom punch or colour fringing). */
   /**
    * Icicle effects that run every frame (simulation time, so they freeze with everything else): powdery snow
    * sifting from the ceiling above a cracking icicle (its warning), and a faint trail of frost glinting off
@@ -341,13 +340,13 @@ export class GameView {
         p.sparks(x, y, nx, ny, this.spark, 4, 7);
         this.flashes.spawn(x, y, 1.4, 0.3, 0.35);
         if (brick.kind === BrickKind.Tough || brick.kind === BrickKind.Armored) {
-          this.debris.spawn(x, y, this.brickColor(brick, world.time, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
+          this.debris.spawn(x, y, this.brickColor(brick, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
         }
       }
     });
 
     ev.on('brickDestroyed', ({ brick, cause }) => {
-      this.brickColor(brick, world.time, tmp);
+      this.brickColor(brick, tmp);
       const chained = cause === 'explosion';
       const at = cause === 'ball' ? this.impactPoint(brick, hitPoint) : hitPoint.set(brick.x, brick.y);
       let pushX = 0;
@@ -383,7 +382,7 @@ export class GameView {
     });
 
     ev.on('brickSpawned', ({ brick }) => {
-      p.burst(brick.x, brick.y, this.brickColor(brick, world.time, tmp), 6, 4, 0.3, 0.45, 0.8);
+      p.burst(brick.x, brick.y, this.brickColor(brick, tmp), 6, 4, 0.3, 0.45, 0.8);
     });
 
     ev.on('explosion', ({ x, y }) => {

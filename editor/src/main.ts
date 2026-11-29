@@ -46,7 +46,6 @@ let undo: AuthoredWorld[] = [];
 let redo: AuthoredWorld[] = [];
 const cells: HTMLButtonElement[] = [];
 // Created once the DOM pieces exist (end of this module); the functions above tolerate their absence.
-// eslint-disable-next-line prefer-const
 let scene: EditorScene;
 let areas: AreaEditor | undefined;
 let snakes: SnakeEditor | undefined;

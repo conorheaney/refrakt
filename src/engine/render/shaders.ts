@@ -251,13 +251,6 @@ vFx = aFx;
   };
 }
 
-export function setSurfaceGlow(material: THREE.Material, glow: number, rim?: number): void {
-  const fx = material.userData.fx as { glow: { value: number }; rim: { value: number } } | undefined;
-  if (!fx) return;
-  fx.glow.value = glow;
-  if (rim !== undefined) fx.rim.value = rim;
-}
-
 export const PARTICLE_VERTEX = /* glsl */ `
 attribute vec3 aColor;
 attribute float aSize;

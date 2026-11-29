@@ -35,7 +35,7 @@ export interface FlowUi {
   banner(title: string, subtitle?: string, seconds?: number): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: 'normal' | 'grand'): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
-  setLevel(index: number, name: string): void;
+  setLevel(index: number): void;
   update(dt: number, world: World, best: number): void;
 }
 
@@ -435,9 +435,9 @@ export class GameFlow {
     const { world, ui } = this;
     const ev = world.events;
 
-    ev.on('levelLoaded', ({ index, name }) => {
+    ev.on('levelLoaded', ({ index }) => {
       if (world.demo) return;
-      ui.setLevel(index, name);
+      ui.setLevel(index);
       this.audio.setMusicTrack(this.campaign.musicTrackOf(index));
       this.audio.setMusicMode('game');
       // The level banner is shown once the power-up picker is confirmed (see showLevelBanner).
