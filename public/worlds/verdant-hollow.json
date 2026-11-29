@@ -484,11 +484,11 @@
     ],
     "warning": [
       4,
-      4
+      6
     ],
     "action": [
       18,
-      18
+      30
     ],
     "options": {
       "minThickness": 0.05,
