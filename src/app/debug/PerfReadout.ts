@@ -1,0 +1,125 @@
+import type { Renderer } from '../../engine/render/Renderer';
+import { FrameMeter, headline, type FrameStats } from './frameStats';
+
+/**
+ * Debug tool: the performance readout, a small strip pinned to the bottom centre of the in-game HUD. Exists only
+ * in debug mode (`?debug`), with its own switch in the settings screen (remembered in this browser). It measures
+ * everything in FrameStats every half second and shows the three numbers that matter most: frames per second,
+ * the worst frame, and the busier of CPU and GPU (which says where the time goes). GPU time is measured only
+ * while the readout is on.
+ *
+ * Self-contained so it can be taken out of the game entirely: delete app/debug/PerfReadout.ts and
+ * app/debug/frameStats.ts (and tests/frameStats.test.ts), and the four lines in app/Game.ts that mention
+ * `perf` / PerfReadout (import, field, construction, the per-frame call). The renderer's GPU timing, GameFlow.stepsThisFrame and UI's debug hooks are general and can stay.
+ */
+export class PerfReadout {
+  private static readonly SETTING_KEY = 'refrakt.debug.perfReadout';
+  private readonly meter = new FrameMeter();
+  private readonly root = document.createElement('div');
+  private readonly fps: HTMLElement;
+  private readonly worst: HTMLElement;
+  private readonly busy: HTMLElement;
+  private enabled: boolean;
+  /** The last window's full measurements (more than the strip shows), for anything that wants them. */
+  latest: FrameStats | null = null;
+
+  constructor(
+    ui: {
+      readonly hud: HTMLElement;
+      addDebugSetting(label: string, checked: boolean, onChange: (on: boolean) => void): void;
+    },
+    private readonly renderer: Renderer,
+  ) {
+    injectStyles();
+    this.root.className = 'perf-readout';
+    this.root.innerHTML =
+      '<span><b data-perf="fps">--</b> fps</span>' +
+      '<span>worst <b data-perf="worst">--</b> ms</span>' +
+      '<span><b data-perf="busy">--</b> ms</span>';
+    this.fps = this.root.querySelector('[data-perf="fps"]')!;
+    this.worst = this.root.querySelector('[data-perf="worst"]')!;
+    this.busy = this.root.querySelector('[data-perf="busy"]')!;
+    ui.hud.append(this.root);
+    this.enabled = PerfReadout.readSetting();
+    ui.addDebugSetting('Performance readout', this.enabled, (on) => this.setEnabled(on));
+    this.setEnabled(this.enabled);
+  }
+
+  /** Call once a frame, after rendering: `interval` since the last frame and `cpu` (this frame's work), ms. */
+  frame(interval: number, cpu: number, steps: number): void {
+    if (!this.enabled) return;
+    const r = this.renderer;
+    const stats = this.meter.add({
+      interval,
+      cpu,
+      gpu: r.takeGpuMs(),
+      steps,
+      scale: r.resolutionScale,
+      drawCalls: r.drawCalls,
+      triangles: r.triangles,
+    });
+    if (stats) this.show(stats);
+  }
+
+  /** On unless switched off before (debug mode only, so on is the useful default). */
+  private static readSetting(): boolean {
+    try {
+      return localStorage.getItem(PerfReadout.SETTING_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  private setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.renderer.timing = on;
+    this.root.style.display = on ? '' : 'none';
+    this.meter.reset();
+    try {
+      localStorage.setItem(PerfReadout.SETTING_KEY, on ? '1' : '0');
+    } catch {
+      // Private mode or storage full: the switch just isn't remembered.
+    }
+  }
+
+  private show(stats: FrameStats): void {
+    this.latest = stats;
+    const h = headline(stats);
+    this.fps.textContent = h.fps;
+    this.worst.textContent = h.worst;
+    this.busy.textContent = h.busy;
+    this.root.classList.toggle('slow', h.slow);
+  }
+}
+
+let styled = false;
+function injectStyles(): void {
+  if (styled) return;
+  styled = true;
+  const style = document.createElement('style');
+  style.textContent = `
+.perf-readout {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 22px;
+  padding: 5px 16px;
+  border-radius: 6px;
+  background: rgba(8, 11, 18, 0.62);
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--hud-dim);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.perf-readout b {
+  font-weight: 600;
+  color: var(--hud-ink);
+}
+.perf-readout.slow [data-perf='worst'] {
+  color: var(--orange);
+}`;
+  document.head.append(style);
+}

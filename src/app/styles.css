@@ -162,21 +162,6 @@ body {
 .readout.lives {
   left: 1450px;
 }
-/* Diagnostic frame-time readout, between the lives and the pause button. */
-.readout.frametime {
-  left: 1652px;
-}
-.readout.frametime b {
-  font-size: 20px;
-}
-.readout.frametime small {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--hud-dim);
-}
-.readout.frametime.slow b {
-  color: var(--orange);
-}
 /* Lives as status pips. */
 .pips {
   display: flex;

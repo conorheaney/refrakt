@@ -49,6 +49,13 @@ export class Renderer {
   onContextRestored: () => void = () => {};
   private cssWidth = 1920;
   private cssHeight = 1080;
+  /** GPU timing (EXT_disjoint_timer_query_webgl2), where the browser offers it; null elsewhere. */
+  private readonly timer: GpuTimer | null;
+  /** Measure each frame's GPU time (takeGpuMs): on only while something reads it (the debug perf readout). */
+  timing = false;
+  /** The last frame's draw calls and triangles, every pass included. */
+  drawCalls = 0;
+  triangles = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     try {
@@ -65,9 +72,13 @@ export class Renderer {
     }
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = TONE_EXPOSURE;
+    // Counted over the whole frame (every pass), not reset by each pass's render call.
+    this.gl.info.autoReset = false;
+    this.timer = GpuTimer.create(this.gl.getContext());
     // three.js keeps the loss recoverable (preventDefault) and rebuilds its GPU state on restore.
     canvas.addEventListener('webglcontextlost', () => {
       this.contextLost = true;
+      this.timer?.forget();
       this.onContextLost();
     });
     canvas.addEventListener('webglcontextrestored', () => {
@@ -137,8 +148,27 @@ export class Renderer {
   render(realDt: number): boolean {
     if (!this.composer || !this.fx || this.contextLost) return false;
     // Chromatic aberration is off except for Refrakt's brief colour split (setRefrakt).
+    this.gl.info.reset();
+    const timer = this.timing ? this.timer : null;
+    timer?.begin();
     this.composer.render(realDt);
+    timer?.end();
+    this.drawCalls = this.gl.info.render.calls;
+    this.triangles = this.gl.info.render.triangles;
     return this.adapt(realDt);
+  }
+
+  /** The internal resolution scale the governor has chosen (0.55 to 1). */
+  get resolutionScale(): number {
+    return this.governor.scale;
+  }
+
+  /**
+   * GPU time of the most recently finished frame, ms, and forgets it (so each is counted once); null when none
+   * has finished since the last call, or the GPU can't be timed. Results arrive a few frames late.
+   */
+  takeGpuMs(): number | null {
+    return this.timer?.take() ?? null;
   }
 
   /** Lets the governor follow the frame rate; resizes the targets when it changes the resolution. */
@@ -146,5 +176,74 @@ export class Renderer {
     if (!this.governor.frame(realDt)) return false;
     this.applySize();
     return true;
+  }
+}
+
+/**
+ * Times the GPU's work on each frame with WebGL 2 timer queries. A query's result arrives a few frames after the
+ * frame, so up to MAX_PENDING are kept in flight; a result is dropped when the GPU reports a disjoint (its clock
+ * was disturbed, so the time is meaningless).
+ */
+class GpuTimer {
+  private static readonly MAX_PENDING = 4;
+  private readonly pending: WebGLQuery[] = [];
+  private active: WebGLQuery | null = null;
+  private latest: number | null = null;
+
+  private constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number },
+  ) {}
+
+  static create(gl: WebGLRenderingContext | WebGL2RenderingContext): GpuTimer | null {
+    if (!('createQuery' in gl)) return null;
+    const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as {
+      TIME_ELAPSED_EXT: number;
+      GPU_DISJOINT_EXT: number;
+    } | null;
+    return ext ? new GpuTimer(gl, ext) : null;
+  }
+
+  begin(): void {
+    this.collect();
+    // Too many unanswered: skip timing this frame rather than pile them up.
+    if (this.pending.length >= GpuTimer.MAX_PENDING) return;
+    const query = this.gl.createQuery();
+    if (!query) return;
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, query);
+    this.active = query;
+  }
+
+  end(): void {
+    if (!this.active) return;
+    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+    this.pending.push(this.active);
+    this.active = null;
+  }
+
+  take(): number | null {
+    const value = this.latest;
+    this.latest = null;
+    return value;
+  }
+
+  /** The context was lost: its queries went with it. */
+  forget(): void {
+    this.pending.length = 0;
+    this.active = null;
+    this.latest = null;
+  }
+
+  private collect(): void {
+    const gl = this.gl;
+    while (this.pending.length) {
+      const query = this.pending[0];
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      this.pending.shift();
+      const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
+      const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number;
+      gl.deleteQuery(query);
+      if (!disjoint) this.latest = ns / 1e6;
+    }
   }
 }

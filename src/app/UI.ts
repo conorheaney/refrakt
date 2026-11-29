@@ -61,7 +61,6 @@ const TEMPLATE = /* html */ `
     <div class="readout score"><label>Score</label><b data-ref="score">0</b></div>
     <div class="readout combo idle" data-ref="combo"><label>Multiplier</label><b data-ref="mult">x1</b></div>
     <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
-    <div class="readout frametime" data-ref="frametime" title="Frame time over the last half second: average / worst frame interval, and main-thread work per frame (ms)"><label>Frame ms</label><b data-ref="frameMs">--</b><small data-ref="frameCpu">cpu --</small></div>
     <button class="pause-btn" data-action="pause" aria-label="Pause"><i></i><i></i></button>
   </div>
 </div>
@@ -128,6 +127,7 @@ const TEMPLATE = /* html */ `
     </label>
     <label class="check">Screen shake <input type="checkbox" data-ref="shake"></label>
   </div>
+  <div class="form" data-ref="debugSettings" style="display: none"></div>
   <nav><button class="btn" data-nav="back">Back</button></nav>
 </section>
 
@@ -514,10 +514,27 @@ export class UI {
    * Frame-time readout: average and worst interval between frames, and the average main-thread work
    * (simulation + rendering) per frame, all in milliseconds. Turns orange when a frame took over 25 ms.
    */
-  setFrameStats(avg: number, worst: number, cpu: number): void {
-    this.ref('frameMs').textContent = `${avg.toFixed(1)} / ${worst.toFixed(0)}`;
-    this.ref('frameCpu').textContent = `cpu ${cpu.toFixed(1)}`;
-    this.ref('frametime').classList.toggle('slow', worst > 25);
+  /** The in-game HUD, for debug overlays (app/debug/) to add themselves to: shown and hidden with it. */
+  get hud(): HTMLElement {
+    return this.ref('hud');
+  }
+
+  /**
+   * Adds a checkbox to a debug section at the bottom of the settings screen (shown once it has one), for debug
+   * tools (app/debug/) to offer their own switches without the settings knowing about them.
+   */
+  addDebugSetting(label: string, checked: boolean, onChange: (on: boolean) => void): void {
+    const section = this.ref('debugSettings');
+    const row = document.createElement('label');
+    row.className = 'check';
+    row.textContent = `${label} `;
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = checked;
+    box.addEventListener('input', () => onChange(box.checked));
+    row.append(box);
+    section.append(row);
+    section.style.display = '';
   }
 
   update(dt: number, world: World, best: number): void {

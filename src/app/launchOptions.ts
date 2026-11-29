@@ -12,6 +12,11 @@ export interface LaunchOptions {
    * run starts straight away on its level N (0-based; 0 when missing or invalid) and lasts that level only.
    */
   readonly editorPreview: { readonly stage: number } | null;
+  /**
+   * `?debug`: debug mode. Debug tools (app/debug/) are available, each with its own switch in the settings
+   * screen: the performance readout.
+   */
+  readonly debug: boolean;
   /** `?debugArena`: draw the walls the ball bounces off over the scene (GameView). */
   readonly debugArena: boolean;
   /**
@@ -25,6 +30,7 @@ export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
   level: null,
   autopilot: false,
   editorPreview: null,
+  debug: false,
   debugArena: false,
   debugWisps: false,
 };
@@ -42,6 +48,7 @@ export function parseLaunchOptions(search: string): LaunchOptions {
     level: integer('level'),
     autopilot: params.has('autopilot'),
     editorPreview: params.has('editorPreview') ? { stage: stage !== null && stage >= 0 ? stage : 0 } : null,
+    debug: params.has('debug'),
     debugArena: params.has('debugArena'),
     debugWisps: params.has('debugWisps'),
   };

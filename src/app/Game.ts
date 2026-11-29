@@ -15,6 +15,7 @@ import { layoutStage } from '../engine/Stage';
 import { UI } from './UI';
 import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
 import { WispDebugPanel } from './WispDebugPanel';
+import { PerfReadout } from './debug/PerfReadout';
 
 /**
  * Composition root. Builds the browser-facing pieces (renderer and 3D view, sound, HUD and menus, input),
@@ -24,6 +25,8 @@ import { WispDebugPanel } from './WispDebugPanel';
 export class Game {
   private readonly world: World;
   private readonly flow: GameFlow;
+  /** Debug mode's performance readout (app/debug/PerfReadout.ts); null otherwise. */
+  private readonly perf: PerfReadout | null;
   private readonly renderer: Renderer;
   private readonly view: GameView;
   private readonly audio = new AudioEngine();
@@ -90,6 +93,7 @@ export class Game {
       store: Storage,
     });
     this.applySettings(false);
+    this.perf = options.debug ? new PerfReadout(this.ui, this.renderer) : null;
     if (options.debugWisps)
       new WispDebugPanel(this.world.wisps, {
         showFields: (on) => {
@@ -172,7 +176,7 @@ export class Game {
       const refrakt = this.view.refraktScreen;
       this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue, refrakt.chroma);
       if (this.renderer.render(realDt)) this.onResize();
-      this.recordFrame(interval, performance.now() - now);
+      this.perf?.frame(interval, performance.now() - now, this.flow.stepsThisFrame);
     } catch (err) {
       this.running = false;
       console.error(err);
@@ -191,23 +195,6 @@ export class Game {
       pull = Math.max(pull, w.influence);
     }
     this.director.setWisps(presence, pull, wisps.settings.volume);
-  }
-
-  /** Frame-time samples for the HUD readout, reported every half second. */
-  private readonly frameStats = { time: 0, count: 0, sum: 0, worst: 0, cpu: 0 };
-
-  private recordFrame(interval: number, cpu: number): void {
-    // Skip the first frame and returns from a hidden tab, whose gaps are not frame times.
-    if (interval <= 0 || interval > 1000) return;
-    const s = this.frameStats;
-    s.time += interval;
-    s.count++;
-    s.sum += interval;
-    s.worst = Math.max(s.worst, interval);
-    s.cpu += cpu;
-    if (s.time < 500) return;
-    this.ui.setFrameStats(s.sum / s.count, s.worst, s.cpu / s.count);
-    s.time = s.count = s.sum = s.worst = s.cpu = 0;
   }
 
   // ----------------------------------------------------------------- settings
