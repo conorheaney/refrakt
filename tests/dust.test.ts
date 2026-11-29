@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import tomb from '../public/worlds/pharoughs-tomb.json';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { envelope } from '../src/gameplay/ambience/Ambience';
@@ -88,22 +88,31 @@ it('on a pulse grinds the stone gate, then a moment later shakes and pours its d
 });
 
 it('flares the torches now and then, never while a pulse is under way', () => {
-  const { ambience, run } = dusty();
-  const flares: [number, number][] = [];
-  let pulsey = 0;
-  let last = 0;
-  let t = 0;
-  run(600, true, () => {
-    t += DT;
-    // A pulse every 30 seconds.
-    if (Math.floor(t / 30) !== Math.floor((t - DT) / 30)) ambience.pulse();
-    if (ambience.flare > 0 && last === 0) flares.push([t, pulsey]);
-    pulsey = ambience.rumble;
-    last = ambience.flare;
-  });
-  expect(flares.length).toBeGreaterThan(10);
-  for (const [, rumble] of flares) expect(rumble).toBe(0);
-  expect(ambience.torches.x).toBeGreaterThan(0.3);
+  // The flares are chance (Math.random): seeded, so the run is the same every time.
+  let seed = 7;
+  const random = vi
+    .spyOn(Math, 'random')
+    .mockImplementation(() => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  try {
+    const { ambience, run } = dusty();
+    const flares: [number, number][] = [];
+    let pulsey = 0;
+    let last = 0;
+    let t = 0;
+    run(600, true, () => {
+      t += DT;
+      // A pulse every 30 seconds.
+      if (Math.floor(t / 30) !== Math.floor((t - DT) / 30)) ambience.pulse();
+      if (ambience.flare > 0 && last === 0) flares.push([t, pulsey]);
+      pulsey = ambience.rumble;
+      last = ambience.flare;
+    });
+    expect(flares.length).toBeGreaterThan(10);
+    for (const [, rumble] of flares) expect(rumble).toBe(0);
+    expect(ambience.torches.x).toBeGreaterThan(0.3);
+  } finally {
+    random.mockRestore();
+  }
 });
 
 it('starts no flare while the game is paused', () => {
