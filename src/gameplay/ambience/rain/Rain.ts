@@ -3,7 +3,15 @@ import { GRID, PADDLE } from '../../config';
 import type { World } from '../../World';
 import { PADDLE_HALF_D } from '../../entities/EntityViews';
 import { reducedMotion } from '../../../engine/reducedMotion';
-import { FRONT_FADE, PATH_GLSL, particleDepth, Ambience, type AmbienceContext, type AmbienceFrame } from '../Ambience';
+import {
+  FRONT_FADE,
+  PATH_GLSL,
+  particleDepth,
+  between,
+  Ambience,
+  type AmbienceContext,
+  type AmbienceFrame,
+} from '../Ambience';
 import rainHeavy from './sfx/rain-heavy.mp3';
 import thunderClose from './sfx/thunder-close.mp3';
 import thunderDistant1 from './sfx/thunder-distant-1.mp3';
@@ -22,9 +30,10 @@ const Z_MIN = -5;
 const Z_MAX = 3;
 /** Drops fall from their path to this far down (on the paths' plane; further at greater depths). */
 const BOTTOM = -16;
-/** Drops per world unit of path, and the most there can be. */
+/** Drops per world unit of path, and the most there can be (in the usual rain, and in a storm). */
 const DROPS_PER_UNIT = 50;
-const MAX_DROPS = 3000;
+const USUAL_DROPS = 3000;
+const MAX_DROPS = 5400;
 /** Fall speed in world units per second (each drop varies ±20%). */
 const SPEED = 30;
 /** Streak length in world units (each drop varies). */
@@ -40,6 +49,29 @@ const FLASH_LIGHT = 3.8;
 const FLASH_BACKDROP = 1.15;
 /** Gain of the rain loop (before the ambience slider): a bed under the music, never over it. */
 const RAIN_LEVEL = 0.85;
+/**
+ * A storm (from the cycle's warning until its exit): the rain grows heavier from the warning, full by the action,
+ * and eases back over EASE_BACK seconds after the exit. At its height there are STORM_DROPS times the drops, a
+ * little brighter and blown more aslant, and the loop plays at STORM_LEVEL.
+ */
+const STORM_LEVEL = 1.15;
+const STORM_DROPS = 1.8;
+const STORM_OPACITY = 1.2;
+const STORM_SLANT = 2.2;
+const EASE_BACK = 6;
+/** Without a warning, a lasting action's storm comes in over this long. */
+const STORM_UNWARNED = 2;
+/**
+ * More strikes through the height of a storm (from the action to the exit), in game seconds: the first this long
+ * into it, then this far apart, none within `clear` of the exit; each this strong (1: close overhead, the thunder
+ * almost with the flash; weaker: further off, dimmer, the thunder a moment or two behind).
+ */
+const REPEAT = {
+  first: [2, 3.5] as const,
+  gap: [3.5, 7] as const,
+  clear: 1.5,
+  strength: [0.75, 1] as const,
+};
 
 const VERTEX = /* glsl */ `
 ${PATH_GLSL}
@@ -87,8 +119,10 @@ void main() {
  * Rain: thin, faint streaks falling from the rain's paths in one draw call, animated entirely on the GPU, drawn
  * additively without writing depth so bricks and the ball stay on top of the drops behind them and the backdrop
  * shows through. Drops splash on the paddle and on bricks under the paths. A loop of heavy rain plays under the
- * music. Its pulse is a lightning strike: a bright flash and a weaker second one that light the playfield from
- * above and brighten the backdrop, then thunder.
+ * music. Its cycle is a storm: on the warning, lightning strikes (a bright flash and a weaker second one that light
+ * the playfield from above and brighten the backdrop) and thunder rolls on until the action, while the rain grows
+ * heavier, at its heaviest from the action to the exit, then easing back. Without a warning the strike comes on the
+ * action.
  */
 export class Rain extends Ambience {
   static readonly info = RAIN;
@@ -115,6 +149,13 @@ export class Rain extends Ambience {
   flash = 0;
   /** Seconds since the current strike began; -1 between strikes. */
   private strikeAge = -1;
+  /** How far into a storm the rain is, 0 (its usual fall) to 1 (at its heaviest), heading for stormTo at stormRate a second. */
+  storm = 0;
+  private stormTo = 0;
+  private stormRate = 1;
+  /** Drops in the usual rain, and at the height of a storm. */
+  private usualDrops = 0;
+  private stormDrops = 0;
   private readonly pulses = [
     { at: 0, strength: 0 },
     { at: 0, strength: 0 },
@@ -170,7 +211,10 @@ export class Rain extends Ambience {
   }
 
   protected onStart(): void {
-    const count = Math.min(MAX_DROPS, Math.round(this.pathLength * DROPS_PER_UNIT));
+    const usual = Math.min(USUAL_DROPS, Math.round(this.pathLength * DROPS_PER_UNIT));
+    const count = Math.min(MAX_DROPS, Math.round(usual * STORM_DROPS));
+    this.usualDrops = usual;
+    this.stormDrops = count;
     for (let i = 0; i < count; i++) {
       const at = this.pointOnPaths();
       for (let v = 0; v < 2; v++) {
@@ -178,45 +222,121 @@ export class Rain extends Ambience {
         this.starts[(i * 2 + v) * 3 + 1] = at.y;
       }
     }
-    this.geometry.setDrawRange(0, count * 2);
+    this.showStorm();
     this.startAttr.needsUpdate = true;
+  }
+
+  /** Game seconds of the storm's height left for more strikes (0: none), and until the next. */
+  private strikesFor = 0;
+  private untilStrike = 0;
+
+  /** The storm's further strikes, in game time (they wait while the game is paused). */
+  private repeatStrikes(dt: number): void {
+    if (this.strikesFor <= 0 || dt <= 0) return;
+    this.strikesFor -= dt;
+    this.untilStrike -= dt;
+    if (this.untilStrike > 0 || this.strikesFor <= 0) return;
+    this.untilStrike = between(...REPEAT.gap);
+    this.strike(undefined, between(...REPEAT.strength));
+  }
+
+  /** How much more rain splashes in the storm as it is now. */
+  private stormSplash = 1;
+
+  /** The rain as heavy as the storm has it: how many drops fall (and splash), how bright and how aslant. */
+  private showStorm(): void {
+    const k = this.storm * this.storm * (3 - 2 * this.storm);
+    this.stormSplash = 1 + (STORM_DROPS - 1) * k;
+    this.geometry.setDrawRange(0, Math.round(this.usualDrops + (this.stormDrops - this.usualDrops) * k) * 2);
+    this.uniforms.uOpacity.value = OPACITY * (1 + (STORM_OPACITY - 1) * k);
+    this.uniforms.uSlant.value = SLANT * (1 + (STORM_SLANT - 1) * k);
   }
 
   protected onStop(): void {
     this.strikeAge = -1;
+    this.storm = this.stormTo = 0;
+    this.strikesFor = 0;
     this.flash = 0;
     this.lightning.intensity = 0;
     this.brightenBackdrop(0);
   }
 
   protected override onSound(on: boolean): void {
-    this.ctx.audio?.setLoop('rainHeavy', on ? RAIN_LEVEL : 0, on ? 2.5 : 1);
+    this.ctx.audio?.setLoop('rainHeavy', on ? RAIN_LEVEL + (STORM_LEVEL - RAIN_LEVEL) * this.stormTo : 0, on ? 2.5 : 1);
   }
 
   /**
-   * A strike is one bright flash and a slightly weaker second one. Two flashes at least 0.35 s apart and strikes
-   * many seconds apart stay well under the WCAG limit of three flashes in any one second. With reduced motion
+   * The cycle's warning (its action in `seconds`): lightning strikes, its thunder rolling on until the action, and
+   * the rain starts to grow heavier, at its heaviest by the action.
+   */
+  protected override onWarning(seconds: number): void {
+    this.strike(Math.max(1.5, seconds));
+    this.stormIn(Math.max(1.5, seconds));
+  }
+
+  /**
+   * The cycle's action (its exit in `seconds`): the height of the storm. Without a warning, the lightning strikes
+   * now (its thunder rolling on as long as thunder does), and an action that lasts brings the storm in quickly.
+   */
+  protected onAction(seconds: number): void {
+    if (this.stormTo !== 1) {
+      this.strike();
+      if (seconds > 0) this.stormIn(STORM_UNWARNED);
+    }
+    // Through the heavy rain, more strikes now and then, stopping short of the exit.
+    this.strikesFor = seconds - REPEAT.clear;
+    this.untilStrike = between(...REPEAT.first);
+  }
+
+  /** The cycle's exit: the storm passes and the rain eases back to its usual fall. */
+  protected override onExit(): void {
+    this.strikesFor = 0;
+    if (this.stormTo === 0) return;
+    this.stormTo = 0;
+    this.stormRate = 1 / EASE_BACK;
+    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', RAIN_LEVEL, EASE_BACK);
+  }
+
+  /** The rain grows heavier over `seconds` and stays so until the exit. */
+  private stormIn(seconds: number): void {
+    this.stormTo = 1;
+    this.stormRate = 1 / seconds;
+    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', STORM_LEVEL, seconds);
+  }
+
+  /**
+   * A lightning strike: one bright flash and a slightly weaker second one, then thunder, over within `within`
+   * seconds if given (else as long as the recordings run). Two flashes at least 0.35 s apart and strikes many
+   * seconds apart stay well under the WCAG limit of three flashes in any one second. With reduced motion
    * requested, the flash is a single soft brightening.
    */
-  protected onAction(): void {
+  private strike(within?: number, strength = between(0.92, 1)): void {
     if (this.strikeAge >= 0) return;
-    // Every strike is a full one, close overhead; the little variation left keeps them from feeling stamped out.
-    const strength = 0.92 + Math.random() * 0.08;
     const calm = reducedMotion();
     this.pulses[0].at = 0;
     this.pulses[0].strength = strength * (calm ? 0.25 : 1);
     this.pulses[1].at = 0.35 + Math.random() * 0.2;
     this.pulses[1].strength = calm ? 0 : strength * 0.75;
     this.strikeAge = 0;
-    // Sound is slower than light (about 3 s per kilometre): the closest strikes crack almost with the flash,
-    // and every strike here is close, so the thunder follows within about a second.
-    this.thunder(0.3 + Math.pow(1 - strength, 1.5) * 22, strength);
+    // Sound is slower than light (about 3 s per kilometre): the closest strikes crack almost with the flash, and
+    // further ones (weaker) follow a moment or two behind.
+    this.thunder(0.3 + Math.pow(1 - strength, 1.5) * 22, strength, within);
   }
 
   protected onFrame(frame: AmbienceFrame): void {
     // Wrap before float32 loses precision in the shader. The drops reshuffle once an hour, which reads as rain.
     this.time = (this.time + frame.realDt) % 3600;
     this.uniforms.uTime.value = this.time;
+    // The storm comes and goes on the wall clock, like the rain itself.
+    if (this.storm !== this.stormTo) {
+      const step = frame.realDt * this.stormRate;
+      this.storm =
+        this.stormTo > this.storm
+          ? Math.min(this.stormTo, this.storm + step)
+          : Math.max(this.stormTo, this.storm - step);
+      this.showStorm();
+    }
+    this.repeatStrikes(frame.simDt);
     this.splash(frame.simDt, frame.world);
     // A flash under way always plays out at normal speed.
     this.flash = 0;
@@ -256,7 +376,7 @@ export class Rain extends Ambience {
   private splashOn(x: number, y: number, halfW: number, halfD: number, dt: number): void {
     const particles = this.ctx.particles;
     // Expected count this frame, rounded up or down at random so low rates still average out.
-    const count = Math.floor(SPLASH_RATE * halfW * 2 * dt + Math.random());
+    const count = Math.floor(SPLASH_RATE * this.stormSplash * halfW * 2 * dt + Math.random());
     // Just above the surface, so the surface itself does not hide half of each point.
     const sy = y + 0.08;
     for (let n = 0; n < count; n++) {
@@ -292,23 +412,46 @@ export class Rain extends Ambience {
    * just behind it, both slowed a little so they are deeper and longer, and a synthesised rumble swelling
    * underneath that carries on after them (or, until the recordings load, a synthesised crack and roll). The
    * crack and rumble together trip the master compressor, which ducks the music for a moment; that is accepted
-   * as part of the pulse.
+   * as part of the pulse. Given `within` (seconds after the flash: a warning's thunder ends at its action), all of
+   * it dies away by then, the rumble stretching to fill a long one.
    */
-  private thunder(delay: number, strength: number): void {
+  private thunder(delay: number, strength: number, within?: number): void {
     const sound = this.sound;
     if (!sound) return;
     const audio = sound.audio;
     const t = sound.now + delay;
+    // Seconds from the crack to when it must all be over (Infinity: as long as each part runs).
+    const room = within === undefined ? Infinity : Math.max(1.2, within - delay);
+    const fit = (at: number, natural: number): number => Math.max(0.3, Math.min(natural, room - at));
+    /** A recording cut off by the end, fading out over its last stretch. */
+    const cut = (at: number) =>
+      room === Infinity ? {} : { dur: fit(at, Infinity), fadeOut: Math.min(2.5, fit(at, Infinity) * 0.45) };
+    /** A swell of `attack`, `hold` and `release` starting `at`, its hold shortened or stretched to end by the end. */
+    const shape = (at: number, attack: number, hold: number, release: number) => {
+      if (room === Infinity) return { attack, hold, release };
+      const span = fit(at, Infinity);
+      const a = Math.min(attack, span * 0.3);
+      const r = Math.min(release, span * 0.45);
+      return { attack: a, hold: Math.max(0, span - a - r), release: r };
+    };
     // Kept near the centre: thunder panned far to one side sounds further away.
     const pan = (Math.random() - 0.5) * 0.4;
     const rate = 0.86 + Math.random() * 0.06;
-    const played = audio.sample('thunderClose', { vol: 1.5 * strength, pan, when: t, rate, bus: 'ambience' });
+    const played = audio.sample('thunderClose', {
+      vol: 1.5 * strength,
+      pan,
+      when: t,
+      rate,
+      bus: 'ambience',
+      ...cut(0),
+    });
     audio.sample(Math.random() < 0.5 ? 'thunderDistant1' : 'thunderDistant2', {
       vol: 1.1 * strength,
       pan: -pan,
       when: t + 0.5,
       rate: rate * 0.95,
       bus: 'ambience',
+      ...cut(0.5),
     });
     // The long rolling tail, under the recordings or the synthesised fallback alike. Its top reaches about
     // 300 Hz so small speakers and headphones still carry it, not only a subwoofer.
@@ -317,31 +460,44 @@ export class Rain extends Ambience {
       filter: 320,
       endFilter: 60,
       vol: 0.5 * strength,
-      attack: 0.8,
-      hold: 2.5,
-      release: 5,
+      ...shape(0.3, 0.8, 2.5, 5),
       pan: -pan,
       when: t + 0.3,
       bus: 'ambience',
     });
-    audio.swell({
-      source: 'noise',
-      filter: 220,
-      endFilter: 50,
-      vol: 0.4 * strength,
-      attack: 1.5,
-      hold: 2,
-      release: 6,
-      tremolo: { rate: 2.3, depth: 0.5 },
+    if (room - 1.2 > 1.5)
+      audio.swell({
+        source: 'noise',
+        filter: 220,
+        endFilter: 50,
+        vol: 0.4 * strength,
+        ...shape(1.2, 1.5, 2, 6),
+        tremolo: { rate: 2.3, depth: 0.5 },
+        pan,
+        when: t + 1.2,
+        bus: 'ambience',
+      });
+    if (played) return;
+    audio.noise({
+      dur: fit(0, 0.6),
+      vol: 0.34 * strength,
+      filter: 2600,
+      endFilter: 300,
       pan,
-      when: t + 1.2,
+      when: t,
       bus: 'ambience',
     });
-    if (played) return;
-    audio.noise({ dur: 0.6, vol: 0.34 * strength, filter: 2600, endFilter: 300, pan, when: t, bus: 'ambience' });
-    audio.noise({ dur: 4.5, vol: 0.85 * strength, filter: 240, endFilter: 70, pan, when: t + 0.05, bus: 'ambience' });
     audio.noise({
-      dur: 3.8,
+      dur: fit(0.05, 4.5),
+      vol: 0.85 * strength,
+      filter: 240,
+      endFilter: 70,
+      pan,
+      when: t + 0.05,
+      bus: 'ambience',
+    });
+    audio.noise({
+      dur: fit(0.4, 3.8),
       vol: 0.6 * strength,
       filter: 170,
       endFilter: 55,
@@ -349,6 +505,14 @@ export class Rain extends Ambience {
       when: t + 0.4,
       bus: 'ambience',
     });
-    audio.noise({ dur: 3.2, vol: 0.4 * strength, filter: 130, endFilter: 45, pan, when: t + 1, bus: 'ambience' });
+    audio.noise({
+      dur: fit(1, 3.2),
+      vol: 0.4 * strength,
+      filter: 130,
+      endFilter: 45,
+      pan,
+      when: t + 1,
+      bus: 'ambience',
+    });
   }
 }

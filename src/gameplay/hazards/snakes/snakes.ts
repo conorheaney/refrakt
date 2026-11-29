@@ -3,7 +3,7 @@ import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import { overlapCircleAabb, type SweepHit } from '../../arena/collision';
 import type { GameEvents } from '../../events';
-import type { HazardDef, HazardSystem, SnakeDef } from '../hazards';
+import type { CueResponses, HazardDef, HazardResponse, HazardSystem, SnakeDef } from '../hazards';
 import type { Ball, Paddle } from '../../types';
 
 export type SnakeState = 'idle' | 'warn' | 'strike' | 'hold' | 'retract';
@@ -29,15 +29,36 @@ export interface Snake {
   phy: number;
   /** This strike has already bitten (one bite per strike). */
   bit: boolean;
+  /**
+   * How far in from off the scene it is, sliding along its body: 0 out of sight, 1 in its resting pose. Always 1
+   * unless the world cues its snakes to slide in and out (see SnakeSystem.respond).
+   */
+  presence: number;
+  /** Presence at the previous step, for render interpolation. */
+  pPresence: number;
 }
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Runs a world's wall snakes. Owned by World; deterministic for a given seed. */
+/**
+ * Runs a world's wall snakes. Owned by World; deterministic for a given seed.
+ *
+ * A world can tie them to its ambience cycle (hazardCues, HazardTriggers): 'slideIn' brings them in from off the
+ * scene along their bodies, 'strike' lets them start striking (on their own timers, as usual), and 'slideOut' stops
+ * new strikes and sends each back out once any strike under way is over. Cued to slide in, they start a level out
+ * of sight; cued to strike, they only strike from that cue until they slide out (otherwise whenever they are in).
+ */
 export class SnakeSystem implements HazardSystem {
+  readonly cueable = 'snakes' as const;
+  /** What they do on the ambience cycle's cues (HazardTriggers). */
+  cues: CueResponses = {};
   readonly items: Snake[] = [];
+  /** Where they are heading: in (true) or out of sight. */
+  private wantIn = true;
+  /** Whether they may strike now (always, unless a cue starts their strikes). */
+  private striking = true;
   /** 0 on a world's first level, 1 on its tenth. */
   private difficulty = 0;
   private readonly hit: SweepHit = { t: 0, nx: 0, ny: 0 };
@@ -66,14 +87,24 @@ export class SnakeSystem implements HazardSystem {
         phx: def.x,
         phy: def.y,
         bit: false,
+        presence: 1,
+        pPresence: 1,
       });
     }
     this.reset(true);
   }
 
-  /** Every snake back in its den with a fresh wait (level start, life lost). */
+  /**
+   * Every snake back in its den with a fresh wait (level start, life lost). A new level starts them out of sight
+   * if a cue slides them in; a lost life leaves them where the cycle has them (it holds until play resumes).
+   */
   reset(firstOfLevel = false): void {
+    if (firstOfLevel) {
+      this.wantIn = !this.cuedTo('slideIn');
+      this.striking = !this.cuedTo('strike');
+    }
     for (const h of this.items) {
+      if (firstOfLevel) h.presence = h.pPresence = this.wantIn ? 1 : 0;
       h.state = 'idle';
       h.ext = 0;
       h.bit = false;
@@ -81,6 +112,35 @@ export class SnakeSystem implements HazardSystem {
       h.headY = h.phy = h.def.y;
       h.timer = h.duration = (firstOfLevel ? SNAKE.firstDelay : 0) + this.wait();
     }
+  }
+
+  private cuedTo(response: HazardResponse): boolean {
+    return Object.values(this.cues).includes(response);
+  }
+
+  /** A cue came (HazardTriggers): slide in, start striking (sliding in first if out), or slide out. */
+  respond(response: HazardResponse): void {
+    if (response === 'slideIn') this.wantIn = true;
+    else if (response === 'strike') {
+      this.wantIn = true;
+      if (!this.striking) {
+        this.striking = true;
+        // The first strike comes soon after the cue, not after a full wait.
+        for (const h of this.items)
+          if (h.state === 'idle') h.timer = h.duration = this.rng.range(SNAKE.firstStrike[0], SNAKE.firstStrike[1]);
+      }
+    } else if (response === 'slideOut') {
+      this.wantIn = false;
+      if (this.cuedTo('strike')) this.striking = false;
+    }
+  }
+
+  /** Slides it towards where they are heading; one only leaves once its strike is over. */
+  private slide(h: Snake, dt: number): void {
+    h.pPresence = h.presence;
+    const step = dt / SNAKE.slide;
+    if (this.wantIn) h.presence = Math.min(1, h.presence + step);
+    else if (h.state === 'idle') h.presence = Math.max(0, h.presence - step);
   }
 
   private scaled(pair: readonly [number, number]): number {
@@ -101,8 +161,10 @@ export class SnakeSystem implements HazardSystem {
     for (const h of this.items) {
       h.phx = h.headX;
       h.phy = h.headY;
+      this.slide(h, dt);
       if (h.state === 'idle') {
-        if (live) {
+        // Only a snake fully in, and allowed to strike, counts down to its next strike.
+        if (live && this.striking && h.presence >= 1) {
           h.timer -= dt;
           if (h.timer <= 0) this.tryStrike(h, paddle);
         }

@@ -66,3 +66,21 @@ it('is silent while its sound is off', () => {
   run(120);
   expect(audio.played).toHaveLength(0);
 });
+
+it('warns of a gust with the wind rising far off, and after a storm that lasts the wind dies away', () => {
+  const { ambience, audio, run } = ambienceHarness('snow');
+  ambience.start(settings('snow', [{ points: ROOF }]));
+  run(1);
+  ambience.warning(5);
+  expect(audio.samples).toEqual(['winterStorm']);
+  ambience.action(0);
+  ambience.exit();
+  // The gust's howl, and no dying wind after a gust that is over in a moment.
+  expect(audio.samples).toHaveLength(2);
+  run(20);
+  ambience.action(8);
+  run(8);
+  const before = audio.samples.length;
+  ambience.exit();
+  expect(audio.samples.length).toBe(before + 1);
+});

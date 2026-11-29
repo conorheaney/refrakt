@@ -25,7 +25,7 @@ import type { Mode } from './AreaEditor';
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** How each hazard is named in the editor, and the layer it is placed with (none: it is placed nowhere). */
-const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerName?: string }> = {
+export const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerName?: string }> = {
   snakes: { label: 'Wall snakes', layer: 'snakes', layerName: 'Snakes' },
   icicles: { label: 'Icicles', layer: 'icicles', layerName: 'Icicles' },
   scarabs: { label: 'Scarabs', layer: 'scarabs', layerName: 'Scarab nests' },
@@ -301,7 +301,10 @@ export class HazardChoice {
 }
 
 /** How each response reads in the panel. */
-const RESPONSE_LABELS: Record<HazardResponse, string> = {
+export const RESPONSE_LABELS: Record<HazardResponse, string> = {
+  slideIn: 'Slide in',
+  strike: 'Strike',
+  slideOut: 'Slide out',
   swarm: 'Swarm out',
   appear: 'Appear',
   dissolve: 'Dissolve',

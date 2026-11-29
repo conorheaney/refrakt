@@ -33,7 +33,7 @@ export function hazardOf(def: HazardDef): WorldHazard {
  * Hazards that can respond to the world's ambience cycle instead of (or as well as) their own timer (see
  * HazardSystem.respond and HazardTriggers).
  */
-export const CUEABLE_HAZARDS = ['scarabs', 'wisps'] as const;
+export const CUEABLE_HAZARDS = ['snakes', 'scarabs', 'wisps'] as const;
 export type CueableHazard = (typeof CUEABLE_HAZARDS)[number];
 
 /**
@@ -44,8 +44,12 @@ export type CueableHazard = (typeof CUEABLE_HAZARDS)[number];
 export const HAZARD_CUES = ['warning', 'action', 'exit'] as const;
 export type HazardCue = (typeof HAZARD_CUES)[number];
 
-/** What each cueable hazard can do on a cue: scarabs swarm out of their nests; wisps appear, or dissolve away. */
+/**
+ * What each cueable hazard can do on a cue: wall snakes slide in from off the scene along their bodies, start
+ * striking, or slide back out; scarabs swarm out of their nests; wisps appear, or dissolve away.
+ */
 export const HAZARD_RESPONSES = {
+  snakes: ['slideIn', 'strike', 'slideOut'],
   scarabs: ['swarm'],
   wisps: ['appear', 'dissolve'],
 } as const satisfies Record<CueableHazard, readonly string[]>;

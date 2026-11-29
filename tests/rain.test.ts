@@ -82,3 +82,90 @@ it('lights nothing while clear, and stops a flash at once when the world changes
   expect(ambience.flash).toBe(0);
   expect(scene.backgroundIntensity).toBe(1);
 });
+
+it('strikes on the warning, its thunder over by the action, and the rain grows heavier until the exit', () => {
+  const { ambience, audio, run } = raining();
+  run(1);
+  const usual = { loop: audio.loops.get('rainHeavy')!, drops: ambience.drops };
+  const now = audio.context.currentTime;
+  ambience.warning(6);
+  const flashes: number[] = [];
+  run(1, true, () => flashes.push(ambience.flash));
+  expect(Math.max(...flashes)).toBeGreaterThan(0.5);
+  expect(audio.samples).toContain('thunderClose');
+  // Every part of the thunder has died away by the action, six seconds after the flash.
+  for (const o of audio.sampleOptions) expect(o.when! + o.dur!).toBeLessThanOrEqual(now + 6 + 1e-6);
+  for (const o of audio.swells) expect(o.when! + o.attack + o.hold + o.release).toBeLessThanOrEqual(now + 6 + 1e-6);
+  expect(audio.swells.some((o) => o.when! + o.attack + o.hold + o.release > now + 5)).toBe(true);
+  // Heavier by degrees: partway at first, at its heaviest by the action.
+  expect(ambience.storm).toBeGreaterThan(0.1);
+  expect(ambience.storm).toBeLessThan(0.3);
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(usual.loop);
+  run(5);
+  expect(ambience.storm).toBe(1);
+  expect(ambience.drops).toBeGreaterThan(usual.drops * 1.5);
+  // The action: the height of the storm, with a strike or two more through it, none at the action itself.
+  const strikes = () => audio.samples.filter((n) => n === 'thunderClose').length;
+  const warned = strikes();
+  ambience.action(8);
+  expect(strikes()).toBe(warned);
+  run(8);
+  expect(strikes() - warned).toBeGreaterThanOrEqual(1);
+  expect(strikes() - warned).toBeLessThanOrEqual(2);
+  expect(ambience.storm).toBe(1);
+  // The exit: easing back, not all at once.
+  ambience.exit();
+  expect(audio.loops.get('rainHeavy')).toBe(usual.loop);
+  run(3);
+  expect(ambience.storm).toBeGreaterThan(0.3);
+  expect(ambience.storm).toBeLessThan(0.7);
+  run(4);
+  expect(ambience.storm).toBe(0);
+  expect(ambience.drops).toBe(usual.drops);
+});
+
+it('without a warning, strikes on the action, and a lasting one brings the storm in', () => {
+  const { ambience, audio, run } = raining();
+  run(1);
+  const usual = audio.loops.get('rainHeavy')!;
+  ambience.action(10);
+  expect(audio.samples).toContain('thunderClose');
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(usual);
+  run(3);
+  expect(ambience.storm).toBe(1);
+  ambience.exit();
+  run(7);
+  expect(ambience.storm).toBe(0);
+  expect(audio.loops.get('rainHeavy')).toBe(usual);
+});
+
+it('storms with its sound off too', () => {
+  const { ambience, audio, state, run } = raining();
+  state.soundOn = false;
+  run(1);
+  ambience.warning(4);
+  run(5);
+  expect(ambience.storm).toBe(1);
+  expect(audio.played).toHaveLength(0);
+});
+
+it('strikes now and then through the height of a storm, only in game time, and stops at the exit', () => {
+  const { ambience, audio, run } = raining();
+  run(1);
+  const strikes = () => audio.samples.filter((n) => n === 'thunderClose').length;
+  ambience.warning(4);
+  run(4);
+  const warned = strikes();
+  ambience.action(60);
+  // Paused: no more strikes, however long.
+  run(20, false);
+  expect(strikes()).toBe(warned);
+  run(40);
+  // About one every five seconds, never two within a flash of each other.
+  expect(strikes() - warned).toBeGreaterThanOrEqual(5);
+  expect(strikes() - warned).toBeLessThanOrEqual(11);
+  ambience.exit();
+  const ended = strikes();
+  run(30);
+  expect(strikes()).toBe(ended);
+});

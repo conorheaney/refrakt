@@ -128,3 +128,21 @@ it('swells, holds and dies away', () => {
   expect(envelope(1, 0.4, 2, 1.6)).toBe(1);
   expect(envelope(4.1, 0.4, 2, 1.6)).toBe(0);
 });
+
+it('stirs before the gate with a groan and trickling grit, and settles after a shaking that lasts', () => {
+  const { ambience, audio, run } = dusty();
+  run(2);
+  ambience.warning(6);
+  expect(audio.played.filter((p) => p === 'swell')).toHaveLength(1);
+  expect(audio.played.filter((p) => p === 'noise').length).toBeGreaterThan(3);
+  ambience.action(0);
+  run(9);
+  const before = audio.played.length;
+  ambience.exit();
+  expect(audio.played.length).toBe(before);
+  ambience.action(5);
+  run(5);
+  const lasting = audio.played.length;
+  ambience.exit();
+  expect(audio.played.slice(lasting)).toContain('tone');
+});

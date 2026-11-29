@@ -61,6 +61,9 @@ const GUST_LEVEL = 1;
 /** Length of the wind recording (sfx/winter-storm.mp3) in seconds, and of each gust's stretch of it. */
 const RECORDING = 61;
 const GUST_SOUND: readonly [number, number] = [11, 15];
+/** The wind far off: how loud, and how muffled (low-pass, Hz), as it rises before a gust or dies away after a storm. */
+const FAR_WIND_LEVEL = 0.4;
+const FAR_WIND_FILTER = 650;
 /** Seconds of play before the first distant ice creak, and between creaks after that. */
 const CREAK_FIRST: readonly [number, number] = [14, 24];
 const CREAK: readonly [number, number] = [28, 55];
@@ -174,6 +177,8 @@ export class Snow extends Ambience {
   private untilEcho = -1;
   private untilCreak = between(...CREAK_FIRST);
   private lastSoundOffset = -RECORDING;
+  /** The last action lasts until its exit (a storm), so the wind dies away then. */
+  private lasting = false;
 
   constructor(ctx: AmbienceContext) {
     super(ctx, SNOW, Snow.samples);
@@ -250,10 +255,28 @@ export class Snow extends Ambience {
     this.gustAge = -1;
     this.gustNow = 0;
     this.untilEcho = -1;
+    this.lasting = false;
+  }
+
+  /**
+   * The cycle's warning (its gust in `seconds`): the wind rising far off, on the side the gusts blow from, and
+   * running on into the gust.
+   */
+  protected override onWarning(seconds: number): void {
+    const rise = Math.max(1.5, seconds);
+    this.wind({ vol: FAR_WIND_LEVEL, dur: rise + 2.5, fadeIn: rise, fadeOut: 2.5, pan: [0.7, 0.4] });
+  }
+
+  /** The cycle's exit, after a storm that lasted: the last of the wind dying away, off the other side. */
+  protected override onExit(): void {
+    if (!this.lasting) return;
+    this.lasting = false;
+    this.wind({ vol: FAR_WIND_LEVEL * 0.8, dur: 6, fadeIn: 0.8, fadeOut: 5, pan: [-0.3, -0.7] });
   }
 
   /** A pulse: a gust, then a slightly weaker second one soon after it dies away. */
-  protected onAction(): void {
+  protected onAction(seconds: number): void {
+    this.lasting = seconds > 0;
     if (this.gustAge >= 0 || this.untilEcho >= 0) return;
     this.blow(0.55 + Math.random() * 0.45);
     this.untilEcho = WIND.rise + this.gustHold + WIND.fall + between(WIND.pairGapMin, WIND.pairGapMax);
@@ -302,23 +325,38 @@ export class Snow extends Ambience {
     this.gustPeak = peak;
     this.gustHold = between(WIND.holdMin, WIND.holdMax);
     this.gustAge = 0;
+    // It runs a little past the gust on screen. The recording is already stereo, so the drift is only a gentle
+    // lean of its balance.
+    const from = 0.25 + Math.random() * 0.15;
+    this.wind({
+      vol: GUST_LEVEL * (0.8 + Math.random() * 0.3),
+      dur: between(...GUST_SOUND),
+      fadeIn: 2.5,
+      fadeOut: 4.5,
+      pan: [from, -from],
+    });
+  }
+
+  /**
+   * A stretch of the wind recording, well away from the last one played; muffled (FAR_WIND_FILTER) when quieter
+   * than a gust, as wind far off. `pan`: from and to.
+   */
+  private wind(o: { vol: number; dur: number; fadeIn: number; fadeOut: number; pan: readonly [number, number] }): void {
     const sound = this.sound;
     if (!sound) return;
-    // A random stretch of the recording, well away from the last one; it runs a little past the gust on screen.
-    const dur = between(...GUST_SOUND);
+    const dur = Math.min(o.dur, RECORDING - 1);
     let offset = Math.random() * (RECORDING - dur);
     if (Math.abs(offset - this.lastSoundOffset) < dur) offset = (offset + RECORDING / 2) % (RECORDING - dur);
     this.lastSoundOffset = offset;
-    // The recording is already stereo, so the drift is only a gentle lean of its balance.
-    const from = 0.25 + Math.random() * 0.15;
     sound.audio.sample('winterStorm', {
-      vol: GUST_LEVEL * (0.8 + Math.random() * 0.3),
+      vol: o.vol,
       offset,
       dur,
-      fadeIn: 2.5,
-      fadeOut: 4.5,
-      pan: from,
-      panTo: -from,
+      fadeIn: o.fadeIn,
+      fadeOut: o.fadeOut,
+      pan: o.pan[0],
+      panTo: o.pan[1],
+      ...(o.vol < GUST_LEVEL * 0.6 ? { filter: FAR_WIND_FILTER } : {}),
       when: sound.now,
       bus: 'ambience',
     });

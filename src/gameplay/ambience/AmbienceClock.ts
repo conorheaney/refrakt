@@ -6,9 +6,9 @@ import type { HazardCue } from '../hazards/hazards';
 import type { AmbienceSettings, SecondsRange } from './settings';
 
 /** By a world's last level, the calm between cycles is this much shorter than on its first. */
-const LAST_LEVEL_WAIT = 0.65;
+export const LAST_LEVEL_WAIT = 0.65;
 /** A level's first cycle comes this far into an ordinary calm, so it is noticed early. */
-const FIRST_WAIT = 0.5;
+export const FIRST_WAIT = 0.5;
 
 /**
  * Runs the world's ambience cycle (part of the simulation, so it is deterministic; it counts only while the ball is in

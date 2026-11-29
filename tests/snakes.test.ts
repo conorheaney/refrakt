@@ -142,3 +142,88 @@ describe('Jungle Ruins snakes', () => {
     }
   });
 });
+
+describe('snakes on the ambience cycle', () => {
+  const CUES = { warning: 'slideIn', action: 'strike', exit: 'slideOut' } as const;
+
+  function cued(): { sys: SnakeSystem; paddle: Paddle; strikes: () => number } {
+    const events = new EventBus<GameEvents>();
+    let strikes = 0;
+    events.on('snakeStrike', () => strikes++);
+    const sys = new SnakeSystem(new Random(3), events);
+    sys.cues = { ...CUES };
+    sys.load([LEFT], 0);
+    // In reach, so every attempt is a strike.
+    return { sys, paddle: paddleAt(-11), strikes: () => strikes };
+  }
+
+  it('starts a level out of sight and never strikes before it is cued', () => {
+    const { sys, paddle, strikes } = cued();
+    expect(sys.items[0].presence).toBe(0);
+    run(sys, paddle, 30);
+    expect(sys.items[0].presence).toBe(0);
+    expect(strikes()).toBe(0);
+  });
+
+  it('slides in on the warning, strikes from the action until the exit, then slides out once its strike is over', () => {
+    const { sys, paddle, strikes } = cued();
+    sys.respond('slideIn');
+    run(sys, paddle, SNAKE.slide / 2);
+    expect(sys.items[0].presence).toBeGreaterThan(0.3);
+    expect(sys.items[0].presence).toBeLessThan(0.7);
+    run(sys, paddle, SNAKE.slide);
+    expect(sys.items[0].presence).toBe(1);
+    // In, but not striking until the action.
+    run(sys, paddle, 10);
+    expect(strikes()).toBe(0);
+    sys.respond('strike');
+    // Until its first strike lands, which is soon after the cue.
+    let waited = 0;
+    while (strikes() === 0 && waited < SNAKE.firstStrike[1] + SNAKE.warn[0] + 0.1) {
+      sys.update(SIM.step, paddle, [], true);
+      waited += SIM.step;
+    }
+    expect(strikes()).toBe(1);
+    // The exit mid-strike    expect(sys.items[0].state).not.toBe('idle');
+    sys.respond('slideOut');
+    expect(sys.items[0].presence).toBe(1);
+    run(sys, paddle, SNAKE.strike + SNAKE.hold + SNAKE.retract + SNAKE.slide + 0.1);
+    expect(sys.items[0].presence).toBe(0);
+    run(sys, paddle, 20);
+    expect(strikes()).toBe(1);
+  });
+
+  it('with no warning, slides in on the action and strikes once it is in', () => {
+    const { sys, paddle, strikes } = cued();
+    sys.respond('strike');
+    run(sys, paddle, SNAKE.slide - 0.1);
+    expect(strikes()).toBe(0);
+    run(sys, paddle, 0.2 + SNAKE.firstStrike[1] + SNAKE.warn[0]);
+    expect(strikes()).toBe(1);
+  });
+
+  it('keeps its place in the cycle when a life is lost, and starts each level out of sight', () => {
+    const { sys, paddle } = cued();
+    sys.respond('slideIn');
+    run(sys, paddle, SNAKE.slide + 0.1);
+    sys.reset();
+    expect(sys.items[0].presence).toBe(1);
+    sys.reset(true);
+    expect(sys.items[0].presence).toBe(0);
+  });
+
+  it('is always in, striking on its own timer, without cues', () => {
+    const events = new EventBus<GameEvents>();
+    const sys = new SnakeSystem(new Random(3), events);
+    sys.load([LEFT], 0);
+    expect(sys.items[0].presence).toBe(1);
+    sys.respond('slideOut');
+    // Responses only matter to a world that cues them; without cues it keeps striking as before.
+    expect(sys.items[0].presence).toBe(1);
+  });
+
+  it('Jungle Ruins slides its snakes in on the warning, strikes on the action and slides them out on the exit', () => {
+    const data = validateWorld(jungle);
+    expect(data.hazardCues).toEqual({ snakes: CUES });
+  });
+});

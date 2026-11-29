@@ -188,6 +188,12 @@ export const SNAKE = {
   feintChance: 0.3,
   /** Wait before trying again when the paddle is out of reach or another snake is busy. */
   retry: [0.8, 1.8],
+  /**
+   * For snakes cued by the ambience cycle (hazardCues): seconds to slide in from off the scene along their bodies,
+   * or back out; and the wait before the first strike once they may strike (instead of a full wait).
+   */
+  slide: 2.5,
+  firstStrike: [0.4, 1.4],
 } as const;
 
 /**

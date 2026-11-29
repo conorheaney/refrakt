@@ -12,6 +12,7 @@ import {
 } from '../../src/gameplay/ambience/settings';
 import { isAmbienceKind, AMBIENCE_KINDS, AMBIENCES } from '../../src/gameplay/ambience/ambiences';
 import type { AmbienceInfo, AmbienceKind, AmbienceOption } from '../../src/gameplay/ambience/ambiences';
+import { drawCycleTimeline } from './CycleTimeline';
 import { defaultArea } from './defaultAreas';
 import { PathTool, type EditPath, type PathGroup, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
@@ -100,6 +101,10 @@ export class AmbienceEditor {
         Object.assign(el<HTMLInputElement>(id), { min: '0', max: String(max), step: '0.5' });
       }
     }
+    // The cycle's timeline spans the window, so it is drawn again at the new width.
+    window.addEventListener('resize', () => {
+      if (!el('ambience-timeline').hidden) this.refresh();
+    });
   }
 
   refresh(): void {
@@ -183,6 +188,7 @@ export class AmbienceEditor {
     this.worldFields();
     const active = document.body.dataset.tool === 'ambience';
     el('ambience-tools').hidden = !active;
+    el('ambience-timeline').hidden = true;
     if (!active) return;
     const ambience = this.getData().ambience;
     const info = ambience && AMBIENCES[ambience.kind];
@@ -214,6 +220,8 @@ export class AmbienceEditor {
       el<HTMLInputElement>(`ambience-${name}-min`).value = String(ambience[name][0]);
       el<HTMLInputElement>(`ambience-${name}-max`).value = String(ambience[name][1]);
     }
+    el('ambience-timeline').hidden = false;
+    drawCycleTimeline(el('ambience-timeline'), ambience, this.getData());
     this.options(ambience, info);
   }
 

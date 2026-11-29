@@ -86,6 +86,8 @@ export class EditorScene {
     // The editor draws the bricks itself on a flat, axis-aligned grid over the scene (see layoutGrid in
     // main.ts), so the camera's perspective view of the bricks is left out here.
     for (const brick of this.world.bricks) brick.alive = false;
+    // Snakes the cycle slides in start a level out of sight; the editor always shows them in their resting pose.
+    for (const snake of this.world.snakes.items) snake.presence = snake.pPresence = 1;
     this.world.time = 10;
     this.view.rig.update(100);
     this.view.update(0, 0, 1);

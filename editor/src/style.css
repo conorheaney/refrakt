@@ -67,6 +67,22 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .control-rows input[type=range] { width: 100%; }
 .control-rows input[type=color] { justify-self: start; }
 .control-rows small { color: #8ea8ba; }
+/* The ambience cycle drawn as a timeline (editor/src/CycleTimeline.ts), pinned edge to edge along the bottom like
+   the header along the top; the status strip and the panel sit above it while it shows. */
+:root { --timeline-h: 112px; }
+.cycle-timeline { left: 0; right: 0; bottom: 0; height: var(--timeline-h); padding: 6px 0 0; border-width: 1px 0 0; border-radius: 0; overflow: hidden; }
+.cycle-timeline svg { display: block; }
+body:has(#ambience-timeline:not([hidden])) #status-bar { bottom: calc(var(--timeline-h) + 10px); }
+body:has(#ambience-timeline:not([hidden])) .layer-panel { max-height: calc(100vh - var(--bar-h) - var(--timeline-h) - 84px); }
+.timeline-label { fill: #bad1e0; font-size: 14px; dominant-baseline: middle; }
+.timeline-track { stroke: #84b8d933; stroke-width: 1; }
+.timeline-axis { stroke: #84b8d999; stroke-width: 1; }
+.timeline-tick-label { fill: #8ea8ba; font-size: 12px; text-anchor: middle; }
+.timeline-break { stroke: #bad1e0; stroke-width: 1.5; }
+.timeline-start { stroke: #e8f0fa; stroke-width: 1.5; }
+.timeline-start-label { fill: #bad1e0; font-size: 13px; font-weight: 600; dominant-baseline: middle; }
+.timeline-cue-line { stroke-width: 1.5; stroke-dasharray: 3 3; }
+.timeline-cue-label { font-size: 13px; font-weight: 600; dominant-baseline: middle; }
 .layer-panel details { margin-top: 8px; }
 .pulse-every { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 19px; color: #bad1e0; }
 .pulse-every input { width: 70px; padding: 7px 8px; }

@@ -4,6 +4,9 @@ export class FakeAudio {
   /** One entry per one-shot sound (tone, noise, sample, swell), by method; `samples` names each recording played. */
   readonly played: string[] = [];
   readonly samples: string[] = [];
+  /** The options each sample and swell was played with, in order (start time, length, envelope). */
+  readonly sampleOptions: { when?: number; dur?: number }[] = [];
+  readonly swells: { when?: number; attack: number; hold: number; release: number }[] = [];
   readonly loops = new Map<string, number>();
   /** Recordings registered (addSamples) and asked to load (want). */
   readonly registered = new Set<string>();
@@ -15,13 +18,15 @@ export class FakeAudio {
   noise(): void {
     this.played.push('noise');
   }
-  sample(name: string): boolean {
+  sample(name: string, o: { when?: number; dur?: number } = {}): boolean {
     this.played.push('sample');
     this.samples.push(name);
+    this.sampleOptions.push(o);
     return true;
   }
-  swell(): void {
+  swell(o: { when?: number; attack: number; hold: number; release: number }): void {
     this.played.push('swell');
+    this.swells.push(o);
   }
   noiseBed(): null {
     return null;

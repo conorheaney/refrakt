@@ -348,6 +348,8 @@ export class Dust extends Ambience {
   private pulseHold = 0;
   /** Seconds of warning (the gate, the groan) left before the pulse's shake and dust; 0 when none is coming. */
   private pulseLead = 0;
+  /** The last action lasts until its exit, so the tomb settles audibly then. */
+  private lasting = false;
   /** How hard the tomb is shaking right now, 0-1. */
   rumble = 0;
 
@@ -466,6 +468,7 @@ export class Dust extends Ambience {
   }
 
   protected onStop(): void {
+    this.lasting = false;
     this.dustUniforms.uOn.value = NEVER;
     this.dustUniforms.uOff.value = NEVER;
     this.pulseAge = -1;
@@ -484,8 +487,70 @@ export class Dust extends Ambience {
     this.room = null;
   }
 
+  /**
+   * The cycle's warning (the gate in `seconds`): the tomb stirring, a low groan of stone building and grit
+   * trickling down, faster and faster, until the gate starts to grind.
+   */
+  protected override onWarning(seconds: number): void {
+    const sound = this.sound;
+    if (!sound) return;
+    const { audio, now: t } = sound;
+    const lead = Math.max(1.5, seconds);
+    const bus = 'ambience' as const;
+    audio.swell({
+      source: 'noise',
+      filter: 140,
+      endFilter: 300,
+      q: 1,
+      vol: 0.35,
+      attack: lead,
+      hold: 0.2,
+      release: 1.5,
+      tremolo: { rate: 3, depth: 0.4 },
+      when: t,
+      bus,
+    });
+    // Grit: a trickle now and then at first, a steady patter by the time the gate moves.
+    for (let at = t + between(0.3, 0.9); at < t + lead;) {
+      const near = (at - t) / lead;
+      audio.noise({
+        dur: 0.03 + Math.random() * 0.05,
+        vol: (0.04 + Math.random() * 0.06) * (0.5 + near),
+        filterType: 'bandpass',
+        filter: 900 + Math.random() * 2200,
+        pan: (Math.random() - 0.5) * 1.6,
+        when: at,
+        bus,
+      });
+      at += between(0.15, 0.35) + (1 - near) * between(0.6, 1.4);
+    }
+  }
+
+  /** The cycle's exit, after a shaking that lasted: the tomb settles, a last few stones and a soft settling thud. */
+  protected override onExit(): void {
+    if (!this.lasting) return;
+    this.lasting = false;
+    const sound = this.sound;
+    if (!sound) return;
+    const { audio, now: t } = sound;
+    const bus = 'ambience' as const;
+    for (let at = t + between(0.1, 0.3), i = 0; i < 4; i++, at += between(0.25, 0.6))
+      audio.noise({
+        dur: 0.05 + Math.random() * 0.06,
+        vol: 0.08 + Math.random() * 0.08,
+        filterType: 'bandpass',
+        filter: 500 + Math.random() * 1200,
+        pan: (Math.random() - 0.5) * 1.4,
+        when: at,
+        bus,
+      });
+    audio.tone({ freq: 62, endFreq: 40, dur: 1.2, vol: 0.22, attack: 0.05, filter: 260, when: t + 1.6, bus });
+    audio.noise({ dur: 0.9, vol: 0.14, filter: 380, endFilter: 110, when: t + 1.6, bus });
+  }
+
   /** A pulse: the gate grinds and the stone groans, then (PULSE.lead later) the shake and the dust. */
-  protected onAction(): void {
+  protected onAction(seconds: number): void {
+    this.lasting = seconds > 0;
     if (this.pulseLead > 0 || this.pulseAge >= 0) return;
     this.pulsePeak = 0.85 + Math.random() * 0.15;
     this.pulseHold = between(PULSE.holdMin, PULSE.holdMax);

@@ -127,6 +127,11 @@ const Z = SNAKE_DEPTH;
 /** The tail emerges from the scenery this far behind (and above) the den. */
 const TAIL_BACK = 3.6;
 const TAIL_UP = 1.5;
+/**
+ * Out of sight (presence 0), a snake lies on its path's extension past the tail, its head this far beyond the
+ * tail's end, so all of it is off the scene when the tail is drawn at the scene's edge.
+ */
+const SLIDE_CLEAR = 6;
 
 /** A head sculpted from a sphere: long, wedge-shaped, flat underneath, narrowing to the snout (+x). */
 function headGeometry(radius: number, length: number, flatten: number): THREE.BufferGeometry {
@@ -257,7 +262,7 @@ class SnakeMesh {
     hx += warn * Math.sin(time * 70) * 0.035;
     hy += warn * Math.cos(time * 63) * 0.03;
 
-    if (def.body) this.drapedSpine(h, hx, hy, time);
+    if (def.body) this.drapedSpine(h, hx, hy, time, lerp(h.pPresence, h.presence, alpha));
     else this.coiledSpine(h, hx, hy, time);
     this.buildTube();
     this.poseHead(h, p, warn, time);
@@ -319,6 +324,9 @@ class SnakeMesh {
   private restX: number[] = [];
   private restY: number[] = [];
   private restS: number[] = [];
+  /** Which way the rest path runs on past its tail: straight on, unless that heads back into the scene. */
+  private outX = -1;
+  private outY = 0;
   private readonly chainX: number[] = [];
   private readonly chainY: number[] = [];
 
@@ -335,6 +343,23 @@ class SnakeMesh {
         this.restS[i - 1] + Math.hypot(this.restX[i] - this.restX[i - 1], this.restY[i] - this.restY[i - 1]),
       );
     }
+    // Off the scene past the tail: on along its last stretch if that leads out towards the nearer side, else
+    // straight out to that side.
+    const side = this.restX[0] < 0 ? -1 : 1;
+    const dx = this.restX[0] - this.restX[1];
+    const dy = this.restY[0] - this.restY[1];
+    const d = Math.hypot(dx, dy) || 1;
+    [this.outX, this.outY] = (dx / d) * side > 0.5 ? [dx / d, dy / d] : [side, 0];
+  }
+
+  /** Appends the point at arc length s of the rest path, or of its extension past the tail where s < 0. */
+  private pushSlidAt(s: number): void {
+    if (s >= 0) {
+      this.pushRestAt(s);
+      return;
+    }
+    this.chainX.push(this.restX[0] - this.outX * s);
+    this.chainY.push(this.restY[0] - this.outY * s);
   }
 
   /** Appends the rest path's point at arc length s to the chain. */
@@ -352,14 +377,29 @@ class SnakeMesh {
    * Lying along its `body` path over the scenery. A strike pulls the body forward along the path (the tail
    * slides after it) while the front lunges straight out; a warning rears the head up off the rocks.
    */
-  private drapedSpine(h: Snake, hx: number, hy: number, time: number): void {
+  private drapedSpine(h: Snake, hx: number, hy: number, time: number, presence: number): void {
     this.setRest(h.def);
     const total = this.restS[this.restS.length - 1];
     const cx = this.chainX;
     const cy = this.chainY;
     cx.length = cy.length = 0;
     const dist = Math.hypot(hx - h.def.x, hy - h.def.y);
-    if (h.ext < 0) {
+    if (presence < 1) {
+      // Sliding in or out: the whole snake along its rest path, drawn back along it (and off the scene past the
+      // tail) by how far it still has to come.
+      const back = (1 - presence) * (total + SLIDE_CLEAR);
+      const from = -back;
+      const to = total - back;
+      this.pushSlidAt(from);
+      if (from < 0 && to > 0) this.pushSlidAt(0);
+      for (let i = 0; i < this.restS.length; i++) {
+        if (this.restS[i] > Math.max(0, from) && this.restS[i] < to) {
+          cx.push(this.restX[i]);
+          cy.push(this.restY[i]);
+        }
+      }
+      this.pushSlidAt(to);
+    } else if (h.ext < 0) {
       // Rearing: draw the head back along the body and up off the rocks.
       const rise = Math.min(1, -h.ext / SNAKE.rear);
       const end = Math.max(0, total - dist * 1.6);
@@ -575,7 +615,10 @@ export class SnakesView {
     for (let i = 0; i < this.meshes.length; i++) {
       const mesh = this.meshes[i];
       const hazard = items[i];
-      mesh.group.visible = hazard !== undefined;
+      // Out of sight while slid out (a snake without a body path has none to slide along: it shows once in).
+      mesh.group.visible =
+        hazard !== undefined &&
+        (hazard.def.body ? Math.max(hazard.presence, hazard.pPresence) > 0 : hazard.presence >= 1);
       if (hazard) mesh.update(hazard, alpha, world.time);
     }
   }
