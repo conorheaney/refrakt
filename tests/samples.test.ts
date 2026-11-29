@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CORE_SAMPLES, SAMPLE_URLS, worldSamples, type SampleName } from '../src/app/audio/samples';
+import { CORE_SAMPLES, SAMPLE_URLS, worldSamples, worldSounds, type SampleName } from '../src/app/audio/samples';
 import { AMBIENCE_TYPES } from '../src/gameplay/ambience/ambienceTypes';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
 
@@ -34,4 +34,13 @@ it("keeps each ambience's recordings with the ambience, under names no other sou
   expect(Object.keys(AMBIENCE_TYPES.fog.samples).sort()).toEqual(
     ['bellToll', 'fogDrone', 'foghornEcho', 'foghornFar', 'whispers'].sort(),
   );
+});
+
+it("keeps a world's core, hazard and ambience recordings while it is played, and no other world's", () => {
+  const sounds = (name: string) => worldSounds(SHIPPED_CAMPAIGN.worlds.find((w) => w.def.name === name)!).sort();
+  expect(sounds('Verdant Hollow')).toEqual(
+    [...CORE_SAMPLES, ...byWorld['Verdant Hollow'], ...Object.keys(AMBIENCE_TYPES.fog.samples)].sort(),
+  );
+  expect(sounds('Outer Space')).toEqual([...CORE_SAMPLES].sort());
+  expect(sounds('Jungle Ruins')).not.toContain('fogDrone');
 });

@@ -89,9 +89,11 @@ export class AudioEngine {
   private ambienceBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private readonly sampleUrls = new Map<string, string>();
-  /** Clips asked for (want), loaded once the context exists; each is fetched only once. */
+  /** Clips asked for (want), loaded once the context exists and sound is on; each is fetched only once. */
   private readonly wanted = new Set<string>();
-  private readonly requested = new Set<string>();
+  /** Clips fetched or being fetched, each with its request's token (a released clip's late arrival is dropped). */
+  private readonly requested = new Map<string, number>();
+  private nextRequest = 0;
   private readonly samples = new Map<string, AudioBuffer>();
   /** Seamless versions of looped samples, built on first use. */
   private readonly loopBuffers = new Map<string, AudioBuffer>();
@@ -190,14 +192,42 @@ export class AudioEngine {
   }
 
   /**
-   * Asks for registered clips to be fetched and decoded: now if audio has started, else as soon as it does.
-   * Each clip is fetched once. Until a clip has loaded, sample() returns false (callers fall back to a
-   * synthesised sound) and a loop asked for with setLoop starts when it arrives.
+   * Asks for registered clips to be fetched and decoded: now if audio has started and sound is on, else as soon
+   * as both are. Each clip is fetched once. Until a clip has loaded, sample() returns false (callers fall back to
+   * a synthesised sound) and a loop asked for with setLoop starts when it arrives.
    */
   want(names: Iterable<string>): void {
     for (const name of names) {
       this.wanted.add(name);
-      if (this.ctx) this.load(name);
+      this.load(name);
+    }
+  }
+
+  /**
+   * Lets go of every clip not in `keep`: no longer wanted, its decoded audio (and seamless loop copy) freed, a
+   * loop of it stopped. Wanted again, it is fetched again. Decoded audio is large (a minute of stereo is about
+   * 23 MB), so only the sounds of the world being played are kept.
+   */
+  retain(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    const names = new Set([...this.wanted, ...this.requested.keys(), ...this.samples.keys()]);
+    for (const name of names) if (!kept.has(name)) this.release(name);
+  }
+
+  private release(name: string): void {
+    this.wanted.delete(name);
+    this.requested.delete(name);
+    this.samples.delete(name);
+    this.loopBuffers.delete(name);
+    const loop = this.loops.get(name);
+    if (loop?.src && loop.gain && this.ctx) {
+      // Out quickly rather than cut off with a click; its wish (vol) stays, for if it is wanted again.
+      const t = this.ctx.currentTime;
+      loop.gain.gain.cancelScheduledValues(t);
+      loop.gain.gain.setTargetAtTime(0.0001, t, 0.05);
+      loop.src.stop(t + 0.3);
+      loop.src = null;
+      loop.gain = null;
     }
   }
 
@@ -209,8 +239,10 @@ export class AudioEngine {
   private load(name: string): void {
     const ctx = this.ctx;
     const url = this.sampleUrls.get(name);
-    if (!ctx || !url || this.requested.has(name)) return;
-    this.requested.add(name);
+    // Muted, nothing is fetched or decoded: the clips wanted by then load when sound comes back on.
+    if (!ctx || !url || this.muted || this.requested.has(name)) return;
+    const token = this.nextRequest++;
+    this.requested.set(name, token);
     fetch(url)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -218,10 +250,15 @@ export class AudioEngine {
       })
       .then((data) => ctx.decodeAudioData(data))
       .then((buffer) => {
+        // Released (and perhaps asked for again) while it was on its way: this copy is no longer wanted.
+        if (this.requested.get(name) !== token) return;
         this.samples.set(name, buffer);
         this.applyLoop(name);
       })
-      .catch((err) => console.warn(`[Audio] sound "${name}" unavailable; using a synthesised fallback.`, err));
+      .catch((err) => {
+        if (this.requested.get(name) === token) this.requested.delete(name);
+        console.warn(`[Audio] sound "${name}" unavailable; using a synthesised fallback.`, err);
+      });
   }
 
   /** Plays a recorded clip on the effects bus. False when it is not loaded (yet), so nothing played. */
@@ -375,6 +412,7 @@ export class AudioEngine {
   toggleMute(): boolean {
     this.muted = !this.muted;
     this.applyVolumes();
+    if (!this.muted) for (const name of this.wanted) this.load(name);
     return this.muted;
   }
 

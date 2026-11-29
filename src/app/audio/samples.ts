@@ -1,4 +1,5 @@
 import type { WorldEntry } from '../../content/campaign';
+import { AMBIENCE_TYPES } from '../../gameplay/ambience/ambienceTypes';
 import refraktEnd from '../../gameplay/refrakt/sfx/refrakt-end.mp3';
 import refraktHum from '../../gameplay/refrakt/sfx/refrakt-hum.mp3';
 import refraktShatter from '../../gameplay/refrakt/sfx/refrakt-shatter.mp3';
@@ -50,4 +51,14 @@ export function worldSamples(world: Pick<WorldEntry, 'hazards'>): SampleName[] {
     if (hazard.kind === 'wisps') for (const name of WISP_SAMPLES) names.add(name);
   }
   return [...names];
+}
+
+/**
+ * Every recording a world can play: the core ones, its hazards' and its ambience's. When one of its levels loads,
+ * these are kept and the rest let go (AudioEngine.retain), so only the world being played holds decoded audio.
+ */
+export function worldSounds(world: Pick<WorldEntry, 'hazards' | 'ambience'>): string[] {
+  const names: string[] = [...CORE_SAMPLES, ...worldSamples(world)];
+  if (world.ambience) names.push(...Object.keys(AMBIENCE_TYPES[world.ambience.kind].samples));
+  return names;
 }

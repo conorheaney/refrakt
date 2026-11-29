@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AudioDirector } from './audio/AudioDirector';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { Music } from './audio/Music';
-import { CORE_SAMPLES, SAMPLE_URLS, WISP_SAMPLES, worldSamples } from './audio/samples';
+import { CORE_SAMPLES, SAMPLE_URLS, WISP_SAMPLES, worldSamples, worldSounds } from './audio/samples';
 import type { Campaign } from '../content/campaign';
 import { Storage, type Settings } from './Storage';
 import { Input } from '../engine/input/Input';
@@ -55,7 +55,15 @@ export class Game {
     this.audio.addSamples(SAMPLE_URLS);
     this.audio.want(CORE_SAMPLES);
     // Each world's hazard sounds load when one of its levels does (the menu demo's too); its ambience loads its own.
-    this.world.events.on('levelLoaded', ({ index }) => this.audio.want(worldSamples(campaign.worldAt(index))));
+    // Every other world's recordings are let go then, so moving between worlds never piles up decoded audio.
+    this.world.events.on('levelLoaded', ({ index }) => {
+      const entry = campaign.worldAt(index);
+      const keep = worldSounds(entry);
+      // Forced on for debugging in a world without them, wisps keep their sounds too.
+      if (this.world.wisps.isForced) keep.push(...WISP_SAMPLES);
+      this.audio.retain(keep);
+      this.audio.want(worldSamples(entry));
+    });
     this.director = new AudioDirector(this.audio, this.world.events);
 
     this.ui = new UI(uiRoot, this.settings, campaign, {
