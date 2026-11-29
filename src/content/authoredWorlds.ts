@@ -5,7 +5,9 @@ import {
   defaultPaddleArea,
   findPaddleLane,
   validateArea,
+  type BallArea,
   type PlayAreas,
+  type Point,
 } from '../gameplay/arena/playAreas';
 import {
   hazardOf,
@@ -63,6 +65,10 @@ export function createWorld(key: string): AuthoredWorld {
   };
 }
 
+function copyPoints(points: readonly Point[]): Point[] {
+  return points.map((p) => ({ x: p.x, y: p.y }));
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a world object.');
   return value as Record<string, unknown>;
@@ -88,10 +94,20 @@ export function validateWorld(value: unknown): AuthoredWorld {
   const world = record(data.world);
   if (world.music !== undefined && !isMusicTrack(world.music)) throw new Error('Unsupported music track.');
   name(world.name);
+  // Kept as validated: only the fields the game reads, so stray keys never reach the simulation or a saved file.
+  let playAreas: PlayAreas | undefined;
   if (data.playAreas !== undefined) {
     const areas = record(data.playAreas);
-    if (areas.ball !== undefined) validateArea(areas.ball, true);
-    if (areas.paddle !== undefined) findPaddleLane(validateArea(areas.paddle), PADDLE.expandedWidth, PADDLE.halfH);
+    playAreas = {};
+    if (areas.ball !== undefined) {
+      const ball = validateArea(areas.ball, true) as BallArea;
+      playAreas.ball = { points: copyPoints(ball.points), radius: ball.radius, drainEdge: ball.drainEdge };
+    }
+    if (areas.paddle !== undefined) {
+      const paddle = validateArea(areas.paddle);
+      findPaddleLane(paddle, PADDLE.expandedWidth, PADDLE.halfH);
+      playAreas.paddle = { points: copyPoints(paddle.points), radius: paddle.radius };
+    }
   }
   const defs = data.hazards !== undefined ? validateHazards(data.hazards) : [];
   // Older files only placed hazards; the world's hazard is the kind they are.
@@ -103,8 +119,8 @@ export function validateWorld(value: unknown): AuthoredWorld {
   // Older files called it weather (`weather`, and before that a name on the world, `world.weather`, with dust's
   // line beside it, `dustLine`); in a tomb with scarab nests its pulses brought the scarabs, on the wait the nests
   // used to keep themselves.
-  const ball = (data.playAreas as PlayAreas | undefined)?.ball ?? defaultBallArea(FIELD);
-  const nests = (data.hazards as HazardDef[] | undefined)?.some((h) => h.kind === 'scarabs');
+  const ball = playAreas?.ball ?? defaultBallArea(FIELD);
+  const nests = defs.some((h) => h.kind === 'scarabs');
   let ambience: AmbienceSettings | undefined;
   const saved = data.ambience ?? data.weather;
   if (saved !== undefined) {
@@ -136,6 +152,10 @@ export function validateWorld(value: unknown): AuthoredWorld {
   else delete result.ambience;
   if (hazard) result.hazard = hazard;
   else delete result.hazard;
+  if (playAreas) result.playAreas = playAreas;
+  // The hazards as validated: upgraded from older names (wisps' `flameColor`), colours normalised, unknown keys
+  // dropped.
+  if (data.hazards !== undefined) result.hazards = defs;
   // Wisps are placed nowhere: a world that names them and has no settings for them gets the defaults.
   if (hazard === 'wisps' && !defs.length) result.hazards = [{ kind: 'wisps' }];
   // Only the world's own hazard can be cued.

@@ -90,6 +90,32 @@ describe('authored world files and persistence', () => {
     expect(validateWorld(legacy)).toEqual(data);
   });
 
+  it('returns hazards and areas as validated: upgraded, normalised, without stray keys', () => {
+    // Review 002 Q2: the checked copies were thrown away and the raw input returned.
+    const blank = createWorld('w');
+    const world = validateWorld({
+      ...blank,
+      hazard: 'wisps',
+      hazards: [{ kind: 'wisps', flameColor: '#CCFCFF', junk: 1 }],
+      playAreas: {
+        ball: {
+          ...blank.playAreas!.ball!,
+          note: 'x',
+          points: blank.playAreas!.ball!.points.map((p) => ({ ...p, z: 1 })),
+        },
+        paddle: { ...blank.playAreas!.paddle!, drainEdge: 0, extra: true },
+      },
+    });
+    expect(world.hazards).toEqual([{ kind: 'wisps', bodyColor: '#ccfcff' }]);
+    expect(world.playAreas).toEqual(blank.playAreas);
+    // Every shipped world reads back as it is stored.
+    for (const shipped of SHIPPED_WORLDS) {
+      const again = validateWorld(shipped);
+      expect(again.hazards, shipped.key).toEqual(shipped.hazards);
+      expect(again.playAreas, shipped.key).toEqual(shipped.playAreas);
+    }
+  });
+
   it('keeps good worlds readable and prevents silent loss of damaged entries', () => {
     const storage = memoryStorage();
     const data = createWorld('good');
