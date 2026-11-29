@@ -3,7 +3,7 @@ import { lerp } from '../../engine/core/math';
 import type { Random } from '../../engine/core/Random';
 import type { GameEvents } from '../events';
 import type { HazardCue } from '../hazards/hazards';
-import type { AmbienceSettings } from './settings';
+import type { AmbienceSettings, SecondsRange } from './settings';
 
 /** By a world's last level, the calm between cycles is this much shorter than on its first. */
 const LAST_LEVEL_WAIT = 0.65;
@@ -16,6 +16,8 @@ const FIRST_WAIT = 0.5;
  *
  *   warning pulse ──(warning s)──▶ action pulse ──(action s)──▶ exit pulse ──(calm s)──▶ warning pulse …
  *   (a foghorn)                    (a fog bank rolls in)         (it thins away)
+ *
+ * Each time is a range, and each cycle picks its own within it (from the ambience stream, so still deterministic).
  *
  * A warning of 0 skips the warning pulse (the action comes straight away); an action of 0 has the exit straight after
  * it. At each pulse it first calls `onCue` (World hands it to the hazards: gameplay/hazards/HazardTriggers.ts), then
@@ -79,20 +81,30 @@ export class AmbienceClock {
     this.untilWarning -= dt;
     if (this.untilWarning > 0) return;
     this.untilWarning = this.wait();
-    if (settings.warning > 0) {
+    const warning = this.pick(settings.warning);
+    if (warning > 0) {
       this.phase = 'warned';
-      this.untilNext = settings.warning;
+      this.untilNext = warning;
       this.onCue('warning');
-      this.events.emit('warningPulse', { kind: settings.kind, warning: settings.warning });
+      this.events.emit('warningPulse', { kind: settings.kind, warning });
     } else this.act(settings);
   }
 
   private act(settings: AmbienceSettings): void {
+    const action = this.pick(settings.action);
     this.phase = 'action';
-    this.untilNext = settings.action;
+    this.untilNext = action;
     this.onCue('action');
-    this.events.emit('actionPulse', { kind: settings.kind, action: settings.action });
-    if (settings.action <= 0) this.exit(settings);
+    this.events.emit('actionPulse', { kind: settings.kind, action });
+    if (action <= 0) this.exit(settings);
+  }
+
+  /**
+   * This cycle's time from a range: anywhere within it, so cycles vary. A range with equal ends is always that long
+   * (drawing nothing from the stream, so a fixed cycle plays exactly as it always has).
+   */
+  private pick([shortest, longest]: SecondsRange): number {
+    return shortest === longest ? shortest : this.rng.range(shortest, longest);
   }
 
   private exit(settings: AmbienceSettings): void {

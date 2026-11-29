@@ -30,8 +30,8 @@ export interface AmbienceInfo {
    * gets these too.
    */
   readonly calm: readonly [number, number];
-  readonly warning?: number;
-  readonly action?: number;
+  readonly warning?: readonly [number, number];
+  readonly action?: readonly [number, number];
   /** The paths a world starts with when it picks this ambience (`ball` is its ball area). */
   defaultPaths(ball: BallArea): AmbiencePath[];
   /** Settings a world can give this ambience in the editor (its colour, how thick it is); none if absent. */

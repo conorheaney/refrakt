@@ -15,16 +15,21 @@ export interface AmbienceSettings {
   /**
    * The ambience cycle (gameplay/ambience/AmbienceClock.ts), in seconds, counting only while the ball is in play:
    * a warning pulse (a foghorn), `warning` later the action pulse (a fog bank rolling in), `action` later the exit
-   * pulse (the bank thinning away), then `calm` (shortest and longest; up to a third shorter by a world's last
-   * level) until the next warning. `warning` 0: no warning, the action comes straight away. `action` 0: it is over
-   * in a moment (a gust, a lightning strike). Hazards respond to the three pulses as the world asks (`hazardCues`).
+   * pulse (the bank thinning away), then `calm` (up to a third shorter by a world's last level) until the next
+   * warning. Each is a range, shortest and longest: every cycle picks its own times within them, so the sequence
+   * varies and is harder to predict (equal ends: always that long). `warning` 0: no warning, the action comes
+   * straight away. `action` 0: it is over in a moment (a gust, a lightning strike). Hazards respond to the three
+   * pulses as the world asks (`hazardCues`).
    */
-  readonly calm: readonly [number, number];
-  readonly warning: number;
-  readonly action: number;
+  readonly calm: SecondsRange;
+  readonly warning: SecondsRange;
+  readonly action: SecondsRange;
   /** Its own settings (AmbienceInfo.options), by key; any left out are at their defaults. */
   readonly options?: Readonly<Record<string, string | number>>;
 }
+
+/** Shortest and longest, seconds. */
+export type SecondsRange = readonly [number, number];
 
 /** The value of option `key` of this ambience: as saved, or its default. */
 export function ambienceOption(settings: AmbienceSettings, key: string): string | number {
@@ -75,7 +80,13 @@ export const ACTION_MAX = 60;
 export function defaultAmbience(kind: AmbienceKind, ball: BallArea, keep?: AmbienceSettings): AmbienceSettings {
   const info = AMBIENCES[kind];
   const paths = keep?.paths.length ? keep.paths.slice(0, info.paths.max) : info.defaultPaths(ball);
-  return { kind, paths, calm: [...info.calm], warning: info.warning ?? 0, action: info.action ?? 0 };
+  return {
+    kind,
+    paths,
+    calm: [...info.calm],
+    warning: [...(info.warning ?? [0, 0])],
+    action: [...(info.action ?? [0, 0])],
+  };
 }
 
 /** Why a world can't be played with this ambience yet (empty when it can), as a status-line phrase. */
@@ -93,29 +104,28 @@ export function validateAmbience(value: unknown): AmbienceSettings {
   if (!Array.isArray(data.paths) || data.paths.length > info.paths.max)
     throw new Error(`${info.label} takes at most ${info.paths.max} path${info.paths.max === 1 ? '' : 's'}.`);
   const paths = data.paths.map(validatePath);
-  // Older files: `every` for the calm and `lead` for the warning (the action then the ambience's usual length).
-  const calm = data.calm ?? data.every;
-  const [shortest, longest] = CALM_SECONDS;
-  if (
-    !Array.isArray(calm) ||
-    calm.length !== 2 ||
-    !calm.every((s) => typeof s === 'number' && Number.isFinite(s) && s >= shortest && s <= longest) ||
-    calm[0] > calm[1]
-  )
-    throw new Error(`The calm must last ${shortest}-${longest} seconds, the shortest first.`);
-  const seconds = (value: unknown, fallback: number, max: number, what: string): number => {
-    if (value === undefined) return fallback;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max)
-      throw new Error(`The ${what} must last 0-${max} seconds.`);
-    return value;
+  // Older files: `every` for the calm and `lead` for the warning (the action then the ambience's usual length); a
+  // single number for a warning or action is that many seconds every time.
+  const range = (value: unknown, fallback: SecondsRange, [low, high]: SecondsRange, what: string): [number, number] => {
+    if (value === undefined) return [fallback[0], fallback[1]];
+    const pair = typeof value === 'number' ? [value, value] : value;
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      !pair.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= low && n <= high) ||
+      pair[0] > pair[1]
+    )
+      throw new Error(`The ${what} must last ${low}-${high} seconds, the shortest first.`);
+    return [pair[0] as number, pair[1] as number];
   };
-  const warning = seconds(data.warning ?? data.lead, 0, WARNING_MAX, 'warning');
-  const action = seconds(data.action, info.action ?? 0, ACTION_MAX, 'action');
+  const calm = range(data.calm ?? data.every, info.calm, CALM_SECONDS, 'calm');
+  const warning = range(data.warning ?? data.lead, [0, 0], [0, WARNING_MAX], 'warning');
+  const action = range(data.action, info.action ?? [0, 0], [0, ACTION_MAX], 'action');
   const options = validateOptions(data.kind, data.options);
   return {
     kind: data.kind,
     paths,
-    calm: [calm[0] as number, calm[1] as number],
+    calm,
     warning,
     action,
     ...(options ? { options } : {}),

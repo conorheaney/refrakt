@@ -49,7 +49,7 @@ export function ambienceHarness<K extends AmbienceKind>(kind: K) {
 
 /** Its usual settings, with these paths. */
 export function settings(kind: AmbienceKind, paths: AmbienceSettings['paths']): AmbienceSettings {
-  return { kind, paths, calm: [...AMBIENCES[kind].calm], warning: 0, action: 0 };
+  return { kind, paths, calm: [...AMBIENCES[kind].calm], warning: [0, 0], action: [0, 0] };
 }
 
 /** Whether (x, y) lies on the polyline through `points` (straight segments, as a line with no curve). */

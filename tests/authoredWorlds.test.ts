@@ -195,7 +195,7 @@ describe('authored world files and persistence', () => {
     const data = createWorld('snowy');
     data.levels = data.levels.map((level) => ({ ...level, rows: ['1............'] }));
     expect(isPlayable(data)).toBe(true);
-    const snow: AmbienceSettings = { kind: 'snow', paths: [], calm: [24, 40], warning: 0, action: 0 };
+    const snow: AmbienceSettings = { kind: 'snow', paths: [], calm: [24, 40], warning: [0, 0], action: [0, 0] };
     data.ambience = snow;
     expect(isPlayable(data)).toBe(false);
     expect(playProblems(data)).toBe('no snow line drawn');
@@ -252,7 +252,7 @@ describe('authored world files and persistence', () => {
     };
     const nest = { kind: 'scarabs', x: -16, y: -9.2 };
     const dust = old({ weather: 'dust' }, { dustLine: lintel, hazards: [nest] });
-    expect(dust.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: 0, action: 0 });
+    expect(dust.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: [0, 0], action: [0, 0] });
     expect(dust.hazardCues).toEqual({ scarabs: { action: 'swarm' } });
     expect((dust as unknown as Record<string, unknown>).dustLine).toBeUndefined();
     // Without nests the tomb pulses on its own; without a line it gets the usual one.
@@ -263,7 +263,7 @@ describe('authored world files and persistence', () => {
       {},
       { hazards: [nest], weather: { kind: 'dust', paths: [lintel], every: [14, 22], releases: ['scarabs'] } },
     );
-    expect(listed.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: 0, action: 0 });
+    expect(listed.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: [0, 0], action: [0, 0] });
     expect((listed as unknown as Record<string, unknown>).weather).toBeUndefined();
     expect(listed.hazardCues).toEqual({ scarabs: { action: 'swarm' } });
     // Cued by a "storm" or a "pulse", as older files saved it: the scarabs swarm on each action.

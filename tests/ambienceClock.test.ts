@@ -23,11 +23,11 @@ const SNOW: AmbienceSettings = {
     },
   ],
   calm: [20, 30],
-  warning: 0,
-  action: 0,
+  warning: [0, 0],
+  action: [0, 0],
 };
 /** The same with a full cycle: a 4 s warning and a 10 s action. */
-const CYCLE: AmbienceSettings = { ...SNOW, warning: 4, action: 10 };
+const CYCLE: AmbienceSettings = { ...SNOW, warning: [4, 4], action: [10, 10] };
 
 /** A hazard recording what it is asked to do on each cue. */
 function cueable(): HazardSystem & { done: HazardResponse[] } {
@@ -52,11 +52,13 @@ function run(settings: AmbienceSettings, seconds: number, live: (t: number) => b
   const clock = new AmbienceClock(new Random(4), events, (cue) => cues.push([cue, t]));
   const at = { warning: [] as number[], action: [] as number[], exit: [] as number[] };
   events.on('warningPulse', ({ warning }) => {
-    expect(warning).toBe(settings.warning);
+    expect(warning).toBeGreaterThanOrEqual(settings.warning[0]);
+    expect(warning).toBeLessThanOrEqual(settings.warning[1]);
     at.warning.push(t);
   });
   events.on('actionPulse', ({ action }) => {
-    expect(action).toBe(settings.action);
+    expect(action).toBeGreaterThanOrEqual(settings.action[0]);
+    expect(action).toBeLessThanOrEqual(settings.action[1]);
     at.action.push(t);
   });
   events.on('exitPulse', () => at.exit.push(t));
@@ -103,6 +105,24 @@ describe('ambience cycle', () => {
     }
     // The hazards hear each pulse as it comes, in order.
     expect(cues.slice(0, 6).map(([cue]) => cue)).toEqual(['warning', 'action', 'exit', 'warning', 'action', 'exit']);
+  });
+
+  it('picks each cycle its own warning and action times within their ranges, so cycles vary', () => {
+    const { at } = run({ ...SNOW, warning: [2, 6], action: [8, 14] }, 1500);
+    const warnings = at.action.map((t, i) => t - at.warning[i]);
+    const actions = at.exit.map((t, i) => t - at.action[i]);
+    expect(warnings.length).toBeGreaterThan(10);
+    for (const w of warnings) {
+      expect(w).toBeGreaterThanOrEqual(2 - SIM.step);
+      expect(w).toBeLessThanOrEqual(6 + SIM.step);
+    }
+    for (const a of actions) {
+      expect(a).toBeGreaterThanOrEqual(8 - SIM.step);
+      expect(a).toBeLessThanOrEqual(14 + SIM.step);
+    }
+    // Spread across the ranges, not one value.
+    expect(Math.max(...warnings) - Math.min(...warnings)).toBeGreaterThan(2);
+    expect(Math.max(...actions) - Math.min(...actions)).toBeGreaterThan(3);
   });
 
   it('keeps the same calm as with no warning or action, and moves on only while the ball is in play', () => {
@@ -163,7 +183,17 @@ describe('ambience cycle', () => {
 
 describe('ambience cycle settings', () => {
   it('are a calm range and warning and action times, within limits', () => {
-    expect(validateAmbience({ ...SNOW, warning: 4.5, action: 12 })).toMatchObject({ warning: 4.5, action: 12 });
+    expect(validateAmbience({ ...SNOW, warning: [2, 4.5], action: [12, 20] })).toMatchObject({
+      warning: [2, 4.5],
+      action: [12, 20],
+    });
+    // A single number is that long every time.
+    expect(validateAmbience({ ...SNOW, warning: 4.5, action: 12 })).toMatchObject({
+      warning: [4.5, 4.5],
+      action: [12, 12],
+    });
+    expect(() => validateAmbience({ ...SNOW, warning: [5, 3] })).toThrow(/warning/);
+    expect(() => validateAmbience({ ...SNOW, action: [0, 61] })).toThrow(/action/);
     for (const warning of [-1, 31, Number.NaN, '4'])
       expect(() => validateAmbience({ ...SNOW, warning })).toThrow(/warning/);
     for (const action of [-1, 61, '4']) expect(() => validateAmbience({ ...SNOW, action })).toThrow(/action/);
@@ -173,11 +203,15 @@ describe('ambience cycle settings', () => {
 
   it('read older files: `every` as the calm, `lead` as the warning, the action as the ambience usually has it', () => {
     const { kind, paths } = SNOW;
-    expect(validateAmbience({ kind, paths, every: [12, 18] })).toMatchObject({ calm: [12, 18], warning: 0, action: 0 });
+    expect(validateAmbience({ kind, paths, every: [12, 18] })).toMatchObject({
+      calm: [12, 18],
+      warning: [0, 0],
+      action: [0, 0],
+    });
     expect(validateAmbience({ kind: 'fog', paths, every: [10, 24], lead: 4 })).toMatchObject({
       calm: [10, 24],
-      warning: 4,
-      action: 18,
+      warning: [4, 4],
+      action: [18, 18],
     });
   });
 

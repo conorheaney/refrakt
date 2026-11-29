@@ -482,8 +482,14 @@
       10,
       24
     ],
-    "warning": 4,
-    "action": 18,
+    "warning": [
+      4,
+      4
+    ],
+    "action": [
+      18,
+      18
+    ],
     "options": {
       "minThickness": 0.05,
       "maxThickness": 0.15,

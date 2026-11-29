@@ -31,8 +31,8 @@ export const FOG: AmbienceInfo = {
   },
   calm: [26, 44],
   // The foghorn, then the bank: in over BANK.rise, lingering, thinning away over BANK.fall after the exit.
-  warning: 4,
-  action: 18,
+  warning: [4, 4],
+  action: [18, 18],
   options: [
     { key: 'color', label: 'Colour', type: 'color', default: FOG_COLOR },
     // Between fog banks, and in a full one: from no fog at all to almost none of the scene showing. A new world's

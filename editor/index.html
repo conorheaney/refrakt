@@ -91,9 +91,9 @@
       <p class="hint" id="ambience-none">This world has no ambience: choose one in World settings (⋯).</p>
       <div id="ambience-settings">
         <div class="control-rows">
-          <label title="Quiet time from one cycle's exit to the next warning, on the first level; up to a third shorter by the tenth. Counts only while the ball is in play.">Calm<span class="inputs"><input id="ambience-calm-min" type="number" aria-label="Shortest calm, seconds" /> – <input id="ambience-calm-max" type="number" aria-label="Longest calm, seconds" /> s</span></label>
-          <label title="From the warning pulse (fog: the foghorn) to the action. 0: no warning, the action comes straight away.">Warning<span class="inputs"><input id="ambience-warning" type="number" aria-label="Warning time, seconds" /> s</span></label>
-          <label title="From the action pulse (fog: the bank rolling in) to the exit pulse (it thinning away). 0: over in a moment. The hazard can respond to each pulse (Hazard in the design menu).">Action<span class="inputs"><input id="ambience-action" type="number" aria-label="Action time, seconds" /> s</span></label>
+          <label title="Quiet time from one cycle's exit to the next warning, shortest and longest: each cycle picks its own. Up to a third shorter by the tenth level. Every time counts only while the ball is in play.">Calm<span class="inputs"><input id="ambience-calm-min" type="number" aria-label="Shortest calm, seconds" /> – <input id="ambience-calm-max" type="number" aria-label="Longest calm, seconds" /> s</span></label>
+          <label title="From the warning pulse (fog: the foghorn) to the action, shortest and longest: each cycle picks its own. 0 – 0: no warning, the action comes straight away.">Warning<span class="inputs"><input id="ambience-warning-min" type="number" aria-label="Shortest warning, seconds" /> – <input id="ambience-warning-max" type="number" aria-label="Longest warning, seconds" /> s</span></label>
+          <label title="From the action pulse (fog: the bank rolling in) to the exit pulse (it thinning away), shortest and longest: each cycle picks its own. 0 – 0: over in a moment. The hazard can respond to each pulse (Hazard in the design menu).">Action<span class="inputs"><input id="ambience-action-min" type="number" aria-label="Shortest action, seconds" /> – <input id="ambience-action-max" type="number" aria-label="Longest action, seconds" /> s</span></label>
           <div id="ambience-options"></div>
         </div>
         <div class="hazard-paths">

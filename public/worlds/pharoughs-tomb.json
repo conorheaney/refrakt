@@ -466,8 +466,14 @@
       14,
       22
     ],
-    "warning": 0,
-    "action": 0
+    "warning": [
+      0,
+      0
+    ],
+    "action": [
+      0,
+      0
+    ]
   },
   "hazardCues": {
     "scarabs": {

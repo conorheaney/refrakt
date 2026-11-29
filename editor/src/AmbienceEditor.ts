@@ -89,12 +89,15 @@ export class AmbienceEditor {
     const [shortest, longest] = CALM_SECONDS;
     for (const id of ['ambience-calm-min', 'ambience-calm-max'])
       Object.assign(el<HTMLInputElement>(id), { min: String(shortest), max: String(longest), step: '1' });
-    for (const [id, max] of [
-      ['ambience-warning', WARNING_MAX],
-      ['ambience-action', ACTION_MAX],
+    for (const [name, max] of [
+      ['warning', WARNING_MAX],
+      ['action', ACTION_MAX],
     ] as const) {
-      el(id).addEventListener('change', () => this.setCycle());
-      Object.assign(el<HTMLInputElement>(id), { min: '0', max: String(max), step: '0.5' });
+      for (const end of ['min', 'max']) {
+        const id = `ambience-${name}-${end}`;
+        el(id).addEventListener('change', () => this.setCycle());
+        Object.assign(el<HTMLInputElement>(id), { min: '0', max: String(max), step: '0.5' });
+      }
     }
   }
 
@@ -159,13 +162,15 @@ export class AmbienceEditor {
     const ambience = this.getData().ambience;
     if (!ambience) return;
     const number = (id: string): number => Number(el<HTMLInputElement>(id).value);
-    const calm = [number('ambience-calm-min'), number('ambience-calm-max')];
-    const warning = number('ambience-warning');
-    const action = number('ambience-action');
+    const range = (name: string) => [number(`ambience-${name}-min`), number(`ambience-${name}-max`)];
+    const calm = range('calm');
+    const warning = range('warning');
+    const action = range('action');
+    const shown = (r: number[]) => (r[0] === r[1] ? `${r[0]}` : `${r[0]}-${r[1]}`);
     try {
       this.commit(
         validateAmbience({ ...ambience, calm, warning, action }),
-        `Cycle: calm ${calm[0]}-${calm[1]} s, warning ${warning} s, action ${action} s.`,
+        `Cycle: calm ${shown(calm)} s, warning ${shown(warning)} s, action ${shown(action)} s.`,
       );
     } catch (error) {
       this.status(error instanceof Error ? error.message : String(error), true);
@@ -199,10 +204,10 @@ export class AmbienceEditor {
       paths.length < info.paths.min
         ? `No ${noun} yet: draw one to play.`
         : `${plural(paths.length)} · ${selected >= 0 ? `${noun} ${selected + 1} selected` : 'nothing selected'}.`;
-    el<HTMLInputElement>('ambience-calm-min').value = String(ambience.calm[0]);
-    el<HTMLInputElement>('ambience-calm-max').value = String(ambience.calm[1]);
-    el<HTMLInputElement>('ambience-warning').value = String(ambience.warning);
-    el<HTMLInputElement>('ambience-action').value = String(ambience.action);
+    for (const name of ['calm', 'warning', 'action'] as const) {
+      el<HTMLInputElement>(`ambience-${name}-min`).value = String(ambience[name][0]);
+      el<HTMLInputElement>(`ambience-${name}-max`).value = String(ambience[name][1]);
+    }
     this.options(ambience, info);
   }
 
