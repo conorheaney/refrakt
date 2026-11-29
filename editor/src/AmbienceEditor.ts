@@ -191,7 +191,7 @@ export class AmbienceEditor {
     el('ambience-settings').hidden = !info;
     // The rest of its settings (colour, thickness) live in the Settings dialog, for an ambience that has any.
     const more = !!info?.options?.length;
-    el('ambience-more').hidden = !more;
+    el('ambience-footer').hidden = !more;
     if (!more) el<HTMLDialogElement>('ambience-dialog').close();
     if (info) el('ambience-dialog-title').textContent = `${this.getData().world.name} · ${info.label}`;
     if (!ambience || !info) {
