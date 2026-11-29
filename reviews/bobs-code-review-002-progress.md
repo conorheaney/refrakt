@@ -1,0 +1,110 @@
+# Code Review #002: progress
+
+How the findings of [`bobs-code-review-002.md`](bobs-code-review-002.md) have been handled since the review.
+Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
+section from here.
+
+**Last updated:** 2026-11-29 (tidy-up, Q8)
+
+File and line references in the review point at commit `c8fd3b0`. Where code has moved, the current location is
+given below.
+
+---
+
+## Status of every finding
+
+| # | Finding | Status | Where |
+|---|---|---|---|
+| S1 | Hazard-specific calls bypass `HazardSystem` | **Done** | `1d78fa9`: paddle lean is paddle physics (`src/gameplay/paddle.ts`; `leanKick` moved to `PADDLE`). `HazardSystem` gained `onPaddleBounce(x)` (scarabs crush with it) and `burdensPaddle` (the paddle view's tint). `WorldContext` lists every hazard instead of exposing the scarabs. `GameView` still names hazards in its handlers: that is S4 |
+| S2 | Simulation logic on the event bus, which swallows errors | **Done** | `f007d10`: an ambience pulse sets off its cued hazards by a direct call (`AmbienceClock`'s `onPulse` → `HazardTriggers.cue`) before `ambiencePulse` goes out for the view. Bob's optional "rethrow in tests" mode was not added |
+| S3 | The editor is one module-level script | **Open** | Extract an `EditorModel` (data, undo/redo, dirty flag, session) to test with Vitest |
+| S4 | `GameView` is a 705-line event switchboard | **Open** | Split into per-element FX modules (`IcicleFx`, `ScarabFx`, `BrickFx`) |
+| P1 | Decoded audio never released; loops keep a second copy | **Done (parts 1–3 and the loop copy); part 4 closed by decision** | `5f0cd0a`: `AudioEngine.retain` keeps only the world being played's recordings (`worldSounds`), a clip released mid-load is dropped when it arrives, and nothing is fetched while muted. `c6e4224`: loops are blended in place and play between `loopStart`/`loopEnd`, with no second copy. Part 4 (mono or shorter ambience beds) declined: the user keeps the current recordings |
+| P2 | Ten lights in every world | **Open: measure first** | Needs GPU timing (`EXT_disjoint_timer_query` or Spector) on Pharoughs Tomb. Ties in with the perf readout follow-up below |
+| P3 | Refrakt rays allocate per ray | **Done** | `3c04c19`: a fixed pool of 256 rays with preallocated colours; the oldest makes way when full; finished rays swap-remove |
+| P4 | Expand's width never settles | **Done** | `0a904f7`: the easing snaps its last 0.001, and a new game resets the width (it was also one of the Q1 carry-overs) |
+| P5 | Dense corner sampling; backgrounds with mipmaps | **Closed by decision** | Adaptive corner samples skipped: it would shift the walls (seeded runs would no longer replay) for ~0.2 ms a frame at most. Background mipmaps kept: dropping them saves ~2.5 MB of GPU memory but would make the backdrop grainy in small windows and at lowered resolution |
+| Q1 | Wisp clock never reset; seeds don't replay | **Done** | `0a904f7`. The new replay test found two more carry-overs: the Expand width (P4) and level loads resetting the old level's hazards, which drew on the hazard random stream. Fixed all three. **Seeded runs differ from before this commit from their second level on** |
+| Q2 | `validateWorld` returns the raw copy | **Done** | `daf4283`: returns the validated hazards (`flameColor` upgraded, colours normalised, unknown keys dropped) and play areas holding only points, radius and drain edge. Shipped worlds read back unchanged |
+| Q3 | Editor outline differs from the walls | **Done** | `4f4515a`: the editor draws play areas from the game's own `areaContour` (new optional `PathGroup.outline`), so a ball area's drain corners show sharp. Editor-only; no game code changed. Gaps closed: 0.23 units in Frozen Sanctuary, 0.14 in Pharoughs Tomb, 0.11 in Jungle Ruins |
+| Q4 | Helper Vite servers watch `.tmp/` | **Done** | `0f212a4`: `watch: null` on the validator servers. World-store check ~26–50 s → ~3 s |
+| Q5 | Event-bus re-entrancy | **Done** | `f007d10`: subscribing and unsubscribing replace the handler list (copy-on-write), so a dispatch runs over the list as it began. Emitting allocates nothing. `tests/eventBus.test.ts` |
+| Q6 | Template-arena assumptions | **Open** | Snake bite shoves towards x = 0; stereo pan scales by `FIELD.halfWidth`; wisp bounds default to ±14. All shipped lanes are roughly centred, so nothing fails today |
+| Q7 | Developer readout ships to players | **Closed by decision** | The user keeps the "Frame ms" readout visible. Follow-up below: tidy the HUD and expand the readout |
+| Q8 | Stale comments and dead code | **Done** | `48e22fe`: removed `Music.beat` and its kick ring, `WispView.dispose`, `heartSvg`, `setSurfaceGlow`; dropped `UI.setLevel`'s name and `BrickView.colorOf`'s time; fixed the orphaned and stacked doc comments; removed the editor's `eslint-disable` line (oxlint is clean without it). Bob's note on 001's stale tracker: corrected in `bobs-code-review-001-progress.md` |
+| Q9 | Gaps in tests and verification | **Done (tooling); editor model open** | `0f212a4`: `npm run verify` (Prettier, oxlint, type-check, tests, world-store check, build into `.tmp/verify-dist`, ~26 s) and `npm run smoke` (the editor browser test, now building into `.tmp/` itself, never `dist/`). Q1 and Q2 regression tests added. Unit tests for the editor wait on S3 |
+
+New tests since the review: replay of every shipped world on a reused `World` (`tests/world.test.ts`), the
+`validateWorld` upgrade (`tests/authoredWorlds.test.ts`), `tests/audioEngine.test.ts`, `tests/eventBus.test.ts`,
+`tests/refraktFx.test.ts`, and `worldSounds` (`tests/samples.test.ts`).
+
+---
+
+## How refactors were checked
+
+Every change that should not alter play (S1, S2, Q5) was checked with a **fingerprint**: a temporary Vitest file
+runs 28 three-minute autopilot games (each shipped world, levels 3 and 9, two seeds), hashing every step's score,
+lives, level, paddle (x, width, lean, tilt, shove), balls, scarabs and wisps, plus the order events fire in. It is
+recorded before the change and compared after; then the change is deliberately broken to confirm the fingerprint
+notices (6 runs changed each time: the ones that meet scarabs, or where pulses bring wisps and scarabs). The
+Refrakt ray pool (P3) was checked the same way at the view level: every drawn ray on 600 frames of a scripted
+Refrakt, compared order-free.
+
+The fingerprint relies on Q1: seeds now replay exactly, on a fresh or a reused `World`.
+
+---
+
+## Behaviour changes
+
+- **Seeded runs (`0a904f7`).** Level loads no longer draw on the hazard random stream for the outgoing level's
+  hazards, so a seed plays differently from before this commit from its second level on. Normal play is
+  unaffected.
+- **Audio (`5f0cd0a`).** Coming back to a world fetches and decodes its recordings again; in Verdant Hollow the fog
+  drone can be silent for a moment while it does. Muted, nothing loads until sound is back on.
+- **Loops (`c6e4224`).** Same sound, no second copy. The seam was measured in the browser (the jump where the fog
+  drone wraps is no bigger than an ordinary step between neighbouring samples) but still deserves a listen in play.
+- **Editor (`4f4515a`).** A ball area's drain corners are drawn sharp. After splitting the floor, the far floor
+  corner on the non-drain piece shows rounded, as it always played.
+
+---
+
+## Known follow-ups
+
+- **HUD and perf readout (user, 2026-11-29).** Tidy up the HUD and expand the in-game performance readout (keep it
+  visible). Ideas: fps, GPU time (the same timer query P2 needs), the `ResolutionGovernor` scale, simulation steps
+  per frame, a small frame-time graph.
+- **More wall segments.** The reshaped ball areas (`1c10e87`) added corner rounding to Verdant Hollow and Volcanic
+  Forge, each rounded corner becoming 12 segments: Verdant Hollow 70 → 782 segments, Volcanic Forge 49 → 600. Still
+  cheap in play (below), but the test suite slowed enough that the Forest arch corner test needed a 15 s limit
+  (`303437d`). If segment counts keep growing, revisit P5's adaptive corner samples or bucket segments by x.
+
+---
+
+## Measurements
+
+Cost of `World.step` with one ball, after the reshaped areas (`1c10e87`): one run of 6,000 steps on level 3 with
+an autopilot. Absolute numbers vary between runs on this machine.
+
+| World | Wall segments | µs per step |
+|---|---|---|
+| Outer Space | 12 | 9.2 |
+| Verdant Hollow | 782 | 29.1 |
+| Pharoughs Tomb | 496 | 15.4 |
+| Frozen Sanctuary | 795 | 16.6 |
+| Sunken Citadel | 49 | 7.1 |
+| Volcanic Forge | 600 | 8.9 |
+| Jungle Ruins | 1,276 | 13.9 |
+
+Decoded audio held (estimates: length × 48 kHz × 2 channels × 4 bytes): Verdant Hollow, the largest, went from
+about 75 MB (with loop copies, and never released) to about 47 MB, held only while one of its levels is loaded.
+Before `5f0cd0a`, browsing every world in the menu held about 150 MB for the rest of the session.
+
+World-store check (`node --test tools/world-store.check.mjs`): 26–50 s → ~3 s (`0f212a4`).
+
+---
+
+## Suggested order for what's left
+
+1. Q6: hazards centred on the paddle lane, stereo pan by the drawn area (small).
+2. P2 with the perf readout follow-up: add GPU timing to the readout, then decide on the lights.
+3. S4, then S3: split `GameView`, extract the editor model. Before the next hazard or ambience is added.

@@ -21,7 +21,7 @@ are given below where they matter.
 | S3 | No common hazard interface | **Done** | `e926974`: `HazardSystem`; `World.hazards` renamed `World.snakes` |
 | S4 | Two implementations of ball vs polygon arena | **Done** | `bca75b0`: one `PolygonBoundary` (`src/gameplay/arena/boundary.ts`); every world uses its drawn areas, no fallbacks |
 | S5 | `Game` mixes composition root and game-feel logic | **Done** | Pointer control moved into `PointerDriver` (`src/gameplay/PointerDriver.ts`); `tests/smoothness.test.ts` now drives the real class instead of a copy. Then the states, timing, steering and gameplay-event handling moved into `GameFlow` (`src/app/GameFlow.ts`), which reaches the view, HUD, sound, input and storage only through small interfaces; `Game` is now just the composition root and frame loop. See the `PaddleDriver` follow-up below |
-| S6 | Ad-hoc view-to-audio callbacks | **Done** | `8adaaac`: typed `ViewEvents` on `GameView.events` (`src/app/viewEvents.ts`); `AudioDirector` subscribes itself. Per-frame events reuse their payloads |
+| S6 | Ad-hoc view-to-audio callbacks | **Done** | `8adaaac`: typed `ViewEvents` on `GameView.events` (`src/app/viewEvents.ts`); `AudioDirector` subscribes itself. Per-frame events reuse their payloads. *Later superseded:* `ViewEvents` was removed in `8bab2fe`; ambiences now play their own sound (`AmbienceContext.audio`) |
 | S7 | Launch options parsed in many places | **Done** | `parseLaunchOptions` (`src/app/launchOptions.ts`) reads the URL once in `main.ts`; `Game` and `GameView` take the options |
 | S8 | Per-world arena settings ignored | **Done** | `bca75b0`: walls and paddle lane from the drawn areas. Then: flying scarabs, debris, floor bursts, confetti and popups use the drawn area and paddle lane. Tomb dust: `44b0eec` wrongly moved its origin from the painted lintel to 1.15 below the ball area's top (1.4 units too low in Pharoughs Tomb); it now pours from an explicit dust line drawn in the editor, and Pharoughs Tomb's line restores the lintel height. What still reads the template arena is listed under follow-ups |
 | P1 | Drawn ball area slow and allocating | **Done** | `bca75b0`: see measurements below |
@@ -30,7 +30,7 @@ are given below where they matter.
 | P4 | Small per-frame allocations | **Closed: measured, not needed** | Profiled 2026-11-26. Simulation: under 0.2 KB of garbage per step with 24 balls. Real game in the browser (Tomb, Jungle Ruins, Outer Space, up to 24 balls): about 1 KB per frame, almost all inside three.js, roughly 50 KB/s at 60 fps, which the browser collects in well under a millisecond every few seconds. Bob's spots (brick colour array, icicle `filter()`, event payloads) are too small to show; reusing event payloads would add a source of bugs for no measurable gain. Only remaining note: the reduced-motion `matchMedia` lookup runs every frame in the Tomb (tiny) |
 | P5 | Resolution scaling never recovers | **Done** | `ResolutionGovernor` (`src/engine/render/ResolutionGovernor.ts`): steps back up after 4 windows at 57 fps or more, and stops stepping up if a raise is soon followed by a drop (no flip-flopping). Tested in `tests/resolutionGovernor.test.ts` |
 | P6 | All assets loaded and decoded at boot | **Done** | `cc3a9b3`: recorded sounds load per world (the four Refrakt sounds when audio starts; weather and hazard sounds when one of a world's levels loads), not all 14 (5.5 MB) on the first click. `b1d17f1`: the Refrakt sounds and the stone gate are 192 kbps MP3s instead of WAVs (2.3 MB to 0.53 MB). Then: each world's uploaded background is decoded when the world is first shown, and only the world on screen keeps its texture on the GPU (`BackdropCache`, `src/app/backdrops.ts`; about 7.5 MB each, six worlds); plain dark shows for the moment it decodes. World files are validated once (`buildCampaign` no longer re-validates). The world files themselves (1.47 MB, mostly base64 images) still download at boot: splitting the images out is a world-format change, left for later |
-| P7 | Floor reflection re-renders everything | **Closed: not applicable** | The reflective floor is part of the built-in Space scenery, which is hidden whenever a world has an uploaded background. Six of the seven shipped worlds have one and Verdant Hollow uses the Forest scenery, so the second render never runs in the shipped game (only in an image-less Space world, such as a new one in the editor). Worth revisiting only if a shipped world goes back to the built-in Space scenery |
+| P7 | Floor reflection re-renders everything | **Closed: not applicable** | The reflective floor is part of the built-in Space scenery, which is hidden whenever a world has an uploaded background. Six of the seven shipped worlds have one and Verdant Hollow uses the Forest scenery, so the second render never runs in the shipped game (only in an image-less Space world, such as a new one in the editor). Worth revisiting only if a shipped world goes back to the built-in Space scenery. *Later:* the Space and Forest scenery and the reflector were deleted in `680d825` |
 | P8 | Brute-force brick checks | **Closed: measured, not needed** | Profiled 2026-11-26: the fullest shipped level (117 bricks, Verdant Hollow) with the 24-ball maximum takes 0.19 ms per simulation step, about 0.4 ms of a 16.7 ms frame (0.05 ms per step with one ball). A grid lookup would be faster but not noticeably |
 | P9 | No dispose or context-loss handling | **Partly done** | WebGL context loss pauses the game and stops drawing; on restore the game resizes and redraws (checked in a real browser with `WEBGL_lose_context`). Listener cleanup / `dispose()` deliberately left out: one game per page, nothing needs it yet |
 | Q1 | `TrapGuard` never reset | **Fixed** | `f61fa46` |
@@ -77,6 +77,10 @@ Sanctuary and Jungle Ruins, which have the most complex areas.
 
 **What still reads the template arena (by design).** Each world keeps a template arena from Space or Forest
 (`world.field`). After S8, these are the only uses left, and none should follow the drawn areas:
+
+*Later (noted in review 002):* `680d825` removed the per-world templates: every world now shares one arena
+(`FIELD`), camera and scenery, and `CameraRig` and the scenery no longer read `world.field` (`src/themes/scenery/`
+holds only `Environment.ts`). What still assumes the shared arena is tracked as review 002 Q6.
 
 | Where | What it does | Why it stays |
 |---|---|---|
@@ -141,4 +145,4 @@ one run). Absolute numbers vary between runs on this machine, so compare within 
 
 Review 001 is finished (2026-11-26), and `PaddleDriver` is done.
 
-1. A fresh review (002).
+1. A fresh review (002): done, see `bobs-code-review-002.md` and `bobs-code-review-002-progress.md`.
