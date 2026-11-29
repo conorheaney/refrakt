@@ -39,7 +39,7 @@ export const FOG: AmbienceInfo = {
     // fog is clear between banks, and a bank brings a light mist.
     {
       key: 'minThickness',
-      label: 'Min thickness',
+      label: 'Calm thickness',
       type: 'range',
       min: 0,
       max: FOG_THICKEST,
@@ -50,7 +50,7 @@ export const FOG: AmbienceInfo = {
     },
     {
       key: 'maxThickness',
-      label: 'Max thickness',
+      label: 'Bank thickness',
       type: 'range',
       min: 0,
       max: FOG_THICKEST,

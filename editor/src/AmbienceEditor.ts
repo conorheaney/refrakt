@@ -180,23 +180,25 @@ export class AmbienceEditor {
     if (!active) return;
     const ambience = this.getData().ambience;
     const info = ambience && AMBIENCES[ambience.kind];
-    el('ambience-name').textContent = info ? `· ${info.label}` : '';
+    el('ambience-title').textContent = info ? info.label : 'Ambience';
+    el('ambience-none').hidden = !!info;
     el('ambience-settings').hidden = !info;
     if (!ambience || !info) {
       this.optionsFor = null;
-      el('ambience-summary').textContent =
-        'No ambience. Choose one in World settings, then set where it comes from and its cycle here.';
       return;
     }
     const paths = model.path ?? [];
     const noun = info.paths.noun;
+    const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+    el('ambience-paths-title').textContent = `${noun[0].toUpperCase()}${noun.slice(1)}s`;
+    // How to draw them: on hover, like the cycle's explanations.
+    el('ambience-paths-title').title = info.paths.hint;
     el<HTMLButtonElement>('ambience-draw').disabled = paths.length >= info.paths.max;
     el<HTMLButtonElement>('ambience-delete').disabled = selected < 0;
     el('ambience-summary').textContent =
       paths.length < info.paths.min
-        ? `No ${noun} yet: draw one before this world can be played.`
-        : `${paths.length} ${noun}${paths.length === 1 ? '' : 's'} (at most ${info.paths.max})${selected >= 0 ? ` · selected: ${noun} ${selected + 1}` : ''}.`;
-    el('ambience-hint').textContent = info.paths.hint;
+        ? `No ${noun} yet: draw one to play.`
+        : `${plural(paths.length)} · ${selected >= 0 ? `${noun} ${selected + 1} selected` : 'nothing selected'}.`;
     el<HTMLInputElement>('ambience-calm-min').value = String(ambience.calm[0]);
     el<HTMLInputElement>('ambience-calm-max').value = String(ambience.calm[1]);
     el<HTMLInputElement>('ambience-warning').value = String(ambience.warning);
@@ -225,15 +227,17 @@ export class AmbienceEditor {
 
   private optionControl(option: AmbienceOption): HTMLLabelElement {
     const label = document.createElement('label');
-    const value = document.createElement('span');
+    const name = document.createElement('span');
+    const value = document.createElement('small');
     value.dataset.optionValue = option.key;
+    name.append(option.label, value);
     const input = document.createElement('input');
     input.dataset.option = option.key;
     input.type = option.type;
     input.setAttribute('aria-label', option.label);
     if (option.type === 'range')
       Object.assign(input, { min: String(option.min), max: String(option.max), step: String(option.step) });
-    label.append(`${option.label} `, value, input);
+    label.append(name, input);
     const read = (): string | number => (option.type === 'range' ? Number(input.value) : input.value);
     const withValue = (): AmbienceSettings | undefined => {
       const ambience = this.getData().ambience;

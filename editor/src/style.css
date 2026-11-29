@@ -53,9 +53,16 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .layer-panel button { font-size: 18px; }
 .layer-panel label { margin: 13px 0; }
 .layer-panel label:has(input[type=range]) { flex-direction: row; flex-wrap: wrap; align-items: center; }
-/* What the hazard does on each pulse of the ambience cycle: one compact row each. */
-.hazard-cues label { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
-.hazard-cues select { width: 58%; }
+/* A panel's main controls (the ambience's cycle and look, the hazard's responses): one compact row each, the name
+   on the left and the control on the right. */
+.control-rows label { display: grid; grid-template-columns: 9.5em 1fr; align-items: center; gap: 10px; margin: 8px 0; }
+.control-rows label > span:first-child { display: flex; justify-content: space-between; gap: 6px; }
+.control-rows .inputs { display: flex; align-items: center; gap: 6px; }
+.control-rows .inputs input { width: 70px; padding: 7px 8px; }
+.control-rows select { width: 100%; }
+.control-rows input[type=range] { width: 100%; }
+.control-rows input[type=color] { justify-self: start; }
+.control-rows small { color: #8ea8ba; }
 .layer-panel details { margin-top: 8px; }
 .pulse-every { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 19px; color: #bad1e0; }
 .pulse-every input { width: 70px; padding: 7px 8px; }
