@@ -86,8 +86,10 @@ export class AmbienceEditor {
     el('ambience-delete').addEventListener('click', () => this.tool.removeSelected());
     el('ambience-reset').addEventListener('click', () => this.resetPaths());
     el('ambience-more').addEventListener('click', () => el<HTMLDialogElement>('ambience-dialog').showModal());
-    for (const id of ['ambience-calm-min', 'ambience-calm-max'])
+    for (const id of ['ambience-calm-min', 'ambience-calm-max']) {
       el(id).addEventListener('change', () => this.setCycle());
+      el(id).addEventListener('input', () => this.previewCycle());
+    }
     const [shortest, longest] = CALM_SECONDS;
     for (const id of ['ambience-calm-min', 'ambience-calm-max'])
       Object.assign(el<HTMLInputElement>(id), { min: String(shortest), max: String(longest), step: '1' });
@@ -98,6 +100,7 @@ export class AmbienceEditor {
       for (const end of ['min', 'max']) {
         const id = `ambience-${name}-${end}`;
         el(id).addEventListener('change', () => this.setCycle());
+        el(id).addEventListener('input', () => this.previewCycle());
         Object.assign(el<HTMLInputElement>(id), { min: '0', max: String(max), step: '0.5' });
       }
     }
@@ -163,15 +166,30 @@ export class AmbienceEditor {
     );
   }
 
+  /** The cycle's times (calm, warning, action) as the panel has them. */
+  private cycleInputs(): { calm: number[]; warning: number[]; action: number[] } {
+    const number = (id: string): number => Number(el<HTMLInputElement>(id).value);
+    const range = (name: string) => [number(`ambience-${name}-min`), number(`ambience-${name}-max`)];
+    return { calm: range('calm'), warning: range('warning'), action: range('action') };
+  }
+
+  /** While a time is being typed: the timeline follows it (once it makes a valid cycle), before it is saved. */
+  private previewCycle(): void {
+    const ambience = this.getData().ambience;
+    if (!ambience) return;
+    try {
+      const next = validateAmbience({ ...ambience, ...this.cycleInputs() });
+      drawCycleTimeline(el('ambience-timeline'), next, this.getData());
+    } catch {
+      // Not a valid cycle yet (mid-typing): the timeline keeps the last one.
+    }
+  }
+
   /** The cycle's times (calm, warning, action) from the panel. */
   private setCycle(): void {
     const ambience = this.getData().ambience;
     if (!ambience) return;
-    const number = (id: string): number => Number(el<HTMLInputElement>(id).value);
-    const range = (name: string) => [number(`ambience-${name}-min`), number(`ambience-${name}-max`)];
-    const calm = range('calm');
-    const warning = range('warning');
-    const action = range('action');
+    const { calm, warning, action } = this.cycleInputs();
     const shown = (r: number[]) => (r[0] === r[1] ? `${r[0]}` : `${r[0]}-${r[1]}`);
     try {
       this.commit(

@@ -18,13 +18,13 @@
       <div class="intent-picker" role="group" aria-label="Design">
         <select id="intent" aria-label="What you are designing" title="What you are designing: the panel on the left shows its tools"><option value="level" selected>Level</option><option value="arena">Arena</option><option value="ambience">Ambience</option><option value="hazard">Hazard</option></select>
       </div>
-      <div class="level-picker" role="group" aria-label="Level">
-        <button id="level-prev" aria-label="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level">›</button>
-      </div>
       <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
     <section id="level-tools" class="hud-panel layer-panel">
       <h2>Level <span id="level-number"></span></h2>
+      <div class="level-picker" role="group" aria-label="Level">
+        <button id="level-prev" aria-label="Previous level" title="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level" title="Next level">›</button>
+      </div>
       <label>Name<input id="level-name" maxlength="80" /></label>
       <p class="hint" id="level-state"></p>
       <h3>Blocks</h3>

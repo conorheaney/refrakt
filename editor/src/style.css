@@ -26,7 +26,8 @@ header button { padding: 7px 12px; }
 /* The design menu: what is being worked on (Level, Arena, Ambience, Hazard). Set apart so it reads as the main switch. */
 .intent-picker select { width: 190px; padding: 8px 10px; font-size: 19px; font-weight: 600; border-color: #a5e7de99; background: #1b3446e6; }
 .world-picker select { width: 250px; padding: 8px 10px; font-size: 19px; }
-.level-picker select { width: 260px; padding: 8px 10px; font-size: 19px; }
+.level-picker { margin: 4px 0 12px; }
+.level-picker select { flex: 1; min-width: 0; padding: 8px 10px; font-size: 19px; }
 .world-picker button,.level-picker button { padding: 8px 12px; }
 h2 { font-size: 25px; letter-spacing: .04em; font-weight: 600; margin: 0 0 16px; }
 label { display: flex; flex-direction: column; gap: 8px; margin: 17px 0; font-size: 19px; color: #bad1e0; }
@@ -48,8 +49,8 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .segmented button:first-child { border-radius: 7px 0 0 7px; }
 .segmented button:last-child { border-radius: 0 7px 7px 0; }
 .hazard-paths { margin-top: 16px; border-top: 1px solid #84b8d94d; }
-/* The ambience and hazard panels' titles, ruled off from their controls like the sections below them. */
-#ambience-title, #hazard-title { padding-bottom: 12px; border-bottom: 1px solid #84b8d94d; }
+/* Every side panel's title, ruled off from its controls like the sections below it. */
+.layer-panel > h2 { padding-bottom: 12px; border-bottom: 1px solid #84b8d94d; }
 /* A panel's footer (the ambience panel's Settings… button), ruled off below everything else. */
 .panel-footer { margin-top: 16px; padding-top: 16px; border-top: 1px solid #84b8d94d; }
 #hazard-settings { margin-top: 6px; }
@@ -75,6 +76,7 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 body:has(#ambience-timeline:not([hidden])) #status-bar { bottom: calc(var(--timeline-h) + 10px); }
 body:has(#ambience-timeline:not([hidden])) .layer-panel { max-height: calc(100vh - var(--bar-h) - var(--timeline-h) - 84px); }
 .timeline-label { fill: #bad1e0; font-size: 14px; dominant-baseline: middle; }
+.timeline-hazard { font-weight: 600; }
 .timeline-track { stroke: #84b8d933; stroke-width: 1; }
 .timeline-axis { stroke: #84b8d999; stroke-width: 1; }
 .timeline-tick-label { fill: #8ea8ba; font-size: 12px; text-anchor: middle; }
@@ -82,6 +84,7 @@ body:has(#ambience-timeline:not([hidden])) .layer-panel { max-height: calc(100vh
 .timeline-start { stroke: #e8f0fa; stroke-width: 1.5; }
 .timeline-start-label { fill: #bad1e0; font-size: 13px; font-weight: 600; dominant-baseline: middle; }
 .timeline-cue-line { stroke-width: 1.5; stroke-dasharray: 3 3; }
+.timeline-bar-label { fill: #0b1620; font-size: 11px; font-weight: 600; dominant-baseline: middle; pointer-events: none; }
 .timeline-cue-label { font-size: 13px; font-weight: 600; dominant-baseline: middle; }
 .layer-panel details { margin-top: 8px; }
 .pulse-every { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 19px; color: #bad1e0; }
@@ -202,8 +205,8 @@ dialog.settings-dialog[open] { display: flex; }
 .preview-bar { height: 56px; padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
 iframe { width: 100%; height: calc(100% - 60px); border: 0; }
 /* With the design menu the header needs about 1700px at full size: narrower pickers below that. */
-@media(max-width:1760px) { header.hud-panel { gap: 12px; } .world-picker select { width: 210px; } .level-picker select { width: 210px; } .intent-picker select { width: 160px; } }
-@media(max-width:1500px) { .brand { font-size: 23px; } .brand span { font-size: 12px; } header button { font-size: 17px; padding: 6px 9px; } .world-picker select,.level-picker select { width: 165px; font-size: 17px; } .intent-picker select { width: 130px; font-size: 17px; } .close-editor { width: 34px; height: 34px; } }
-@media(max-width:1366px) { header.hud-panel { gap: 8px; } .world-picker select,.level-picker select { width: 140px; } .intent-picker select { width: 118px; } }
-@media(max-width:1200px) { header.hud-panel { gap: 10px; padding: 0 10px; } .brand { font-size: 22px; } button { font-size: 18px; padding: 7px 10px; } .world-picker select,.level-picker select { width: 140px; } .intent-picker select { width: 118px; } .layer-panel { width: 370px; } .settings-layout { grid-template-columns: 220px 1fr; } }
+@media(max-width:1760px) { header.hud-panel { gap: 12px; } .world-picker select { width: 210px; } .intent-picker select { width: 160px; } }
+@media(max-width:1500px) { .brand { font-size: 23px; } .brand span { font-size: 12px; } header button { font-size: 17px; padding: 6px 9px; } .world-picker select { width: 165px; font-size: 17px; } .intent-picker select { width: 130px; font-size: 17px; } .close-editor { width: 34px; height: 34px; } }
+@media(max-width:1366px) { header.hud-panel { gap: 8px; } .world-picker select { width: 140px; } .intent-picker select { width: 118px; } }
+@media(max-width:1200px) { header.hud-panel { gap: 10px; padding: 0 10px; } .brand { font-size: 22px; } button { font-size: 18px; padding: 7px 10px; } .world-picker select { width: 140px; } .intent-picker select { width: 118px; } .layer-panel { width: 370px; } .settings-layout { grid-template-columns: 220px 1fr; } }
 @media(max-width:600px) { header.hud-panel { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: 6px 8px; } header .brand span { display:none; } header .actions { gap:3px; } .layer-panel { top:120px; left:8px; max-height:calc(100vh - 200px); } #status-bar { left:8px; right:8px; } #dirty { display:none; } }
