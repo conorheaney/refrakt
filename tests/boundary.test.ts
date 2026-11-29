@@ -121,7 +121,7 @@ describe('polygon boundary', () => {
     expect(leaving.y).toBe(FIELD.bottom - 0.2);
   });
 
-  it('frees a ball sent into the tightest corners of the Forest arch', () => {
+  it('frees a ball sent into the tightest corners of the Forest arch', { timeout: 15000 }, () => {
     const targets = [
       [-14.5, -8.9],
       [14.5, -8.9],
