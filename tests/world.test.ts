@@ -38,7 +38,7 @@ function beyondArch(x: number, y: number, margin: number, field: FieldDef): bool
 import frozenShieldWorld from '../public/worlds/frozen-sanctuary.json';
 import tombShieldWorld from '../public/worlds/pharoughs-tomb.json';
 import spaceShieldWorld from '../public/worlds/outer-space.json';
-import { CLASSIC, classicCampaign } from './support/worlds';
+import { CLASSIC, classicCampaign, SHIPPED_CAMPAIGN } from './support/worlds';
 
 describe('paddle level initialization', () => {
   it('clears the previous hit animation when starting a new run or loading a level', () => {
@@ -355,6 +355,27 @@ describe('World', () => {
     expect(fingerprint(a)).toBe(fingerprint(b));
     const c = run(4321, 120 * 40);
     expect(fingerprint(c)).not.toBe(fingerprint(a));
+  });
+
+  it('replays a seed exactly on the same World, in every shipped world', { timeout: 60000 }, () => {
+    // Review 002 Q1: a hidden clock that newGame never reset (the wisps') made a second run on one World differ.
+    const play = (world: World, level: number): string => {
+      world.newGame(77, level);
+      const input: StepInput = { targetX: null, axis: 0, action: false };
+      for (let i = 0; i < 120 * 60; i++) {
+        autopilot(world, input, i);
+        world.step(SIM.step, input);
+        if (world.phase === 'cleared') world.loadLevel(world.levelIndex + 1);
+      }
+      return fingerprint(world);
+    };
+    SHIPPED_CAMPAIGN.worlds.forEach((entry, index) => {
+      const level = index * STAGES_PER_WORLD + 2;
+      const reused = new World(SHIPPED_CAMPAIGN);
+      const first = play(reused, level);
+      expect(play(reused, level), entry.def.name).toBe(first);
+      expect(play(new World(SHIPPED_CAMPAIGN), level), entry.def.name).toBe(first);
+    });
   });
 
   it('keeps every ball inside the arena and at unit direction', { timeout: 30000 }, () => {

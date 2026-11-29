@@ -166,6 +166,8 @@ export class WispSystem implements HazardSystem {
     this.difficulty = Math.min(1, Math.max(0, difficulty));
     this.bounds = arena;
     this.area = area ?? null;
+    // The drift clock starts again with each level, so a seed replays the same on a World that played before.
+    this.time = 0;
     this.applySettings();
     this.reset(true);
   }

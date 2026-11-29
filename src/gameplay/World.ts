@@ -240,6 +240,7 @@ export class World implements WorldContext {
     this.bestCombo = 0;
     this.paddle.x = 0;
     this.paddle.px = 0;
+    this.paddle.width = PADDLE.width;
     this.loadLevel(startLevel);
   }
 
@@ -263,7 +264,9 @@ export class World implements WorldContext {
     this.paddleSpan = lane.spans.reduce((best, span) => (span[1] - span[0] > best[1] - best[0] ? span : best));
     this.spansWidth = Number.NaN;
     this.paddle.x = this.paddle.px = clampToSpans(this.paddle.x, this.currentPaddleSpans());
-    this.clearTransient();
+    // The hazards reset as they load: resetting the last level's first would draw on the hazard stream for
+    // hazards about to be replaced, so a seed would play differently depending on where the World had been.
+    this.clearTransient(false);
     const difficulty = (levelIndex % STAGES_PER_WORLD) / (STAGES_PER_WORLD - 1);
     this.ambience.load(entry.ambience, difficulty);
     // Without ambience there are no pulses, so hazards cued by them keep their own timer.
@@ -320,6 +323,8 @@ export class World implements WorldContext {
     p.px = p.x;
     const targetWidth = this.powerUps.grants('widePaddle') ? PADDLE.expandedWidth : PADDLE.width;
     p.width += (targetWidth - p.width) * Math.min(1, dt * 10);
+    // The easing never arrives on its own: snap the last sliver, so the lane spans stop being rebuilt.
+    if (Math.abs(targetWidth - p.width) < 1e-3) p.width = targetWidth;
 
     if (p.tilt !== 0)
       p.tilt = p.tilt > 0 ? Math.max(0, p.tilt - dt / ICICLE.tiltTime) : Math.min(0, p.tilt + dt / ICICLE.tiltTime);
@@ -381,7 +386,7 @@ export class World implements WorldContext {
   }
 
   /** Clears everything that does not survive a life loss or a level change. */
-  private clearTransient(): void {
+  private clearTransient(resetHazards = true): void {
     this.balls.releaseAll();
     this.powerUps.clear();
     if (this.refraktTime > 0) {
@@ -397,7 +402,7 @@ export class World implements WorldContext {
     this.paddle.slide = 0;
     this.paddle.lean = 0;
     this.paddle.hitTime = -10;
-    for (const system of this.hazardSystems) system.reset();
+    if (resetHazards) for (const system of this.hazardSystems) system.reset();
     this.combo = 0;
     this.multiplier = 1;
   }
