@@ -103,9 +103,9 @@ export class World implements WorldContext {
    */
   readonly hazardSystems: readonly HazardSystem[] = [this.snakes, this.icicles, this.scarabs, this.wisps];
   /** When the current world's ambience pulses (gameplay/ambience/AmbienceClock.ts). */
-  readonly ambience = new AmbienceClock(this.ambienceRng, this.events);
+  readonly ambience = new AmbienceClock(this.ambienceRng, this.events, () => this.hazardTriggers.cue('pulse'));
   /** Sets off the hazards the current world cues on game events, such as its pulses (gameplay/hazards/HazardTriggers.ts). */
-  readonly hazardTriggers = new HazardTriggers(this.events, this.hazardSystems);
+  readonly hazardTriggers = new HazardTriggers(this.hazardSystems);
 
   readonly bricks: readonly Brick[] = this.brickField.bricks;
   readonly drops: Pool<Drop> = this.powerUps.drops;

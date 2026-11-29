@@ -11,9 +11,11 @@ const FIRST_WAIT = 0.5;
 
 /**
  * Decides when the world's ambience pulses (part of the simulation, so it is deterministic, waits while the ball
- * is out of play and pauses with the game). Each pulse it announces `ambiencePulse`, which the view passes to the
- * ambience itself (gameplay/ambience/Ambience.ts). Anything else that should happen with a pulse listens for it
- * too (hazards: gameplay/hazards/HazardTriggers.ts); the ambience knows nothing of them.
+ * is out of play and pauses with the game). Each pulse it first calls `onPulse`, for what the simulation does with
+ * a pulse (World sets off the hazards cued by it, gameplay/hazards/HazardTriggers.ts), then announces
+ * `ambiencePulse` for presentation: the view passes it to the ambience itself (gameplay/ambience/Ambience.ts).
+ * The simulation is called directly rather than through the event bus, so an error there is not swallowed by the
+ * bus's listener isolation and a step never carries on half-applied. The ambience knows nothing of hazards.
  */
 export class AmbienceClock {
   private settings: AmbienceSettings | undefined;
@@ -24,6 +26,7 @@ export class AmbienceClock {
   constructor(
     private readonly rng: Random,
     private readonly events: EventBus<GameEvents>,
+    private readonly onPulse: () => void = () => {},
   ) {}
 
   /**
@@ -53,6 +56,7 @@ export class AmbienceClock {
     this.untilPulse -= dt;
     if (this.untilPulse > 0) return;
     this.untilPulse = this.wait();
+    this.onPulse();
     this.events.emit('ambiencePulse', { kind: settings.kind });
   }
 

@@ -48,9 +48,9 @@ function pulses(clock: AmbienceClock, events: EventBus<GameEvents>, seconds: num
   return at;
 }
 
-function clock() {
+function clock(onPulse?: () => void) {
   const events = new EventBus<GameEvents>();
-  return { events, clock: new AmbienceClock(new Random(4), events) };
+  return { events, clock: new AmbienceClock(new Random(4), events, onPulse) };
 }
 
 describe('ambience clock', () => {
@@ -81,8 +81,8 @@ describe('ambience clock', () => {
 
   it('sets off the hazards cued by pulses on each one, and no others, without the ambience knowing of them', () => {
     const hazard = cueable();
-    const { clock: c, events } = clock();
-    const triggers = new HazardTriggers(events, [hazard]);
+    const triggers = new HazardTriggers([hazard]);
+    const { clock: c, events } = clock(() => triggers.cue('pulse'));
     c.load(SNOW, 0);
     triggers.load(undefined);
     expect(hazard.cued).toBe(false);
