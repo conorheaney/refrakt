@@ -5,13 +5,11 @@ import {
   playProblems,
   unfinishedLevels,
   validateWorld,
-  type AuthoredWorld,
 } from '../../src/content/authoredWorlds';
-import { withAreas } from './defaultAreas';
-import { UNDO_LIMIT, undoSnapshot } from './undoSnapshot';
+import { EditorModel } from './EditorModel';
+import { INTENTS, readSession, writeSession, type Intent } from './session';
 import { GRID, ROW_PALETTE } from '../../src/gameplay/config';
-import type { LevelDef } from '../../src/content/levels';
-import type { PlayAreas, PolygonArea } from '../../src/gameplay/arena/playAreas';
+import type { PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
 import { IcicleEditor } from './IcicleEditor';
@@ -32,18 +30,14 @@ function el<T extends HTMLElement>(id: string): T {
 }
 const symbols = ['.', '1', '2', '3', 'S', 'X', 'P', 'G'];
 const names = ['Eraser', 'Glass', 'Ceramic', 'Armored', 'Steel', 'Explosive', 'Prism', 'Phase'];
-let data = createWorld(crypto.randomUUID());
-let selected = 0;
+/** The world being edited, its selected level and its history (EditorModel); this module binds the page to it. */
+const model = new EditorModel(createWorld(crypto.randomUUID()));
 let brush = '1';
-let dirty = true;
-let currentFile: Pick<WorldFile, 'filename' | 'revision'> | null = null;
 let fileLibrary: WorldFile[] = [];
 let saving = false;
 let painting = false;
 let strokeSymbol = '1';
 let focusedRow = 0;
-let undo: AuthoredWorld[] = [];
-let redo: AuthoredWorld[] = [];
 const cells: HTMLButtonElement[] = [];
 // Created once the DOM pieces exist (end of this module); the functions above tolerate their absence.
 let scene: EditorScene;
@@ -54,49 +48,21 @@ let scarabs: ScarabEditor | undefined;
 let ambience: AmbienceEditor | undefined;
 let hazardChoice: HazardChoice | undefined;
 const paletteButtons: HTMLButtonElement[] = [];
-/** What is being designed (the design menu, see setIntent), and which play area Arena shows. */
-type Intent = 'level' | 'arena' | 'ambience' | 'hazard';
-const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard'];
+/** Which play area Arena shows. */
 let arenaMode: 'ball' | 'paddle' = 'ball';
 
-/**
- * What was being worked on when the editor was last open (this browser): the world (by its file), the level, the
- * design menu's choice, Arena's play area and the guides. Restored when the editor opens; unsaved changes are not
- * part of it (a world that was never saved reopens as the most recently saved one).
- */
-interface Session {
-  world?: string;
-  level?: number;
-  intent?: Intent;
-  arena?: 'ball' | 'paddle';
-  guides?: boolean;
-}
-const SESSION_KEY = 'refrakt.editor-session';
-function readSession(): Session {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(SESSION_KEY) ?? '{}');
-    return value && typeof value === 'object' ? (value as Session) : {};
-  } catch {
-    return {};
-  }
-}
-const lastSession = readSession();
+const lastSession = readSession(localStorage);
 /** Until the last session has been restored, nothing is saved over it. */
 let restoring = true;
 function saveSession(): void {
   if (restoring) return;
-  const session: Session = {
-    world: currentFile?.filename,
-    level: selected,
+  writeSession(localStorage, {
+    world: model.file?.filename,
+    level: model.selected,
     intent: (document.body.dataset.intent as Intent | undefined) ?? 'level',
     arena: arenaMode,
     guides: !document.body.classList.contains('no-guides'),
-  };
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // Private mode or storage full: the session just isn't remembered.
-  }
+  });
 }
 
 function status(message: string, error = false): void {
@@ -115,23 +81,20 @@ function handle(run: () => Promise<void>): () => void {
     run().catch(report);
   };
 }
-function markChanged(): void {
-  dirty = true;
-  el('dirty').textContent = 'Unsaved changes';
-  el<HTMLButtonElement>('undo').disabled = undo.length === 0;
-  el<HTMLButtonElement>('redo').disabled = redo.length === 0;
+/** Shows whether the world has unsaved changes, and whether undo and redo have anything to do. */
+function showChanged(): void {
+  el('dirty').textContent = model.dirty ? 'Unsaved changes' : 'Saved in game folder';
+  el<HTMLButtonElement>('undo').disabled = !model.canUndo;
+  el<HTMLButtonElement>('redo').disabled = !model.canRedo;
 }
+/** Records an undo step for the edit about to be made (a paint stroke's cells follow it). */
 function snapshot(): void {
-  undo.push(undoSnapshot(data));
-  if (undo.length > UNDO_LIMIT) undo.shift();
-  redo = [];
-  markChanged();
-}
-function changeLevel(patch: Partial<LevelDef>): void {
-  data.levels[selected] = { ...data.levels[selected], ...patch };
+  model.snapshot();
+  showChanged();
 }
 /** The level picker in the top bar: each level by number and name, marked if it still needs bricks. */
 function refreshTabs(): void {
+  const { data, selected } = model;
   const unfinished = unfinishedLevels(data);
   const select = el<HTMLSelectElement>('level-select');
   data.levels.forEach((level, i) => {
@@ -148,11 +111,11 @@ function refreshTabs(): void {
     : 'Ready to play.';
 }
 function selectLevel(index: number): void {
-  selected = Math.max(0, Math.min(data.levels.length - 1, index));
+  model.selectLevel(index);
   render();
 }
 function renderGrid(): void {
-  const level = data.levels[selected];
+  const level = model.level;
   let count = 0;
   cells.forEach((cell, i) => {
     const row = Math.floor(i / GRID.cols);
@@ -166,7 +129,7 @@ function renderGrid(): void {
   el('count').textContent = `${count} bricks · ${GRID.cols} × ${GRID.rows}`;
   refreshTabs();
   // The real game scene behind the grid shows the bricks, scenery and arena exactly as the game will.
-  scene?.sync(data, selected);
+  scene?.sync(model.data, model.selected);
 }
 /** Depth of the bricks' outer front edge (see createBrickGeometry): the outline the game camera shows. */
 const BRICK_FACE_Z = GRID.depth / 2 - 0.2;
@@ -210,72 +173,54 @@ function refreshLayers(): void {
 }
 /** Applies the world's ambience (undefined: clear), with undo. */
 function commitAmbience(settings: AmbienceSettings | undefined, message: string): void {
-  snapshot();
-  if (settings) data.ambience = structuredClone(settings);
-  else delete data.ambience;
+  model.commitAmbience(settings);
   render();
   status(message);
 }
 /** Shows ambience mid-edit in the scene without touching the world or its undo history. */
 function previewAmbience(settings: AmbienceSettings | undefined): void {
-  scene?.sync({ ...data, ambience: settings }, selected);
+  scene?.sync({ ...model.data, ambience: settings }, model.selected);
 }
 /** Replaces the world's hazards (snakes, icicles, scarab nests; undefined: none), with undo. */
 function commitHazards(hazards: HazardDef[] | undefined): void {
-  snapshot();
-  if (hazards?.length) data.hazards = structuredClone(hazards);
-  else delete data.hazards;
+  model.commitHazards(hazards);
   render();
 }
 /** Sets the world's hazard, where it is placed and what sets it off (each undefined: none), with undo. */
 function commitHazardParts(parts: HazardParts, message: string): void {
-  snapshot();
-  for (const key of ['hazard', 'hazards', 'hazardCues'] as const) {
-    const value = parts[key];
-    if (value === undefined || (Array.isArray(value) && !value.length)) delete data[key];
-    else (data as unknown as Record<string, unknown>)[key] = structuredClone(value);
-  }
+  model.commitHazardParts(parts);
   render();
   status(message);
 }
 /** Shows hazards mid-edit in the scene without touching the world or its undo history. */
 function previewHazards(hazards: HazardDef[] | undefined): void {
-  scene?.sync(hazards ? { ...data, hazards } : data, selected);
+  scene?.sync(hazards ? { ...model.data, hazards } : model.data, model.selected);
 }
 /** Applies a ball or paddle play area, with undo. (Reset applies the default shape; an area is never removed.) */
 function commitArea(mode: 'ball' | 'paddle', area: PolygonArea): void {
-  snapshot();
-  const next: PlayAreas = { ...data.playAreas };
-  (next as Record<string, PolygonArea>)[mode] = structuredClone(area);
-  data.playAreas = next;
+  model.commitArea(mode, area);
   render();
 }
 function render(): void {
+  const { data } = model;
   el<HTMLInputElement>('world-name').value = data.world.name;
   el<HTMLSelectElement>('music').value = data.world.music ?? 'space';
   if (music) music.track = data.world.music ?? 'space';
-  el<HTMLInputElement>('level-name').value = data.levels[selected].name;
+  el<HTMLInputElement>('level-name').value = model.level.name;
   el('remove-background').hidden = !data.backgroundImage;
   el('background-info').textContent = data.backgroundImage
     ? 'Included in saves and exports.'
     : 'Upload PNG, JPEG or WebP. The image fills the scene behind the arena; until then it is plain dark.';
   showWorldChoice();
   renderGrid();
-  el<HTMLButtonElement>('undo').disabled = undo.length === 0;
-  el<HTMLButtonElement>('redo').disabled = redo.length === 0;
-  el('dirty').textContent = dirty ? 'Unsaved changes' : 'Saved in game folder';
+  showChanged();
   refreshLayers();
   saveSession();
 }
 function paint(index: number, symbol: string): void {
-  const row = Math.floor(index / GRID.cols);
-  const col = index % GRID.cols;
-  focusedRow = row;
-  const rows = Array.from({ length: GRID.rows }, (_, i) => data.levels[selected].rows[i] ?? '.'.repeat(GRID.cols));
-  if (rows[row][col] === symbol) return;
-  rows[row] = rows[row].slice(0, col) + symbol + rows[row].slice(col + 1);
-  changeLevel({ rows });
-  markChanged();
+  focusedRow = Math.floor(index / GRID.cols);
+  if (!model.paint(index, symbol)) return;
+  showChanged();
   renderGrid();
 }
 for (let i = 0; i < GRID.cols * GRID.rows; i++) {
@@ -342,24 +287,21 @@ symbols.forEach((symbol, i) => {
   el('palette').append(button);
 });
 el('level-select').addEventListener('change', () => selectLevel(Number(el<HTMLSelectElement>('level-select').value)));
-el('level-prev').addEventListener('click', () => selectLevel(selected - 1));
-el('level-next').addEventListener('click', () => selectLevel(selected + 1));
+el('level-prev').addEventListener('click', () => selectLevel(model.selected - 1));
+el('level-next').addEventListener('click', () => selectLevel(model.selected + 1));
 el('world-name').addEventListener('change', () => {
-  snapshot();
-  data.world = { ...data.world, name: el<HTMLInputElement>('world-name').value };
+  model.setWorldName(el<HTMLInputElement>('world-name').value);
   render();
 });
 el('level-name').addEventListener('change', () => {
-  snapshot();
-  changeLevel({ name: el<HTMLInputElement>('level-name').value });
+  model.setLevelName(el<HTMLInputElement>('level-name').value);
   render();
 });
 for (const track of MUSIC_TRACKS) el<HTMLSelectElement>('music').add(new Option(track.label, track.id));
 el('music').addEventListener('change', () => {
   const value = el<HTMLSelectElement>('music').value;
   if (!isMusicTrack(value)) return;
-  snapshot();
-  data.world = { ...data.world, music: value };
+  model.setMusic(value);
   render();
 });
 // Music preview: audition the world's soundtrack live in any part (menu or level) at any intensity, or
@@ -394,7 +336,7 @@ el('listen').addEventListener('click', () => {
   audio.unlock();
   if (audio.isMuted) audio.toggleMute();
   music ??= new Music(audio);
-  music.track = data.world.music ?? 'space';
+  music.track = model.data.world.music ?? 'space';
   music.mode = previewMode();
   music.setIntensity(previewIntensity());
   const tick = (): void => {
@@ -417,7 +359,7 @@ el('record').addEventListener(
   'click',
   handle(async () => {
     const button = el<HTMLButtonElement>('record');
-    const track = data.world.music ?? 'space';
+    const track = model.data.world.music ?? 'space';
     const mode = previewMode();
     const label = MUSIC_TRACKS.find((item) => item.id === track)?.label.split(' — ')[0] ?? track;
     const part = mode === 'game' ? 'level' : mode;
@@ -452,13 +394,13 @@ el('background-file').addEventListener(
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const worldKey = data.key;
+    const worldKey = model.data.key;
     try {
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)
         throw new Error('Choose a PNG, JPEG or WebP under 10 MB.');
       const bitmap = await createImageBitmap(file);
       try {
-        if (data.key !== worldKey) return;
+        if (model.data.key !== worldKey) return;
         if (bitmap.width > 8192 || bitmap.height > 8192 || bitmap.width * bitmap.height > 32000000)
           throw new Error('Choose an image no larger than 8192 pixels per side and 32 megapixels.');
         // Match the game's 16:9 stage. Flatten alpha and resize to keep saves portable and storage modest.
@@ -477,8 +419,7 @@ el('background-file').addEventListener(
         if (image.length > 1200000) image = canvas.toDataURL('image/jpeg', 0.65);
         if (image.length > 1200000)
           throw new Error('This image is too detailed to store. Try a smaller or simpler image.');
-        snapshot();
-        data.backgroundImage = image;
+        model.setBackground(image);
         render();
         status('Background uploaded and cropped to 16:9. Test the level to see it in the game. Save to keep it.');
       } finally {
@@ -490,31 +431,23 @@ el('background-file').addEventListener(
   }),
 );
 el('remove-background').addEventListener('click', () => {
-  snapshot();
-  delete data.backgroundImage;
+  model.removeBackground();
   render();
   status('Removed the background image.');
 });
 el('fill').addEventListener('click', () => {
-  snapshot();
-  for (let col = 0; col < GRID.cols; col++) paint(focusedRow * GRID.cols + col, brush);
+  model.fillRow(focusedRow, brush);
+  showChanged();
+  renderGrid();
   status(`Painted row ${focusedRow + 1}. Undo is available.`);
 });
 el('clear').addEventListener('click', () => {
-  snapshot();
-  changeLevel({ rows: Array.from({ length: GRID.rows }, () => '.'.repeat(GRID.cols)) });
+  model.clearLevel();
   render();
   status('Layout cleared. Undo is available.');
 });
 function history(backwards: boolean): void {
-  const source = backwards ? undo : redo;
-  const destination = backwards ? redo : undo;
-  const previous = source.pop();
-  if (!previous) return;
-  destination.push(undoSnapshot(data));
-  data = previous;
-  markChanged();
-  render();
+  if (model.history(backwards)) render();
 }
 el('undo').addEventListener('click', () => history(true));
 el('redo').addEventListener('click', () => history(false));
@@ -550,22 +483,16 @@ function showWorldChoice(): void {
   const select = el<HTMLSelectElement>('library');
   const unsaved = select.options[0];
   if (!unsaved) return;
-  unsaved.text = `${data.world.name || 'Untitled'} · not saved`;
-  unsaved.hidden = !!currentFile;
-  select.value = currentFile?.filename ?? '';
+  unsaved.text = `${model.data.world.name || 'Untitled'} · not saved`;
+  unsaved.hidden = !!model.file;
+  select.value = model.file?.filename ?? '';
 }
 function canReplace(): boolean {
-  return !saving && (!dirty || confirm('Discard unsaved changes to this world?'));
+  return !saving && (!model.dirty || confirm('Discard unsaved changes to this world?'));
 }
-function replace(next: AuthoredWorld, saved: boolean, file: WorldFile | null = null): void {
-  currentFile = file ? { filename: file.filename, revision: file.revision } : null;
-  // The game needs both areas; an older draft without them gets the default shapes (saved with the world).
-  const { world, added } = withAreas(structuredClone(next));
-  data = world;
-  selected = 0;
-  undo = [];
-  redo = [];
-  dirty = !saved || added;
+/** Opens another world (the game needs both areas: an older draft without them gets the default shapes). */
+function replace(...args: Parameters<EditorModel['open']>): void {
+  model.open(...args);
   render();
 }
 el('new').addEventListener('click', () => {
@@ -595,17 +522,16 @@ el('save').addEventListener(
     if (saving) return;
     saving = true;
     el<HTMLButtonElement>('save').disabled = true;
-    const snapshot = structuredClone(data);
+    const snapshot = structuredClone(model.data);
     try {
-      const saved = await saveWorldFile(snapshot, currentFile);
-      currentFile = { filename: saved.filename, revision: saved.revision };
-      dirty = JSON.stringify(data) !== JSON.stringify(snapshot);
+      const saved = await saveWorldFile(snapshot, model.file);
+      model.saved(snapshot, saved);
       render();
       const problems = playProblems(snapshot);
       status(
         problems
           ? `Draft saved in the game folder. Timestamped backup created. Not playable yet: ${problems}.`
-          : `World saved for play in the game folder. Timestamped backup created. Refresh the game to load it.${dirty ? ' You have newer unsaved changes.' : ''}`,
+          : `World saved for play in the game folder. Timestamped backup created. Refresh the game to load it.${model.dirty ? ' You have newer unsaved changes.' : ''}`,
       );
       await refreshLibrary();
     } catch (error) {
@@ -618,11 +544,11 @@ el('save').addEventListener(
 );
 el('export').addEventListener('click', () => {
   try {
-    const value = validateWorld(data);
+    const value = validateWorld(model.data);
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${data.world.name.replace(/[^a-z0-9_-]/gi, '-') || 'world'}.json`;
+    link.download = `${model.data.world.name.replace(/[^a-z0-9_-]/gi, '-') || 'world'}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     status('Exported world JSON. Keep this file as a backup or import it in another browser.');
@@ -654,12 +580,12 @@ el('import-file').addEventListener(
 el('test').addEventListener('click', () => {
   stopListening();
   try {
-    const value = validateWorld(data);
-    if (unfinishedLevels(value).includes(selected + 1))
+    const value = validateWorld(model.data);
+    if (unfinishedLevels(value).includes(model.selected + 1))
       throw new Error('Add a breakable brick to this level before testing.');
     if (missingAreas(value).length) throw new Error('Draw a ball area and a paddle area before testing.');
     sessionStorage.setItem('refrakt.editor-preview', JSON.stringify(value));
-    el<HTMLIFrameElement>('game-preview').src = `../?editorPreview=1&stage=${selected}`;
+    el<HTMLIFrameElement>('game-preview').src = `../?editorPreview=1&stage=${model.selected}`;
     el<HTMLDialogElement>('preview').showModal();
   } catch (error) {
     report(error);
@@ -672,7 +598,7 @@ function closePreview(): void {
 el('close-preview').addEventListener('click', () => el<HTMLDialogElement>('preview').close());
 el('preview').addEventListener('close', closePreview);
 window.addEventListener('beforeunload', (event) => {
-  if (dirty) {
+  if (model.dirty) {
     event.preventDefault();
     event.returnValue = '';
   }
@@ -703,22 +629,22 @@ window.addEventListener('keydown', (event) => {
 });
 
 // ------------------------------------------------------------------ the game scene and play-area tools
-scene = new EditorScene(el('arena'), el<HTMLCanvasElement>('scene'), data);
+scene = new EditorScene(el('arena'), el<HTMLCanvasElement>('scene'), model.data);
 scene.onLayout = layoutGrid;
 scene.onError = (message) => status(message, true);
-areas = new AreaEditor(scene, () => data, commitArea, status);
-snakes = new SnakeEditor(scene, () => data, commitHazards, previewHazards, status);
-icicles = new IcicleEditor(scene, () => data, commitHazards, previewHazards, status);
-scarabs = new ScarabEditor(scene, () => data, commitHazards, previewHazards, status);
+areas = new AreaEditor(scene, () => model.data, commitArea, status);
+snakes = new SnakeEditor(scene, () => model.data, commitHazards, previewHazards, status);
+icicles = new IcicleEditor(scene, () => model.data, commitHazards, previewHazards, status);
+scarabs = new ScarabEditor(scene, () => model.data, commitHazards, previewHazards, status);
 hazardChoice = new HazardChoice(
-  () => data,
+  () => model.data,
   commitHazardParts,
   // While Hazard is being designed, its panel follows the world's hazard onto that hazard's layer.
   (layer) => {
     if (document.body.dataset.intent === 'hazard' && areas && areas.mode !== layer) areas.setMode(layer);
   },
 );
-ambience = new AmbienceEditor(scene, () => data, commitAmbience, previewAmbience, status);
+ambience = new AmbienceEditor(scene, () => model.data, commitAmbience, previewAmbience, status);
 areas.onModeChange = () => {
   if (areas.mode === 'ball' || areas.mode === 'paddle') arenaMode = areas.mode;
   refreshLayers();
@@ -734,7 +660,7 @@ areas.onModeChange = () => {
 function setIntent(intent: Intent): void {
   el<HTMLSelectElement>('intent').value = intent;
   document.body.dataset.intent = intent;
-  const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(data.hazard) : intent;
+  const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(model.data.hazard) : intent;
   areas?.setMode(mode);
   saveSession();
 }
@@ -753,13 +679,13 @@ void refreshLibrary()
   .then(() => {
     const last = fileLibrary.find((file) => file.filename === lastSession.world);
     const open = last ?? fileLibrary[0];
-    if (open && !currentFile && undo.length === 0) {
+    if (open && !model.file && !model.canUndo) {
       replace(open.world, true, open);
       if (last && typeof lastSession.level === 'number') selectLevel(lastSession.level);
       const intent = el<HTMLSelectElement>('intent').selectedOptions[0]?.textContent ?? 'Level';
       status(
         last
-          ? `Back where you left off: ${open.world.world.name}, level ${selected + 1}, ${intent}.`
+          ? `Back where you left off: ${open.world.world.name}, level ${model.selected + 1}, ${intent}.`
           : `Opened ${open.world.world.name}, the most recently saved world. Pick another from the world list at the top.`,
       );
     }
@@ -772,7 +698,7 @@ void refreshLibrary()
 scene
   .init()
   .then(() => {
-    scene.sync(data, selected);
+    scene.sync(model.data, model.selected);
     // Only over the loading message: not over an error, or over where the world list reopened.
     if (!el('status').classList.contains('error') && el('status').textContent?.startsWith('Loading'))
       status('Paint bricks on the scene, or pick Arena in the design menu to shape where the ball and paddle can go.');
