@@ -15,10 +15,13 @@ const MAJOR_PENTATONIC: readonly number[] = [0, 2, 4, 7, 9];
 const REFRAKT_CHORD: readonly number[] = [110, 164.8, 220, 277.2, 329.6, 493.9, 659.3];
 /** Level of the crystal hum under an active Refrakt. */
 const REFRAKT_HUM = 0.32;
-/** The wisps' hovering hum: its level with one wisp fully out, the most it rises to, and how much a pull adds. */
-const WISP_HOVER = 0.16;
-const WISP_HOVER_MOST = 0.28;
-const WISP_HOVER_PULL = 0.12;
+/**
+ * The wisps' whispers (one recording, looped): their level with one wisp fully out, the most they rise to with more,
+ * and how much a wisp pulling the ball adds.
+ */
+const WISP_WHISPERS = 0.3;
+const WISP_WHISPERS_MOST = 0.5;
+const WISP_WHISPERS_PULL = 0.2;
 
 /** Stereo position of a playfield x: +/-0.6 at the arena's walls (wider drawn areas are clamped to that). */
 function panOf(x: number): number {
@@ -45,14 +48,14 @@ export class AudioDirector {
   set enabled(value: boolean) {
     this.on = value;
     this.applyRefraktHum(1);
-    this.applyWispHover(1);
+    this.applyWispWhispers(1);
   }
 
   /** While paused the Refrakt hum stops and the ambience (rain, snow, dust, fog) drops to PAUSE_AMBIENCE. */
   setPaused(paused: boolean): void {
     this.hushed = paused;
     this.applyRefraktHum(0.3);
-    this.applyWispHover(0.3);
+    this.applyWispWhispers(0.3);
     this.audio.setAmbienceDuck(paused ? PAUSE_AMBIENCE : 1);
   }
 
@@ -66,25 +69,27 @@ export class AudioDirector {
     this.audio.setLoop('refraktHum', level, fade, 'sfx');
   }
 
-  /** The wisps' hum as last asked for (before sound being off or paused), in steps of 1/50. */
+  /** The wisps' whispers as last asked for (before sound being off or paused), in steps of 1/50. */
   private wispLevel = 0;
 
   /**
    * Called each frame with the wisps out: how much of them there is (the sum of their presences, 0-1 each), how
-   * hard the strongest is pulling (0-1) and their world's wisp volume. Their hum swells with more of them and
-   * with a pull, and fades away when they are gone.
+   * hard the strongest is pulling (0-1), where they are on average (x) and their world's wisp volume. Their
+   * whispers fade in as they appear, grow with more of them and with a pull, follow them across the stereo field,
+   * and fade away as they dissolve.
    */
-  setWisps(presence: number, pull: number, volume: number): void {
+  setWisps(presence: number, pull: number, x: number, volume: number): void {
     const level =
-      presence > 0 ? Math.min(WISP_HOVER_MOST, WISP_HOVER * Math.sqrt(presence)) + pull * WISP_HOVER_PULL : 0;
+      presence > 0 ? Math.min(WISP_WHISPERS_MOST, WISP_WHISPERS * Math.sqrt(presence)) + pull * WISP_WHISPERS_PULL : 0;
+    if (presence > 0) this.audio.setLoopPan('wispWhispers', panOf(x));
     const stepped = Math.round(level * volume * 50) / 50;
     if (stepped === this.wispLevel) return;
     this.wispLevel = stepped;
-    this.applyWispHover(0.6);
+    this.applyWispWhispers(0.6);
   }
 
-  private applyWispHover(fade: number): void {
-    this.audio.setLoop('wispHover', this.on && !this.hushed ? this.wispLevel : 0, fade, 'sfx');
+  private applyWispWhispers(fade: number): void {
+    this.audio.setLoop('wispWhispers', this.on && !this.hushed ? this.wispLevel : 0, fade, 'sfx');
   }
 
   private readonly lastPlayed = new Map<string, number>();
@@ -316,48 +321,6 @@ export class AudioDirector {
     });
 
     this.bindSnakes(events);
-    this.bindWisps(events);
-  }
-
-  /**
-   * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts; their clips are made by tools/wisp-sfx.mjs). A wave arrives
-   * with a breath of air blooming into a shimmering glass chord; each further wisp of it adds a faint chime. A wisp
-   * taking hold of the ball sings a glass tone drawn upwards, its pitch a little different each time. Going, it lets
-   * fall a few glass notes over a sigh. While any are out a soft pad hums under the play (setWisps). All placed in
-   * stereo where the wisp is, at the world's wisp volume; each falls back to synthesised chimes until its clip has
-   * loaded.
-   */
-  private bindWisps(events: EventBus<GameEvents>): void {
-    const audio = this.audio;
-    const chime = (freqs: readonly number[], x: number, vol: number, step: number, dur: number): void => {
-      const t = audio.context?.currentTime ?? 0;
-      freqs.forEach((freq, i) =>
-        audio.tone({ freq, dur, vol, attack: 0.04, type: 'sine', pan: panOf(x), when: t + i * step }),
-      );
-    };
-    events.on('wispArrive', ({ x, wave, volume }) => {
-      if (volume <= 0) return;
-      const pan = panOf(x);
-      if (wave && this.gate('wispWave', 2)) {
-        if (!audio.sample('wispArrive', { vol: 0.34 * volume, pan, fadeIn: 0.2, rate: 0.94 + Math.random() * 0.1 }))
-          chime([880, 1319, 1661, 1976], x, 0.035 * volume, 0.12, 1.6);
-        return;
-      }
-      if (this.gate('wispArriveOne', 0.35)) chime([1319, 1976], x, 0.022 * volume, 0.09, 1.1);
-    });
-    events.on('wispPull', ({ x, y, volume }) => {
-      if (volume <= 0 || !this.gate('wispPull', 0.7)) return;
-      const pan = panOf(x);
-      // Higher wisps ring a touch brighter.
-      const rate = 0.9 + Math.random() * 0.15 + Math.max(0, Math.min(0.1, y * 0.01));
-      if (!audio.sample('wispPull', { vol: 0.26 * volume, pan, rate, fadeIn: 0.03 }))
-        chime([1047, 1568], x, 0.03 * volume, 0.05, 0.9);
-    });
-    events.on('wispDissolve', ({ x, volume }) => {
-      if (volume <= 0 || !this.gate('wispDissolve', 0.4)) return;
-      if (!audio.sample('wispDissolve', { vol: 0.3 * volume, pan: panOf(x), rate: 0.95 + Math.random() * 0.1 }))
-        chime([1760, 1319, 1109, 880], x, 0.02 * volume, 0.16, 1.2);
-    });
   }
 
   /**

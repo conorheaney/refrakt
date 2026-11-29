@@ -195,7 +195,7 @@ it('starts along the floor by default, and plays its drone while it may be heard
   expect(audio.loops.get('fogDrone')).toBe(0);
 });
 
-it('rolls a fog bank in on each pulse, with a foghorn, whispers and ghost lights, then clears', () => {
+it('rolls a fog bank in on each pulse, with a foghorn and ghost lights, then clears', () => {
   const { ambience, audio, scene, run } = foggy();
   run(2);
   expect(ambience.surge).toBe(0);
@@ -213,8 +213,9 @@ it('rolls a fog bank in on each pulse, with a foghorn, whispers and ghost lights
   expect(ghosts).toBeGreaterThanOrEqual(3);
   expect(darkest).toBeLessThan(0.8);
   expect(scene.backgroundIntensity).toBe(1);
-  expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
-  expect(audio.samples).toContain('whispers');
+  // The foghorn is its only sound beyond the drone (the whispers are the wisps').
+  expect(audio.samples).toEqual([expect.stringMatching(/^foghorn/)]);
+  expect(audio.played.filter((p) => p !== 'sample')).toEqual([]);
   // The drone swells with the bank and settles after it.
   expect(audio.loops.get('fogDrone')).toBeLessThan(1);
 });
@@ -229,12 +230,23 @@ it('lets one fog bank play out before another can come', () => {
   expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
 });
 
-it('tolls a far-off bell in the calm, only while the game runs', () => {
+it('sounds the foghorn at a warning, and the bank then comes from that side without another', () => {
   const { ambience, audio, run } = foggy();
-  run(60, false);
-  expect(audio.samples).not.toContain('bellToll');
-  run(60);
-  expect(audio.samples).toContain('bellToll');
+  run(2);
+  ambience.warn(4);
+  expect(audio.samples).toEqual([expect.stringMatching(/^foghorn/)]);
+  run(4);
+  expect(ambience.surge).toBe(0);
+  ambience.pulse();
+  run(6);
+  expect(ambience.surge).toBeGreaterThan(0.3);
+  expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
+});
+
+it('is quiet in the calm apart from its drone', () => {
+  const { ambience, audio, run } = foggy();
+  run(120);
+  expect(audio.samples).toEqual([]);
   expect(ambience.surge).toBe(0);
 });
 

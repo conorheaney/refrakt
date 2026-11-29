@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import { ambienceOption } from '../settings';
 import { between, envelope, Ambience, type AmbienceContext, type AmbienceFrame } from '../Ambience';
-import bellToll from './sfx/bell-toll.mp3';
 import fogDrone from './sfx/fog-drone.mp3';
 import foghornEcho from './sfx/foghorn-echo.mp3';
 import foghornFar from './sfx/foghorn-far.mp3';
-import whispers from './sfx/whispers.mp3';
 import { FOG } from './fogInfo';
 
 /**
@@ -133,14 +131,6 @@ const GHOST_CALM: readonly [number, number] = [22, 40];
 const DRONE_LEVEL = 0.75;
 const DRONE_BANK = 1.25;
 const HORN_LEVEL = 0.8;
-const WHISPER_LEVEL = 0.6;
-const BELL_LEVEL = 0.4;
-/** Length of the whisper recording (sfx/whispers.mp3) in seconds, and of each fog bank's stretch of it. */
-const WHISPER_RECORDING = 60;
-const WHISPER_SOUND: readonly [number, number] = [9, 12];
-/** Seconds of play before the first distant bell, and between bells after that. */
-const BELL_FIRST: readonly [number, number] = [8, 16];
-const BELL: readonly [number, number] = [24, 48];
 
 /** Side of the tileable 3D noise the fog is cut from, in texels. */
 const NOISE_SIZE = 64;
@@ -353,14 +343,15 @@ interface Ghost {
  * true depth and parallax, wraps round the bricks and veils the distance. Soft patches of it drift from side to side,
  * veiling the bricks as they pass. Ghost lights glow from within it; the ball has no effect on it, nor it on the
  * ball beyond veiling it. Its colour, and how thick it is in the calm and in a full bank (from none to almost hiding
- * the scene), are the world's to choose (AmbienceSettings.options). It sounds like a whistling, droning wind with a
- * bell tolling far off now and then, and a lone ghost light sometimes drifts through the fog far behind. Its pulse:
- * a foghorn sounds and a fog bank rolls in from one side, its patches faster, bigger and thicker, while the backdrop
- * darkens, ghost lights drift through it, and whispers pass from one side to the other.
+ * the scene), are the world's to choose (AmbienceSettings.options). It sounds like a low, droning wind, and a lone
+ * ghost light sometimes drifts through the fog far behind. Its pulse: a foghorn sounds (warning of it, when the world
+ * gives a lead) and a fog bank rolls in from that side, its patches faster, bigger and thicker, the drone swelling,
+ * while the backdrop darkens and ghost lights drift through it. (The whispers belong to the wisps, which a world can
+ * have come with each bank.)
  */
 export class Fog extends Ambience {
   static readonly info = FOG;
-  static readonly samples = { fogDrone, foghornFar, foghornEcho, whispers, bellToll };
+  static readonly samples = { fogDrone, foghornFar, foghornEcho };
 
   /** Made the first time fog is used. */
   private noise: THREE.Data3DTexture | null = null;
@@ -433,9 +424,7 @@ export class Fog extends Ambience {
   /** The side the foghorn warned of the next bank from (null: no warning, the bank picks its own side). */
   private warnedDir: 1 | -1 | null = null;
   private droneUp = false;
-  private untilBell = between(...BELL_FIRST);
   private untilGhost = between(...GHOST_FIRST);
-  private lastWhisper = -WHISPER_RECORDING;
 
   constructor(ctx: AmbienceContext) {
     super(ctx, FOG, Fog.samples);
@@ -568,7 +557,6 @@ export class Fog extends Ambience {
       this.drift = 0;
       this.creep = 0;
       this.windDir = Math.random() < 0.5 ? 1 : -1;
-      this.untilBell = between(...BELL_FIRST);
       this.untilGhost = between(...GHOST_FIRST);
     }
   }
@@ -616,7 +604,7 @@ export class Fog extends Ambience {
 
   /**
    * A pulse: a fog bank rolls in from one side (the side the foghorn warned from; without a warning the foghorn
-   * sounds now), the wind turning to blow from that side, bringing ghost lights and whispers.
+   * sounds now), the wind turning to blow from that side, bringing ghost lights.
    */
   protected onPulse(): void {
     const warned = this.warnedDir;
@@ -632,7 +620,6 @@ export class Fog extends Ambience {
     this.ghostsDue.length = 0;
     for (let i = 0; i < ghosts; i++) this.ghostsDue.push(between(1.5, BANK.rise + this.bankHold - 1));
     if (warned === null) this.foghorn(-this.bankDir);
-    this.bankSound();
   }
 
   protected override onViewport(pointScale: number): void {
@@ -641,7 +628,7 @@ export class Fog extends Ambience {
 
   /**
    * The fog drifts on through menus and pauses, and a fog bank under way plays out at normal speed (wall-clock
-   * time); the bells and lone ghost lights of the calm only come while the game runs.
+   * time); the lone ghost lights of the calm only come while the game runs.
    */
   protected onFrame(frame: AmbienceFrame): void {
     const dt = frame.realDt;
@@ -682,15 +669,6 @@ export class Fog extends Ambience {
 
     this.behind.uGhostCount.value = this.moveGhosts(dt, frame.simDt);
     this.droneLevel();
-
-    // A bell tolling far off: only while the game runs.
-    if (frame.simDt > 0) {
-      this.untilBell -= frame.simDt;
-      if (this.untilBell <= 0) {
-        this.untilBell = between(...BELL);
-        this.bell();
-      }
-    }
   }
 
   /**
@@ -780,76 +758,6 @@ export class Fog extends Ambience {
       when: sound.now,
       bus: 'ambience',
     });
-  }
-
-  /**
-   * A fog bank's sound as it rolls in: a low swell from the side it comes from, and whispers passing from that
-   * side to the other (a stretch of the recording well away from the last one).
-   */
-  private bankSound(): void {
-    const sound = this.sound;
-    if (!sound) return;
-    const { audio, now } = sound;
-    const side = -this.bankDir;
-    audio.swell({
-      source: 'noise',
-      filter: 170,
-      endFilter: 80,
-      vol: 0.22,
-      attack: 3,
-      hold: 4,
-      release: 6,
-      pan: side * 0.3,
-      when: now + 0.5,
-      bus: 'ambience',
-    });
-    audio.swell({
-      source: 'sine',
-      freq: 55,
-      endFreq: 49,
-      filter: 200,
-      vol: 0.07,
-      attack: 4,
-      hold: 4,
-      release: 5,
-      when: now + 1,
-      bus: 'ambience',
-    });
-    const dur = between(...WHISPER_SOUND);
-    let offset = Math.random() * (WHISPER_RECORDING - dur);
-    if (Math.abs(offset - this.lastWhisper) < dur)
-      offset = (offset + WHISPER_RECORDING / 2) % (WHISPER_RECORDING - dur);
-    this.lastWhisper = offset;
-    audio.sample('whispers', {
-      vol: WHISPER_LEVEL * between(0.85, 1.05),
-      offset,
-      dur,
-      fadeIn: 3,
-      fadeOut: 4,
-      filter: 2600,
-      pan: side * 0.7,
-      panTo: -side * 0.7,
-      when: now + 1.8,
-      bus: 'ambience',
-    });
-  }
-
-  /** A bell tolling somewhere far off in the fog: slowed and muffled; sometimes it tolls again. */
-  private bell(): void {
-    const sound = this.sound;
-    if (!sound) return;
-    const { audio, now } = sound;
-    const pan = (Math.random() - 0.5) * 1.4;
-    const rate = between(0.72, 0.82);
-    const tolls = Math.random() < 0.35 ? 2 : 1;
-    for (let i = 0; i < tolls; i++) {
-      const when = now + i * 4.5;
-      const vol = BELL_LEVEL * (i ? 0.75 : 1);
-      if (audio.sample('bellToll', { vol, rate, filter: 1100, pan, when, bus: 'ambience' })) continue;
-      // Until the recording loads: a dull synthesised bell, its fundamental and a hum below.
-      audio.tone({ freq: 196, dur: 4, vol: vol * 0.25, attack: 0.01, type: 'sine', pan, when, bus: 'ambience' });
-      audio.tone({ freq: 98, dur: 5, vol: vol * 0.18, attack: 0.02, type: 'sine', pan, when, bus: 'ambience' });
-    }
   }
 }
 

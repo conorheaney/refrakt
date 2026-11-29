@@ -184,17 +184,19 @@ export class Game {
     }
   };
 
-  /** The wisps' hum follows how many are out and how hard they pull (AudioDirector.setWisps). */
+  /** The wisps' whispers follow how many are out, how hard they pull and where they are (AudioDirector.setWisps). */
   private hearWisps(): void {
     const wisps = this.world.wisps;
     let presence = 0;
     let pull = 0;
+    let x = 0;
     for (const w of wisps.items) {
       if (!w.active) continue;
       presence += w.presence;
+      x += w.x * w.presence;
       pull = Math.max(pull, w.influence);
     }
-    this.director.setWisps(presence, pull, wisps.settings.volume);
+    this.director.setWisps(presence, pull, presence > 0 ? x / presence : 0, wisps.settings.volume);
   }
 
   // ----------------------------------------------------------------- settings

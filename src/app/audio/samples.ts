@@ -8,10 +8,7 @@ import scarabCrunch from '../../gameplay/hazards/scarabs/sfx/scarab-crunch.wav';
 import snakeBite from '../../gameplay/hazards/snakes/sfx/snake-bite.wav';
 import snakeRattle from '../../gameplay/hazards/snakes/sfx/snake-rattle.wav';
 import snakeStrike from '../../gameplay/hazards/snakes/sfx/snake-strike.wav';
-import wispArrive from '../../gameplay/hazards/wisps/sfx/wisp-arrive.mp3';
-import wispDissolve from '../../gameplay/hazards/wisps/sfx/wisp-dissolve.mp3';
-import wispHover from '../../gameplay/hazards/wisps/sfx/wisp-hover.mp3';
-import wispPull from '../../gameplay/hazards/wisps/sfx/wisp-pull.mp3';
+import wispWhispers from '../../gameplay/hazards/wisps/sfx/whispers.mp3';
 
 /** Recorded effects (sources and licences: src/app/audio/SOUND_CREDITS.md), keyed by the name AudioDirector plays. */
 export const SAMPLE_URLS = {
@@ -23,10 +20,7 @@ export const SAMPLE_URLS = {
   snakeBite,
   snakeRattle,
   snakeStrike,
-  wispArrive,
-  wispDissolve,
-  wispHover,
-  wispPull,
+  wispWhispers,
 } as const;
 
 export type SampleName = keyof typeof SAMPLE_URLS;
@@ -34,8 +28,8 @@ export type SampleName = keyof typeof SAMPLE_URLS;
 /** Sounds any world can play (Refrakt's): loaded as soon as audio starts. */
 export const CORE_SAMPLES: readonly SampleName[] = ['refraktStart', 'refraktEnd', 'refraktHum', 'refraktShatter'];
 
-/** The will-o'-the-wisps' sounds (also wanted by the wisp debug panel when it forces wisps on in any world). */
-export const WISP_SAMPLES: readonly SampleName[] = ['wispArrive', 'wispDissolve', 'wispHover', 'wispPull'];
+/** The will-o'-the-wisps' sound, their whispers (also wanted by the wisp debug panel when it forces them on). */
+export const WISP_SAMPLES: readonly SampleName[] = ['wispWhispers'];
 
 /**
  * The recorded sounds a world's hazards need beyond the core ones: loaded when one of its levels loads, so a

@@ -8,7 +8,7 @@ const byWorld = Object.fromEntries(SHIPPED_CAMPAIGN.worlds.map((w) => [w.def.nam
 it("loads each world's hazard sounds with it, and only those", () => {
   expect(byWorld['Jungle Ruins']).toEqual(['snakeBite', 'snakeRattle', 'snakeStrike']);
   expect(byWorld['Pharoughs Tomb']).toEqual(['scarabCrunch']);
-  expect(byWorld['Verdant Hollow']).toEqual(['wispArrive', 'wispDissolve', 'wispHover', 'wispPull']);
+  expect(byWorld['Verdant Hollow']).toEqual(['wispWhispers']);
   for (const name of ['Frozen Sanctuary', 'Outer Space', 'Sunken Citadel', 'Volcanic Forge'])
     expect(byWorld[name]).toEqual([]);
 });
@@ -31,9 +31,7 @@ it("keeps each ambience's recordings with the ambience, under names no other sou
   );
   expect(Object.keys(AMBIENCE_TYPES.snow.samples)).toEqual(['winterStorm']);
   expect(Object.keys(AMBIENCE_TYPES.dust.samples)).toEqual(['stoneGate']);
-  expect(Object.keys(AMBIENCE_TYPES.fog.samples).sort()).toEqual(
-    ['bellToll', 'fogDrone', 'foghornEcho', 'foghornFar', 'whispers'].sort(),
-  );
+  expect(Object.keys(AMBIENCE_TYPES.fog.samples).sort()).toEqual(['fogDrone', 'foghornEcho', 'foghornFar'].sort());
 });
 
 it("keeps a world's core, hazard and ambience recordings while it is played, and no other world's", () => {

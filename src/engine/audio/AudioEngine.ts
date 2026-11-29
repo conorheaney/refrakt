@@ -76,8 +76,11 @@ interface LoopState {
   vol: number;
   fade: number;
   bus: 'sfx' | 'ambience';
+  /** Stereo position, -1 (left) to 1 (right). */
+  pan: number;
   src: AudioBufferSourceNode | null;
   gain: GainNode | null;
+  panner: StereoPannerNode | null;
 }
 
 /**
@@ -235,6 +238,7 @@ export class AudioEngine {
       loop.src.stop(t + 0.3);
       loop.src = null;
       loop.gain = null;
+      loop.panner = null;
     }
   }
 
@@ -323,12 +327,20 @@ export class AudioEngine {
    * soon as it can.
    */
   setLoop(name: string, vol: number, fade = 2, bus: 'sfx' | 'ambience' = 'ambience'): void {
-    const state = this.loops.get(name) ?? { vol: 0, fade, bus, src: null, gain: null };
+    const state = this.loops.get(name) ?? { vol: 0, fade, bus, pan: 0, src: null, gain: null, panner: null };
     state.vol = vol;
     state.fade = fade;
     state.bus = bus;
     this.loops.set(name, state);
     this.applyLoop(name);
+  }
+
+  /** Moves a loop (playing or wished for) to stereo position `pan` (-1 left to 1 right), easing there. */
+  setLoopPan(name: string, pan: number, ease = 0.3): void {
+    const state = this.loops.get(name);
+    if (!state) return;
+    state.pan = Math.max(-1, Math.min(1, pan));
+    if (state.panner && this.ctx) state.panner.pan.setTargetAtTime(state.pan, this.ctx.currentTime, ease);
   }
 
   private applyLoop(name: string): void {
@@ -346,8 +358,12 @@ export class AudioEngine {
       src.loopEnd = region.end;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, t);
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(state.pan, t);
       src.connect(gain);
-      this.output(gain, 0, state.bus);
+      gain.connect(panner);
+      this.output(panner, 0, state.bus);
+      state.panner = panner;
       src.start(t, region.start + Math.random() * (region.end - region.start));
       state.src = src;
       state.gain = gain;
@@ -361,6 +377,7 @@ export class AudioEngine {
       state.src.stop(t + state.fade + 0.05);
       state.src = null;
       state.gain = null;
+      state.panner = null;
     }
   }
 

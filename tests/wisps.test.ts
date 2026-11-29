@@ -408,39 +408,34 @@ describe('wisps in the game', () => {
     expect(world.wisps.activeCount).toBe(0);
   });
 
-  it('sound their arrival, their pull and their going, quietly at volume 0', () => {
+  it('make no sound of their own as they arrive, pull or go: their whispers carry them', () => {
     const audio = new FakeAudio();
     const events = new EventBus<GameEvents>();
     new AudioDirector(audio as unknown as AudioEngine, events);
     audio.context.currentTime = 10;
     events.emit('wispArrive', { x: 2, y: 3, wave: true, volume: 1 });
-    expect(audio.samples).toEqual(['wispArrive']);
-    audio.context.currentTime = 15;
     events.emit('wispPull', { x: 2, y: 3, volume: 1 });
-    expect(audio.samples).toContain('wispPull');
     events.emit('wispDissolve', { x: 2, y: 3, volume: 1 });
-    expect(audio.samples).toContain('wispDissolve');
-    const before = audio.played.length;
-    audio.context.currentTime = 20;
-    events.emit('wispArrive', { x: 2, y: 3, wave: true, volume: 0 });
-    events.emit('wispPull', { x: 2, y: 3, volume: 0 });
-    events.emit('wispDissolve', { x: 2, y: 3, volume: 0 });
-    expect(audio.played.length).toBe(before);
+    expect(audio.played).toEqual([]);
   });
 
-  it('hum while they are out, louder with more of them and while one pulls, hushed when paused or off', () => {
+  it('whisper while they are out, louder with more of them and while one pulls, from where they are, hushed when paused or off', () => {
     const audio = new FakeAudio();
     const director = new AudioDirector(audio as unknown as AudioEngine, new EventBus<GameEvents>());
-    const hum = () => audio.loops.get('wispHover') ?? 0;
-    director.setWisps(1, 0, 1);
+    const hum = () => audio.loops.get('wispWhispers') ?? 0;
+    director.setWisps(1, 0, 0, 1);
     const one = hum();
     expect(one).toBeGreaterThan(0);
-    director.setWisps(3, 0, 1);
+    director.setWisps(3, 0, 0, 1);
     expect(hum()).toBeGreaterThan(one);
-    director.setWisps(1, 1, 1);
+    director.setWisps(1, 1, 0, 1);
     expect(hum()).toBeGreaterThan(one);
-    director.setWisps(1, 0, 0.5);
+    director.setWisps(1, 0, 0, 0.5);
     expect(hum()).toBeLessThan(one);
+    director.setWisps(1, 0, -10, 1);
+    expect(audio.pans.get('wispWhispers')).toBeLessThan(-0.3);
+    director.setWisps(1, 0, 10, 1);
+    expect(audio.pans.get('wispWhispers')).toBeGreaterThan(0.3);
     director.setPaused(true);
     expect(hum()).toBe(0);
     director.setPaused(false);
@@ -448,7 +443,7 @@ describe('wisps in the game', () => {
     director.enabled = false;
     expect(hum()).toBe(0);
     director.enabled = true;
-    director.setWisps(0, 0, 1);
+    director.setWisps(0, 0, 0, 1);
     expect(hum()).toBe(0);
   });
 });

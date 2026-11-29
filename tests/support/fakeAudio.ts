@@ -29,6 +29,11 @@ export class FakeAudio {
   setLoop(name: string, vol: number): void {
     this.loops.set(name, vol);
   }
+  /** Each loop's stereo position (setLoopPan). */
+  readonly pans = new Map<string, number>();
+  setLoopPan(name: string, pan: number): void {
+    this.pans.set(name, pan);
+  }
   setAmbienceDuck(level: number): void {
     this.duck = level;
   }
