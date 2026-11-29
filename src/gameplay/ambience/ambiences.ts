@@ -24,14 +24,14 @@ export interface AmbienceInfo {
     /** How to draw them, for the editor. */
     readonly hint: string;
   };
-  /** Seconds between pulses a world starts with (AmbienceSettings.every). */
-  readonly every: readonly [number, number];
   /**
-   * How long a pulse lasts, seconds (a fog bank rolling in, lingering and clearing), for one that plays out over
-   * time: the wait for the next one starts only after it, so a pulse never comes while the last is under way.
-   * Absent: a moment (a gust, a lightning strike), and the wait starts at once.
+   * The cycle a world starts with when it picks this ambience (AmbienceSettings): the calm between cycles, the
+   * warning (absent: 0, none) and the action (absent: 0, a moment). An older world file without a warning or action
+   * gets these too.
    */
-  readonly pulseSeconds?: number;
+  readonly calm: readonly [number, number];
+  readonly warning?: number;
+  readonly action?: number;
   /** The paths a world starts with when it picks this ambience (`ball` is its ball area). */
   defaultPaths(ball: BallArea): AmbiencePath[];
   /** Settings a world can give this ambience in the editor (its colour, how thick it is); none if absent. */

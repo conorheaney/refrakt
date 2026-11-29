@@ -449,7 +449,10 @@
     }
   ],
   "hazardCues": {
-    "wisps": "pulse"
+    "wisps": {
+      "action": "appear",
+      "exit": "dissolve"
+    }
   },
   "ambience": {
     "kind": "fog",
@@ -475,11 +478,12 @@
         ]
       }
     ],
-    "every": [
+    "calm": [
       10,
       24
     ],
-    "lead": 4,
+    "warning": 4,
+    "action": 18,
     "options": {
       "minThickness": 0.05,
       "maxThickness": 0.15,

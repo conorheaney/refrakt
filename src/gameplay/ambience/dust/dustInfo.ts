@@ -14,7 +14,7 @@ export const DUST: AmbienceInfo = {
     noun: 'dust line',
     hint: 'When a pulse shakes the tomb, dust and grit pour from these lines: draw them along the underside of the scenery (a lintel, an arch).',
   },
-  every: [20, 40],
+  calm: [20, 40],
   defaultPaths: (ball) => [defaultDustLine(ball)],
 };
 

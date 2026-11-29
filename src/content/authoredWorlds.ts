@@ -127,12 +127,12 @@ export function validateWorld(value: unknown): AuthoredWorld {
     ambience = validateAmbience(saved);
     // Files from before hazards took their own cues listed them on the weather (`releases`).
     const releases = (saved as { releases?: unknown }).releases;
-    if (Array.isArray(releases) && releases.includes('scarabs')) hazardCues.scarabs = 'pulse';
+    if (Array.isArray(releases) && releases.includes('scarabs')) hazardCues.scarabs = { action: 'swarm' };
   } else if (world.weather !== undefined) {
     ambience = upgradeAmbience(world.weather, data.dustLine, ball);
     if (ambience.kind === 'dust' && nests) {
-      ambience = { ...ambience, every: [14, 22] };
-      hazardCues.scarabs = 'pulse';
+      ambience = { ...ambience, calm: [14, 22] };
+      hazardCues.scarabs = { action: 'swarm' };
     }
   }
   if (!Array.isArray(data.levels) || data.levels.length !== STAGES_PER_WORLD)

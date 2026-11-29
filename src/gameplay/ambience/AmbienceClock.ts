@@ -2,39 +2,42 @@ import type { EventBus } from '../../engine/core/EventBus';
 import { lerp } from '../../engine/core/math';
 import type { Random } from '../../engine/core/Random';
 import type { GameEvents } from '../events';
-import { AMBIENCES } from './ambiences';
+import type { HazardCue } from '../hazards/hazards';
 import type { AmbienceSettings } from './settings';
 
-/** By a world's last level, pulses come this much sooner than on its first. */
+/** By a world's last level, the calm between cycles is this much shorter than on its first. */
 const LAST_LEVEL_WAIT = 0.65;
-/** A level's first pulse comes this far into an ordinary wait, so it is noticed early. */
+/** A level's first cycle comes this far into an ordinary calm, so it is noticed early. */
 const FIRST_WAIT = 0.5;
 
 /**
- * Decides when the world's ambience pulses (part of the simulation, so it is deterministic, waits while the ball
- * is out of play and pauses with the game). With a warning (AmbienceSettings.lead), each pulse is announced first
- * (`ambienceWarning`: the foghorn) and comes `lead` seconds later. The wait for the next one starts once a pulse has
- * played out (AmbienceInfo.pulseSeconds: a fog bank clearing), so pulses never overlap. Each
- * pulse it first calls `onPulse`, for what the simulation does with
- * a pulse (World sets off the hazards cued by it, gameplay/hazards/HazardTriggers.ts), then announces
- * `ambiencePulse` for presentation: the view passes it to the ambience itself (gameplay/ambience/Ambience.ts).
- * The simulation is called directly rather than through the event bus, so an error there is not swallowed by the
- * bus's listener isolation and a step never carries on half-applied. The ambience knows nothing of hazards.
+ * Runs the world's ambience cycle (part of the simulation, so it is deterministic; it counts only while the ball is in
+ * play and pauses with the game). Each cycle has three pulses (AmbienceSettings):
+ *
+ *   warning pulse ──(warning s)──▶ action pulse ──(action s)──▶ exit pulse ──(calm s)──▶ warning pulse …
+ *   (a foghorn)                    (a fog bank rolls in)         (it thins away)
+ *
+ * A warning of 0 skips the warning pulse (the action comes straight away); an action of 0 has the exit straight after
+ * it. At each pulse it first calls `onCue` (World hands it to the hazards: gameplay/hazards/HazardTriggers.ts), then
+ * announces it (`warningPulse`, `actionPulse`, `exitPulse`) for presentation: the view passes it to the ambience
+ * itself (gameplay/ambience/Ambience.ts). The simulation is called directly rather than through the event bus, so an
+ * error there is not swallowed by the bus's listener isolation and a step never carries on half-applied. The
+ * ambience knows nothing of hazards. A lost life holds the cycle where it is; a new level starts it again in calm.
  */
 export class AmbienceClock {
   private settings: AmbienceSettings | undefined;
   private difficulty = 0;
-  /** Seconds until the next pulse, or its warning (Infinity without ambience). */
-  private untilPulse = Infinity;
-  /** Seconds from a warning until its pulse arrives (Infinity when none is on its way). */
-  private untilArrival = Infinity;
-  /** Seconds until the last pulse has played out (AmbienceInfo.pulseSeconds); the next wait starts after. */
-  private untilQuiet = 0;
+  /** Where the cycle is: calm (waiting for the next warning), warned (the action is coming) or in its action. */
+  private phase: 'calm' | 'warned' | 'action' = 'calm';
+  /** Seconds left of the calm (Infinity without ambience). */
+  private untilWarning = Infinity;
+  /** Seconds left of the warning, or of the action. */
+  private untilNext = 0;
 
   constructor(
     private readonly rng: Random,
     private readonly events: EventBus<GameEvents>,
-    private readonly onPulse: () => void = () => {},
+    private readonly onCue: (cue: HazardCue) => void = () => {},
   ) {}
 
   /**
@@ -48,58 +51,58 @@ export class AmbienceClock {
   }
 
   /**
-   * A fresh wait (a level start, or a life lost). A pulse already announced is called off with the level, but kept
-   * through a lost life: it comes once the ball is back in play, so a warning is always followed by its pulse.
+   * A fresh calm (a level start, or a life lost). A new level starts the cycle again in calm; a lost life keeps a
+   * warning or action under way (it carries on once the ball is back in play), so a warning is always followed by
+   * its action and an action by its exit.
    */
   reset(firstOfLevel = false): void {
-    if (firstOfLevel) {
-      this.untilArrival = Infinity;
-      this.untilQuiet = 0;
-    }
-    this.untilPulse = this.settings ? this.wait() * (firstOfLevel ? FIRST_WAIT : 1) : Infinity;
+    if (firstOfLevel) this.phase = 'calm';
+    this.untilWarning = this.settings ? this.wait() * (firstOfLevel ? FIRST_WAIT : 1) : Infinity;
   }
 
-  /** Seconds until the next pulse. */
-  get untilNext(): number {
-    return this.untilPulse;
+  /** Seconds of calm left before the next cycle begins. */
+  get calmLeft(): number {
+    return this.untilWarning;
   }
 
-  /** `live`: the ball is in play (the wait only counts down then). */
+  /** `live`: the ball is in play (the cycle only moves on then). */
   update(dt: number, live: boolean): void {
     const settings = this.settings;
     if (!settings || !live) return;
-    if (this.untilArrival !== Infinity) {
-      // Warned: the pulse arrives when its lead runs out; the next wait starts after it.
-      this.untilArrival -= dt;
-      if (this.untilArrival <= 0) {
-        this.untilArrival = Infinity;
-        this.arrive(settings);
-      }
+    if (this.phase !== 'calm') {
+      this.untilNext -= dt;
+      if (this.untilNext > 0) return;
+      if (this.phase === 'warned') this.act(settings);
+      else this.exit(settings);
       return;
     }
-    if (this.untilQuiet > 0) {
-      this.untilQuiet -= dt;
-      return;
-    }
-    this.untilPulse -= dt;
-    if (this.untilPulse > 0) return;
-    this.untilPulse = this.wait();
-    const lead = settings.lead ?? 0;
-    if (lead > 0) {
-      this.untilArrival = lead;
-      this.events.emit('ambienceWarning', { kind: settings.kind, lead });
-    } else this.arrive(settings);
+    this.untilWarning -= dt;
+    if (this.untilWarning > 0) return;
+    this.untilWarning = this.wait();
+    if (settings.warning > 0) {
+      this.phase = 'warned';
+      this.untilNext = settings.warning;
+      this.onCue('warning');
+      this.events.emit('warningPulse', { kind: settings.kind, warning: settings.warning });
+    } else this.act(settings);
   }
 
-  private arrive(settings: AmbienceSettings): void {
-    // The next wait starts once this pulse has played out (a fog bank clearing).
-    this.untilQuiet = AMBIENCES[settings.kind].pulseSeconds ?? 0;
-    this.onPulse();
-    this.events.emit('ambiencePulse', { kind: settings.kind });
+  private act(settings: AmbienceSettings): void {
+    this.phase = 'action';
+    this.untilNext = settings.action;
+    this.onCue('action');
+    this.events.emit('actionPulse', { kind: settings.kind, action: settings.action });
+    if (settings.action <= 0) this.exit(settings);
+  }
+
+  private exit(settings: AmbienceSettings): void {
+    this.phase = 'calm';
+    this.onCue('exit');
+    this.events.emit('exitPulse', { kind: settings.kind });
   }
 
   private wait(): number {
-    const [shortest, longest] = this.settings!.every;
+    const [shortest, longest] = this.settings!.calm;
     const scale = lerp(1, LAST_LEVEL_WAIT, this.difficulty);
     return this.rng.range(shortest * scale, longest * scale);
   }

@@ -9,13 +9,13 @@ export const FOG_COLOR = '#a3b2bc';
  */
 export const FOG_THICKEST = 0.97;
 
-/** A pulse: a fog bank rolls in from one side, lingers and thins away again (seconds). */
+/**
+ * The fog bank (seconds): it rolls in over `rise` from the cycle's action, holds until its exit, then thins away over
+ * `fall`; its leading edge crosses the scene in `sweep`.
+ */
 export const BANK = {
   rise: 4,
-  holdMin: 5,
-  holdMax: 8,
   fall: 6,
-  /** Seconds for the bank's leading edge to cross the scene. */
   sweep: 6.5,
 } as const;
 
@@ -29,9 +29,10 @@ export const FOG: AmbienceInfo = {
     noun: 'fog line',
     hint: 'Fog fills the scene above these lines, creeping slowly up and drifting about over each one. Draw one along the floor for fog everywhere, or along a ledge for fog only above it.',
   },
-  every: [26, 44],
-  // The longest a bank can take: the next one (and its foghorn) only comes once it has cleared.
-  pulseSeconds: BANK.rise + BANK.holdMax + BANK.fall,
+  calm: [26, 44],
+  // The foghorn, then the bank: in over BANK.rise, lingering, thinning away over BANK.fall after the exit.
+  warning: 4,
+  action: 18,
   options: [
     { key: 'color', label: 'Colour', type: 'color', default: FOG_COLOR },
     // Between fog banks, and in a full one: from no fog at all to almost none of the scene showing. A new world's

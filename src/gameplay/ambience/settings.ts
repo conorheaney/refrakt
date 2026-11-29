@@ -13,18 +13,15 @@ export interface AmbienceSettings {
   /** Where it comes from (snow falls from them, dust pours from them), drawn in the editor. */
   readonly paths: readonly AmbiencePath[];
   /**
-   * Seconds between pulses (a gust, a lightning strike, the tomb shaking) on a world's first level, shortest
-   * and longest; they come up to a third sooner by its last level. They only count down while the ball is in
-   * play (gameplay/ambience/AmbienceClock.ts). They count from when the last pulse has played out (a fog bank
-   * clearing: AmbienceInfo.pulseSeconds) to the next pulse, or its warning (`lead`).
+   * The ambience cycle (gameplay/ambience/AmbienceClock.ts), in seconds, counting only while the ball is in play:
+   * a warning pulse (a foghorn), `warning` later the action pulse (a fog bank rolling in), `action` later the exit
+   * pulse (the bank thinning away), then `calm` (shortest and longest; up to a third shorter by a world's last
+   * level) until the next warning. `warning` 0: no warning, the action comes straight away. `action` 0: it is over
+   * in a moment (a gust, a lightning strike). Hazards respond to the three pulses as the world asks (`hazardCues`).
    */
-  readonly every: readonly [number, number];
-  /**
-   * Seconds from a pulse's warning to the pulse itself (the foghorn, then the fog bank and whatever it sets off).
-   * Absent or 0: no warning, the pulse comes at once. Counts down only while the ball is in play; a lost life
-   * holds it, a new level calls it off.
-   */
-  readonly lead?: number;
+  readonly calm: readonly [number, number];
+  readonly warning: number;
+  readonly action: number;
   /** Its own settings (AmbienceInfo.options), by key; any left out are at their defaults. */
   readonly options?: Readonly<Record<string, string | number>>;
 }
@@ -68,16 +65,17 @@ export interface AmbiencePath {
 }
 
 export const PATH_POINTS: readonly [number, number] = [2, 8];
-/** The range a pulse interval may be set to, seconds. */
-export const PULSE_SECONDS: readonly [number, number] = [3, 300];
-/** The longest warning before a pulse, seconds. */
-export const LEAD_MAX = 30;
+/** The range the calm between cycles may be set to, seconds. */
+export const CALM_SECONDS: readonly [number, number] = [3, 300];
+/** The longest a warning, and an action, may last, seconds. */
+export const WARNING_MAX = 30;
+export const ACTION_MAX = 60;
 
 /** The settings a world starts with when it picks `kind`, keeping any paths already drawn (`keep`). */
 export function defaultAmbience(kind: AmbienceKind, ball: BallArea, keep?: AmbienceSettings): AmbienceSettings {
   const info = AMBIENCES[kind];
   const paths = keep?.paths.length ? keep.paths.slice(0, info.paths.max) : info.defaultPaths(ball);
-  return { kind, paths, every: [...info.every] };
+  return { kind, paths, calm: [...info.calm], warning: info.warning ?? 0, action: info.action ?? 0 };
 }
 
 /** Why a world can't be played with this ambience yet (empty when it can), as a status-line phrase. */
@@ -95,24 +93,31 @@ export function validateAmbience(value: unknown): AmbienceSettings {
   if (!Array.isArray(data.paths) || data.paths.length > info.paths.max)
     throw new Error(`${info.label} takes at most ${info.paths.max} path${info.paths.max === 1 ? '' : 's'}.`);
   const paths = data.paths.map(validatePath);
-  const every = data.every;
-  const [shortest, longest] = PULSE_SECONDS;
+  // Older files: `every` for the calm and `lead` for the warning (the action then the ambience's usual length).
+  const calm = data.calm ?? data.every;
+  const [shortest, longest] = CALM_SECONDS;
   if (
-    !Array.isArray(every) ||
-    every.length !== 2 ||
-    !every.every((s) => typeof s === 'number' && Number.isFinite(s) && s >= shortest && s <= longest) ||
-    every[0] > every[1]
+    !Array.isArray(calm) ||
+    calm.length !== 2 ||
+    !calm.every((s) => typeof s === 'number' && Number.isFinite(s) && s >= shortest && s <= longest) ||
+    calm[0] > calm[1]
   )
-    throw new Error(`Pulses must come every ${shortest}-${longest} seconds, the shortest wait first.`);
-  const lead = data.lead;
-  if (lead !== undefined && (typeof lead !== 'number' || !Number.isFinite(lead) || lead < 0 || lead > LEAD_MAX))
-    throw new Error(`The warning before a pulse must be 0-${LEAD_MAX} seconds.`);
+    throw new Error(`The calm must last ${shortest}-${longest} seconds, the shortest first.`);
+  const seconds = (value: unknown, fallback: number, max: number, what: string): number => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max)
+      throw new Error(`The ${what} must last 0-${max} seconds.`);
+    return value;
+  };
+  const warning = seconds(data.warning ?? data.lead, 0, WARNING_MAX, 'warning');
+  const action = seconds(data.action, info.action ?? 0, ACTION_MAX, 'action');
   const options = validateOptions(data.kind, data.options);
   return {
     kind: data.kind,
     paths,
-    every: [every[0] as number, every[1] as number],
-    ...(lead ? { lead } : {}),
+    calm: [calm[0] as number, calm[1] as number],
+    warning,
+    action,
     ...(options ? { options } : {}),
   };
 }

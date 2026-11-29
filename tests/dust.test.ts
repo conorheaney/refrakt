@@ -15,9 +15,9 @@ function dusty() {
   return h;
 }
 
-it('the Pharoughs Tomb has dust, and its scarabs come with each pulse', () => {
+it('the Pharoughs Tomb has dust, and its scarabs swarm on each action of its cycle', () => {
   expect(TOMB.kind).toBe('dust');
-  expect(validateWorld(tomb).hazardCues).toEqual({ scarabs: 'pulse' });
+  expect(validateWorld(tomb).hazardCues).toEqual({ scarabs: { action: 'swarm' } });
   expect(LINE.length).toBeGreaterThanOrEqual(2);
 });
 
@@ -74,7 +74,7 @@ it('on a pulse grinds the stone gate, then a moment later shakes and pours its d
   const { ambience, audio, shakes, run } = dusty();
   run(2);
   expect(ambience.rumble).toBe(0);
-  ambience.pulse();
+  ambience.action();
   expect(audio.samples).toContain('stoneGate');
   const rumble: number[] = [];
   run(9, true, () => rumble.push(ambience.rumble));
@@ -102,7 +102,7 @@ it('flares the torches now and then, never while a pulse is under way', () => {
     run(600, true, () => {
       t += DT;
       // A pulse every 30 seconds.
-      if (Math.floor(t / 30) !== Math.floor((t - DT) / 30)) ambience.pulse();
+      if (Math.floor(t / 30) !== Math.floor((t - DT) / 30)) ambience.action();
       if (ambience.flare > 0 && last === 0) flares.push([t, pulsey]);
       pulsey = ambience.rumble;
       last = ambience.flare;

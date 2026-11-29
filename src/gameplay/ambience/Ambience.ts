@@ -13,9 +13,9 @@ import type { AmbienceInfo } from './ambiences';
  * looks and sounds like. It comes from the paths drawn for it in the editor (AmbienceSettings.paths). Beside each
  * class, a few lines say what it is (its AmbienceInfo: snow/snowInfo.ts and so on) without loading three.js.
  *
- * When pulses come is decided by the simulation, not the ambience (gameplay/ambience/AmbienceClock.ts): the
- * clock announces `ambiencePulse`, GameView passes the pulse on here (Ambience.pulse), and anything else that
- * should happen with it listens too (hazards a world cues on its pulses: gameplay/hazards/HazardTriggers.ts). An ambience can be given to any world: it knows nothing about the
+ * When its cycle's pulses come (warning, action, exit) is decided by the simulation, not the ambience
+ * (gameplay/ambience/AmbienceClock.ts): the clock announces each, and GameView passes it on here (Ambience.warning,
+ * action and exit). Hazards respond to the same pulses as the world asks (gameplay/hazards/HazardTriggers.ts). An ambience can be given to any world: it knows nothing about the
  * world it is in beyond its settings, and the world knows nothing about it beyond its name.
  *
  * Adding an ambience is its class and its info file, and one line each in ambiences.ts and ambienceTypes.ts.
@@ -155,14 +155,19 @@ export abstract class Ambience {
     this.onStop();
   }
 
-  /** A pulse is coming in `lead` seconds (the ambienceWarning event). */
-  warn(lead: number): void {
-    if (this.active) this.onWarning(lead);
+  /** The cycle's warning (the warningPulse event): its action follows in `seconds`. */
+  warning(seconds: number): void {
+    if (this.active) this.onWarning(seconds);
   }
 
-  /** A pulse hits (the ambiencePulse event). */
-  pulse(): void {
-    if (this.active) this.onPulse();
+  /** The cycle's action (the actionPulse event): its exit follows in `seconds` (0: a moment). */
+  action(seconds = 0): void {
+    if (this.active) this.onAction(seconds);
+  }
+
+  /** The cycle's exit (the exitPulse event). */
+  exit(): void {
+    if (this.active) this.onExit();
   }
 
   update(frame: AmbienceFrame): void {
@@ -187,10 +192,12 @@ export abstract class Ambience {
   protected abstract onStart(fresh: boolean): void;
   /** Stopped: back to calm, with any lights it added dark. */
   protected abstract onStop(): void;
-  /** A pulse hits. */
-  protected abstract onPulse(): void;
-  /** The world warns of each pulse (AmbienceSettings.lead): what this ambience does then. Default: nothing. */
-  protected onWarning(_lead: number): void {}
+  /** The cycle's action: a gust, a lightning strike, the tomb shaking, a fog bank rolling in (`seconds` until its exit). */
+  protected abstract onAction(seconds: number): void;
+  /** The cycle's warning (its action in `seconds`). Default: nothing. */
+  protected onWarning(_seconds: number): void {}
+  /** The cycle's exit. Default: nothing (an action over in a moment needs none). */
+  protected onExit(): void {}
   /** Every frame while active. */
   protected abstract onFrame(frame: AmbienceFrame): void;
   /** Its sound may now be heard, or must stop (`on`): start or fade out anything that plays on its own. */

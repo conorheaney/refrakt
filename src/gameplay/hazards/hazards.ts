@@ -30,33 +30,60 @@ export function hazardOf(def: HazardDef): WorldHazard {
 }
 
 /**
- * Hazards that can be set off by something else happening in the game (a cue) instead of their own timer
- * (see HazardSystem.trigger and HazardTriggers).
+ * Hazards that can respond to the world's ambience cycle instead of (or as well as) their own timer (see
+ * HazardSystem.respond and HazardTriggers).
  */
 export const CUEABLE_HAZARDS = ['scarabs', 'wisps'] as const;
 export type CueableHazard = (typeof CUEABLE_HAZARDS)[number];
-/**
- * What can set a hazard off. 'pulse': each time the world's ambience pulses (the `ambiencePulse` event), whatever
- * the ambience is. The ambience itself never knows: it only announces its pulses.
- */
-export const HAZARD_CUES = ['pulse'] as const;
-/** Cues as older files saved them. */
-const OLD_CUES: Record<string, HazardCue> = { storm: 'pulse' };
-export type HazardCue = (typeof HAZARD_CUES)[number];
-/** Saved on the world (`hazardCues`): the hazards set off by a cue. Any not listed keep their own timer. */
-export type HazardCues = Partial<Record<CueableHazard, HazardCue>>;
 
-/** Checks a world's `hazardCues`. */
+/**
+ * The three moments of the world's ambience cycle (gameplay/ambience/AmbienceClock.ts): its warning (a foghorn), its
+ * action (the fog bank rolling in) and its exit (the bank thinning away), each the `warningPulse`, `actionPulse` and
+ * `exitPulse` event. The ambience never knows what a hazard does with them.
+ */
+export const HAZARD_CUES = ['warning', 'action', 'exit'] as const;
+export type HazardCue = (typeof HAZARD_CUES)[number];
+
+/** What each cueable hazard can do on a cue: scarabs swarm out of their nests; wisps appear, or dissolve away. */
+export const HAZARD_RESPONSES = {
+  scarabs: ['swarm'],
+  wisps: ['appear', 'dissolve'],
+} as const satisfies Record<CueableHazard, readonly string[]>;
+export type HazardResponse = (typeof HAZARD_RESPONSES)[CueableHazard][number];
+
+/** What one hazard does on each cue (a cue left out: nothing). */
+export type CueResponses = Partial<Record<HazardCue, HazardResponse>>;
+/**
+ * Saved on the world (`hazardCues`): what each hazard does on each cue of the ambience cycle. A hazard that neither
+ * appears nor swarms on a cue keeps its own timer.
+ */
+export type HazardCues = Partial<Record<CueableHazard, CueResponses>>;
+
+/** Cues as older files saved them: one name for "comes with each pulse", now its first response on the action. */
+const OLD_CUES = new Set(['pulse', 'storm']);
+
+/** Checks a world's `hazardCues` (upgrading older files' `{ scarabs: 'pulse' }` to `{ scarabs: { action: 'swarm' } }`). */
 export function validateHazardCues(value: unknown): HazardCues {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid hazard cues.');
   const cues: HazardCues = {};
-  for (const [hazard, cue] of Object.entries(value)) {
+  for (const [hazard, saved] of Object.entries(value)) {
     if (!(CUEABLE_HAZARDS as readonly string[]).includes(hazard))
       throw new Error(`Unsupported hazard to cue: ${hazard}.`);
-    const known = typeof cue === 'string' ? (OLD_CUES[cue] ?? cue) : cue;
-    if (!(HAZARD_CUES as readonly unknown[]).includes(known))
-      throw new Error(`Unsupported hazard cue: ${String(cue)}.`);
-    cues[hazard as CueableHazard] = known as HazardCue;
+    const responses: readonly string[] = HAZARD_RESPONSES[hazard as CueableHazard];
+    if (typeof saved === 'string') {
+      if (!OLD_CUES.has(saved)) throw new Error(`Unsupported hazard cue: ${saved}.`);
+      cues[hazard as CueableHazard] = { action: responses[0] as HazardResponse };
+      continue;
+    }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid hazard cues.');
+    const out: CueResponses = {};
+    for (const [cue, response] of Object.entries(saved)) {
+      if (!(HAZARD_CUES as readonly string[]).includes(cue)) throw new Error(`Unsupported hazard cue: ${cue}.`);
+      if (typeof response !== 'string' || !responses.includes(response))
+        throw new Error(`The ${hazard} can't do "${String(response)}" on a cue.`);
+      out[cue as HazardCue] = response as HazardResponse;
+    }
+    if (Object.keys(out).length) cues[hazard as CueableHazard] = out;
   }
   return cues;
 }
@@ -66,12 +93,15 @@ export function validateHazardCues(value: unknown): HazardCues {
  * the same way, so a new kind of enemy is one more system there (plus its definition and validation here).
  */
 export interface HazardSystem {
-  /** The kind a cue can set off, for a system that supports it (see `cued` and `trigger`). */
+  /** The kind that can respond to the ambience cycle's cues, for a system that supports it (see `cues`, `respond`). */
   readonly cueable?: CueableHazard;
-  /** Set before each load (HazardTriggers): true when a cue sets this hazard off, so it keeps no timer of its own. */
-  cued?: boolean;
-  /** Its cue came: come out now (ignored while already out). */
-  trigger?(): void;
+  /**
+   * Set before each load (HazardTriggers): what this hazard does on each cue. One that appears (or swarms) on a cue
+   * keeps no timer of its own.
+   */
+  cues?: CueResponses;
+  /** A cue came, and this is what the world has it do (one of HAZARD_RESPONSES for its kind). */
+  respond?(response: HazardResponse): void;
   /**
    * Takes the world's hazards (every kind; each system keeps its own) for a level; `difficulty` is 0 on a world's
    * first level, 1 on its tenth; `arena` is the extent of the world's drawn ball area.

@@ -4,8 +4,13 @@ import {
   hazardOf,
   isWorldHazard,
   WORLD_HAZARDS,
+  HAZARD_CUES,
+  HAZARD_RESPONSES,
+  type CueableHazard,
+  type CueResponses,
   type HazardCue,
   type HazardCues,
+  type HazardResponse,
   type HazardDef,
   type WorldHazard,
 } from '../../src/gameplay/hazards/hazards';
@@ -60,8 +65,9 @@ export interface HazardParts {
 
 /**
  * The world's hazard: which one it has (AuthoredWorld.hazard, chosen in World settings) and, in the Hazard panel
- * (Hazard in the design menu), what sets it off: for one that can be cued, whether it comes on its own timer or with
- * each ambience pulse (AuthoredWorld.hazardCues). Below that the panel shows where it is placed (its layer's paths,
+ * (Hazard in the design menu), for one that can be cued, what it does on each pulse of the world's ambience cycle
+ * (warning, action, exit: AuthoredWorld.hazardCues); one that neither appears nor swarms on a pulse keeps its own
+ * timer. Below that the panel shows where it is placed (its layer's paths,
  * edited by its own editor) and, for one with detailed settings (wisps), a Settings button opening the Hazard
  * dialog. Changing the hazard removes any of the old one placed.
  */
@@ -74,7 +80,10 @@ export class HazardChoice {
     const select = el<HTMLSelectElement>('hazard');
     for (const hazard of WORLD_HAZARDS) select.add(new Option(HAZARDS[hazard].label, hazard));
     select.addEventListener('change', () => this.setHazard(select.value));
-    el('hazard-cue').addEventListener('change', () => this.setCue(el<HTMLSelectElement>('hazard-cue').value));
+    for (const cue of HAZARD_CUES) {
+      const select = el<HTMLSelectElement>(`hazard-cue-${cue}`);
+      select.addEventListener('change', () => this.setCue(cue, select.value));
+    }
     el('hazard-settings').addEventListener('click', () => el<HTMLDialogElement>('hazard-dialog').showModal());
     this.buildWispSettings();
     this.showGroup('');
@@ -195,15 +204,23 @@ export class HazardChoice {
     el<HTMLSelectElement>('hazard').value = hazard ?? '';
     const cueable = !!hazard && (CUEABLE_HAZARDS as readonly string[]).includes(hazard);
     el('hazard-cue-field').hidden = !cueable;
-    const cue = cueable ? data.hazardCues?.[hazard as keyof HazardCues] : undefined;
-    el<HTMLSelectElement>('hazard-cue').value = cue ?? '';
+    const cues: CueResponses = (cueable && data.hazardCues?.[hazard as CueableHazard]) || {};
+    if (cueable) {
+      const responses: readonly HazardResponse[] = HAZARD_RESPONSES[hazard as CueableHazard];
+      for (const cue of HAZARD_CUES) {
+        const select = el<HTMLSelectElement>(`hazard-cue-${cue}`);
+        select.replaceChildren(new Option('Nothing', ''), ...responses.map((r) => new Option(RESPONSE_LABELS[r], r)));
+        select.value = cues[cue] ?? '';
+      }
+    }
+    const cued = Object.keys(cues).length > 0;
     const placed = (data.hazards ?? []).length;
     const layerName = hazard && HAZARDS[hazard].layerName;
     el('hazard-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
     el('hazard-none').hidden = !!hazard;
     el('hazard-hint').textContent = !hazard
       ? ''
-      : cue === 'pulse' && !data.ambience
+      : cued && !data.ambience
         ? 'This world has no ambience, so there are no pulses: they keep their own timer until it has some.'
         : !layerName
           ? 'They come out anywhere in the ball area (never near the paddle). Settings left as they are follow the game defaults.'
@@ -223,8 +240,17 @@ export class HazardChoice {
     this.showGroup(this.group);
     if (hazard === 'wisps') {
       const settings = { ...WISP_DEFAULTS, ...this.wispDef() } as unknown as Record<string, unknown>;
-      for (const input of el('hazard-pane').querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-key]'))
+      // Settings for their own timer and lifetime go when the ambience cycle drives them instead.
+      const values = Object.values(cues);
+      const unused = new Set<string>([
+        ...(values.includes('appear') ? ['everyMin', 'everyMax', 'cooldown'] : []),
+        ...(values.includes('dissolve') ? ['life'] : []),
+      ]);
+      for (const input of el('hazard-pane').querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-key]')) {
         input.value = String(settings[input.dataset.key as string]);
+        const row = input.closest<HTMLElement>('.setting');
+        if (row) row.style.display = unused.has(input.dataset.key as string) ? 'none' : '';
+      }
     }
   }
 
@@ -254,14 +280,29 @@ export class HazardChoice {
     );
   }
 
-  private setCue(value: string): void {
-    const hazard = this.getData().hazard;
-    if (!hazard) return;
-    const cue: HazardCue | undefined = value === 'pulse' ? 'pulse' : undefined;
+  /** What the hazard does on `cue` of the ambience cycle ('': nothing). */
+  private setCue(cue: HazardCue, value: string): void {
+    const data = this.getData();
+    const hazard = data.hazard;
+    if (!hazard || !(CUEABLE_HAZARDS as readonly string[]).includes(hazard)) return;
+    const responses: readonly string[] = HAZARD_RESPONSES[hazard as CueableHazard];
+    const mine: CueResponses = { ...data.hazardCues?.[hazard as CueableHazard] };
+    if (responses.includes(value)) mine[cue] = value as HazardResponse;
+    else delete mine[cue];
+    const hazardCues: HazardCues | undefined = Object.keys(mine).length ? { [hazard]: mine } : undefined;
     const label = HAZARDS[hazard].label;
     this.commit(
-      { hazard, hazards: this.getData().hazards, hazardCues: cue ? ({ [hazard]: cue } as HazardCues) : undefined },
-      cue ? `${label} now come with each ambience pulse.` : `${label} now come on their own timer.`,
+      { hazard, hazards: data.hazards, hazardCues },
+      value
+        ? `${label}: ${RESPONSE_LABELS[value as HazardResponse].toLowerCase()} on the ${cue}.`
+        : `${label}: nothing on the ${cue}.`,
     );
   }
 }
+
+/** How each response reads in the panel. */
+const RESPONSE_LABELS: Record<HazardResponse, string> = {
+  swarm: 'Swarm out',
+  appear: 'Appear',
+  dissolve: 'Dissolve',
+};

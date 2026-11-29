@@ -485,7 +485,7 @@ export class Dust extends Ambience {
   }
 
   /** A pulse: the gate grinds and the stone groans, then (PULSE.lead later) the shake and the dust. */
-  protected onPulse(): void {
+  protected onAction(): void {
     if (this.pulseLead > 0 || this.pulseAge >= 0) return;
     this.pulsePeak = 0.85 + Math.random() * 0.15;
     this.pulseHold = between(PULSE.holdMin, PULSE.holdMax);

@@ -54,7 +54,7 @@ it('strikes lightning on each pulse: a flash and a weaker one, then thunder', ()
   run(1);
   expect(ambience.flash).toBe(0);
   const before = audio.samples.length;
-  ambience.pulse();
+  ambience.action();
   const flashes: number[] = [0];
   run(3, true, () => flashes.push(ambience.flash));
   expect(Math.max(...flashes)).toBeGreaterThan(0.5);
@@ -70,11 +70,11 @@ it('strikes lightning on each pulse: a flash and a weaker one, then thunder', ()
 
 it('lights nothing while clear, and stops a flash at once when the world changes', () => {
   const { ambience, run, scene } = ambienceHarness('rain');
-  ambience.pulse();
+  ambience.action();
   run(1);
   expect(ambience.flash).toBe(0);
   ambience.start(settings('rain', [{ points: LINE }]));
-  ambience.pulse();
+  ambience.action();
   run(0.1);
   expect(ambience.flash).toBeGreaterThan(0.3);
   expect(scene.backgroundIntensity).toBeGreaterThan(1);

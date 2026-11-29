@@ -195,7 +195,7 @@ describe('authored world files and persistence', () => {
     const data = createWorld('snowy');
     data.levels = data.levels.map((level) => ({ ...level, rows: ['1............'] }));
     expect(isPlayable(data)).toBe(true);
-    const snow: AmbienceSettings = { kind: 'snow', paths: [], every: [24, 40] };
+    const snow: AmbienceSettings = { kind: 'snow', paths: [], calm: [24, 40], warning: 0, action: 0 };
     data.ambience = snow;
     expect(isPlayable(data)).toBe(false);
     expect(playProblems(data)).toBe('no snow line drawn');
@@ -230,8 +230,8 @@ describe('authored world files and persistence', () => {
     ).toThrow('within the scene');
     expect(bad({ paths: [{ ...line, radius: 5 }] })).toThrow('curve');
     expect(bad({ paths: Array.from({ length: 7 }, () => line) })).toThrow('at most 6');
-    expect(bad({ every: [30, 20] })).toThrow('every');
-    expect(bad({ every: [1, 20] })).toThrow('every');
+    expect(bad({ calm: [30, 20] })).toThrow('calm');
+    expect(bad({ calm: [1, 20] })).toThrow('calm');
     expect(() => validateWorld({ ...data, ambience: 'snow' })).toThrow('Invalid ambience');
   });
 
@@ -252,24 +252,29 @@ describe('authored world files and persistence', () => {
     };
     const nest = { kind: 'scarabs', x: -16, y: -9.2 };
     const dust = old({ weather: 'dust' }, { dustLine: lintel, hazards: [nest] });
-    expect(dust.ambience).toEqual({ kind: 'dust', paths: [lintel], every: [14, 22] });
-    expect(dust.hazardCues).toEqual({ scarabs: 'pulse' });
+    expect(dust.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: 0, action: 0 });
+    expect(dust.hazardCues).toEqual({ scarabs: { action: 'swarm' } });
     expect((dust as unknown as Record<string, unknown>).dustLine).toBeUndefined();
     // Without nests the tomb pulses on its own; without a line it gets the usual one.
-    expect(old({ weather: 'dust' }).ambience).toMatchObject({ kind: 'dust', every: [20, 40] });
+    expect(old({ weather: 'dust' }).ambience).toMatchObject({ kind: 'dust', calm: [20, 40] });
     expect(old({ weather: 'dust' }).hazardCues).toBeUndefined();
     // Files that saved it as `weather`, listing the scarabs on it (`releases`), have them cued by its pulses.
     const listed = old(
       {},
       { hazards: [nest], weather: { kind: 'dust', paths: [lintel], every: [14, 22], releases: ['scarabs'] } },
     );
-    expect(listed.ambience).toEqual({ kind: 'dust', paths: [lintel], every: [14, 22] });
+    expect(listed.ambience).toEqual({ kind: 'dust', paths: [lintel], calm: [14, 22], warning: 0, action: 0 });
     expect((listed as unknown as Record<string, unknown>).weather).toBeUndefined();
-    expect(listed.hazardCues).toEqual({ scarabs: 'pulse' });
-    // Cued by a "storm", as files saved it before it was called a pulse.
-    expect(old({}, { hazards: [nest], hazardCues: { scarabs: 'storm' } }).hazardCues).toEqual({ scarabs: 'pulse' });
-    // The shipped tomb, as it is saved now, keeps its line and its scarab pulses.
-    expect(validateWorld(tomb)).toMatchObject({ ambience: { kind: 'dust' }, hazardCues: { scarabs: 'pulse' } });
+    expect(listed.hazardCues).toEqual({ scarabs: { action: 'swarm' } });
+    // Cued by a "storm" or a "pulse", as older files saved it: the scarabs swarm on each action.
+    expect(old({}, { hazards: [nest], hazardCues: { scarabs: 'storm' } }).hazardCues).toEqual({
+      scarabs: { action: 'swarm' },
+    });
+    // The shipped tomb, as it is saved now, keeps its line and its scarabs swarm on each action.
+    expect(validateWorld(tomb)).toMatchObject({
+      ambience: { kind: 'dust' },
+      hazardCues: { scarabs: { action: 'swarm' } },
+    });
   });
 
   it('gives each world one hazard of its own, read from what older files placed', () => {
@@ -282,16 +287,27 @@ describe('authored world files and persistence', () => {
     expect(() => validateWorld({ ...data, hazard: 'bats' })).toThrow('Unsupported hazard');
     expect(() => validateWorld({ ...data, hazards: [nest, snake] })).toThrow('one kind of hazard');
     expect(() => validateWorld({ ...data, hazard: 'snakes', hazards: [nest] })).toThrow('one kind of hazard');
-    // Only its own hazard can wait for the pulses.
-    expect(validateWorld({ ...data, hazard: 'snakes', hazardCues: { scarabs: 'pulse' } }).hazardCues).toBeUndefined();
+    // Only its own hazard can respond to the ambience cycle.
+    expect(
+      validateWorld({ ...data, hazard: 'snakes', hazardCues: { scarabs: { action: 'swarm' } } }).hazardCues,
+    ).toBeUndefined();
     expect(validateWorld(tomb).hazard).toBe('scarabs');
   });
 
-  it('checks which hazards a world sets off by a cue', () => {
+  it('checks what a world has its hazard do on each pulse of its ambience cycle', () => {
     const data = { ...createWorld('cues'), hazard: 'scarabs' };
-    expect(validateWorld({ ...data, hazardCues: { scarabs: 'pulse' } }).hazardCues).toEqual({ scarabs: 'pulse' });
+    expect(validateWorld({ ...data, hazardCues: { scarabs: { action: 'swarm' } } }).hazardCues).toEqual({
+      scarabs: { action: 'swarm' },
+    });
+    expect(validateWorld({ ...data, hazardCues: { scarabs: 'pulse' } }).hazardCues).toEqual({
+      scarabs: { action: 'swarm' },
+    });
     expect(() => validateWorld({ ...data, hazardCues: { snake: 'pulse' } })).toThrow('Unsupported hazard to cue');
     expect(() => validateWorld({ ...data, hazardCues: { scarabs: 'thunder' } })).toThrow('Unsupported hazard cue');
+    expect(() => validateWorld({ ...data, hazardCues: { scarabs: { later: 'swarm' } } })).toThrow(
+      'Unsupported hazard cue',
+    );
+    expect(() => validateWorld({ ...data, hazardCues: { scarabs: { action: 'appear' } } })).toThrow();
     expect(validateWorld({ ...data, hazardCues: {} }).hazardCues).toBeUndefined();
   });
 });

@@ -253,7 +253,7 @@ export class Snow extends Ambience {
   }
 
   /** A pulse: a gust, then a slightly weaker second one soon after it dies away. */
-  protected onPulse(): void {
+  protected onAction(): void {
     if (this.gustAge >= 0 || this.untilEcho >= 0) return;
     this.blow(0.55 + Math.random() * 0.45);
     this.untilEcho = WIND.rise + this.gustHold + WIND.fall + between(WIND.pairGapMin, WIND.pairGapMax);

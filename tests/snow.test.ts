@@ -35,7 +35,7 @@ it('gusts in pairs on each pulse, with a howl, and is calm in between', () => {
   ambience.start(settings('snow', [{ points: ROOF }]));
   run(5);
   expect(ambience.gust).toBe(0);
-  ambience.pulse();
+  ambience.action();
   const gusts: number[] = [];
   run(30, true, () => gusts.push(ambience.gust));
   expect(Math.max(...gusts)).toBeGreaterThan(0.5);
@@ -53,7 +53,7 @@ it('lifts spindrift off the bricks under it in a gust, and not between gusts', (
   const live = (): number => (particles as { count: number }).count;
   run(2);
   expect(live()).toBe(0);
-  ambience.pulse();
+  ambience.action();
   run(3);
   expect(live()).toBeGreaterThan(0);
 });
@@ -62,7 +62,7 @@ it('is silent while its sound is off', () => {
   const { ambience, audio, state, run } = ambienceHarness('snow');
   state.soundOn = false;
   ambience.start(settings('snow', [{ points: ROOF }]));
-  ambience.pulse();
+  ambience.action();
   run(120);
   expect(audio.played).toHaveLength(0);
 });

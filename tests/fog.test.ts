@@ -41,9 +41,11 @@ it('veils the bricks and paddle about a third in the calm and two thirds in a fo
   const { ambience, run } = foggy();
   run(1);
   expect(ambience.cover).toBeCloseTo(0.35);
-  ambience.pulse();
+  ambience.action(10);
   let most = 0;
-  run(25, true, () => (most = Math.max(most, ambience.cover)));
+  run(10, true, () => (most = Math.max(most, ambience.cover)));
+  ambience.exit();
+  run(15, true, () => (most = Math.max(most, ambience.cover)));
   expect(most).toBeGreaterThan(0.6);
   expect(most).toBeLessThanOrEqual(0.65);
   expect(ambience.cover).toBeCloseTo(0.35);
@@ -55,21 +57,24 @@ it('drifts in patches that grow thicker and faster in a fog bank, the way the ba
   // Down by its line, where the fog lies thickest, a thick patch veils about four fifths in the calm and nearly
   // all in a full bank.
   expect(ambience.patchMax).toBeCloseTo(0.82, 2);
-  ambience.pulse();
+  ambience.action(10);
   let most = 0;
   run(10, true, () => (most = Math.max(most, ambience.patchMax)));
   expect(most).toBeGreaterThan(0.9);
   expect(most).toBeLessThanOrEqual(0.98);
   // The wind blows from the side the bank came in from, and keeps blowing that way after it.
   const wind = ambience.wind;
+  ambience.exit();
   run(20);
   expect(ambience.surge).toBe(0);
   expect(ambience.wind).toBe(wind);
   const winds = new Set<number>();
   for (let i = 0; i < 20; i++) {
-    ambience.pulse();
+    ambience.action(5);
     winds.add(ambience.wind);
-    run(20);
+    run(5);
+    ambience.exit();
+    run(15);
   }
   expect(winds.size).toBe(2);
 });
@@ -85,9 +90,11 @@ it("takes the world's colour, and its thickness in the calm and in a full bank",
   expect(ambience.color).toBe('#88aa66');
   expect(ambience.cover).toBeCloseTo(0.2);
   expect(ambience.regions).toEqual([{ left: -18, right: 18, y: -10 }]);
-  ambience.pulse();
+  ambience.action(10);
   let most = 0;
-  run(25, true, () => (most = Math.max(most, ambience.cover)));
+  run(10, true, () => (most = Math.max(most, ambience.cover)));
+  ambience.exit();
+  run(15, true, () => (most = Math.max(most, ambience.cover)));
   expect(most).toBeGreaterThan(0.75);
   expect(most).toBeLessThanOrEqual(0.8);
   expect(ambience.cover).toBeCloseTo(0.2);
@@ -114,7 +121,7 @@ it('lies low when thin and reaches higher the thicker it is, filling the scene w
 it('ranges from no fog at all to almost hiding the scene', () => {
   const { ambience, run } = foggy();
   ambience.start({ ...settings('fog', [{ points: FLOOR }]), options: { minThickness: 0, maxThickness: 0 } });
-  ambience.pulse();
+  ambience.action();
   run(25, true, () => {
     expect(ambience.cover).toBe(0);
     expect(ambience.patchMax).toBe(0);
@@ -195,19 +202,25 @@ it('starts along the floor by default, and plays its drone while it may be heard
   expect(audio.loops.get('fogDrone')).toBe(0);
 });
 
-it('rolls a fog bank in on each pulse, with a foghorn and ghost lights, then clears', () => {
+it('rolls a bank in at the action, with a foghorn and ghost lights, holds it, and clears it after the exit', () => {
   const { ambience, audio, scene, run } = foggy();
   run(2);
   expect(ambience.surge).toBe(0);
-  ambience.pulse();
+  ambience.action(18);
   const surges: number[] = [];
   let ghosts = 0;
   let darkest = 1;
-  run(30, true, () => {
+  const watch = () => {
     surges.push(ambience.surge);
     ghosts = Math.max(ghosts, ambience.ghostLights);
     darkest = Math.min(darkest, scene.backgroundIntensity);
-  });
+  };
+  run(18, true, watch);
+  // In over 4 s, then held full until the exit.
+  expect(surges[Math.round(4.5 / DT)]).toBeGreaterThan(0.8);
+  expect(surges[surges.length - 1]).toBeGreaterThan(0.8);
+  ambience.exit();
+  run(8, true, watch);
   expect(Math.max(...surges)).toBeGreaterThan(0.8);
   expect(surges[surges.length - 1]).toBe(0);
   expect(ghosts).toBeGreaterThanOrEqual(3);
@@ -220,16 +233,18 @@ it('rolls a fog bank in on each pulse, with a foghorn and ghost lights, then cle
   expect(audio.loops.get('fogDrone')).toBeLessThan(1);
 });
 
-it('renews a bank still in when another pulse comes, smoothly, without a second foghorn', () => {
+it('thickens a bank still thinning again when the next action comes, smoothly, without a second foghorn', () => {
   const { ambience, audio, run } = foggy();
   run(1);
-  ambience.pulse();
-  // 13 s in, the bank is thinning (4 s in + at most 8 held).
-  run(13);
+  ambience.action(8);
+  run(8);
+  ambience.exit();
+  // 3 s after the exit, the bank is thinning (6 s to clear).
+  run(3);
   const thinning = ambience.surge;
   expect(thinning).toBeGreaterThan(0);
   expect(thinning).toBeLessThan(0.8);
-  ambience.pulse();
+  ambience.action(8);
   const surges: number[] = [];
   run(8, true, () => surges.push(ambience.surge));
   // No jump: it thickens again from where it was.
@@ -237,18 +252,19 @@ it('renews a bank still in when another pulse comes, smoothly, without a second 
   for (let i = 1; i < surges.length; i++) expect(Math.abs(surges[i] - surges[i - 1])).toBeLessThan(0.05);
   expect(Math.max(...surges)).toBeGreaterThan(0.8);
   expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
-  run(25);
+  ambience.exit();
+  run(10);
   expect(ambience.surge).toBe(0);
 });
 
 it('sounds the foghorn at a warning, and the bank then comes from that side without another', () => {
   const { ambience, audio, run } = foggy();
   run(2);
-  ambience.warn(4);
+  ambience.warning(4);
   expect(audio.samples).toEqual([expect.stringMatching(/^foghorn/)]);
   run(4);
   expect(ambience.surge).toBe(0);
-  ambience.pulse();
+  ambience.action(18);
   run(6);
   expect(ambience.surge).toBeGreaterThan(0.3);
   expect(audio.samples.filter((s) => s.startsWith('foghorn'))).toHaveLength(1);
@@ -264,12 +280,12 @@ it('is quiet in the calm apart from its drone', () => {
 it('is silent while its sound is off, and calm again once stopped', () => {
   const { ambience, audio, state, scene, run } = foggy();
   state.soundOn = false;
-  ambience.pulse();
+  ambience.action();
   run(5);
   expect(ambience.surge).toBeGreaterThan(0);
   run(115);
   expect(audio.played).toHaveLength(0);
-  ambience.pulse();
+  ambience.action();
   run(5);
   ambience.stop();
   expect(ambience.surge).toBe(0);

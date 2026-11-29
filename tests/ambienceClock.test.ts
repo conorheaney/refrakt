@@ -3,13 +3,15 @@ import { SIM } from '../src/gameplay/config';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
 import type { GameEvents } from '../src/gameplay/events';
-import type { HazardSystem } from '../src/gameplay/hazards/hazards';
+import type { HazardCue, HazardResponse, HazardSystem } from '../src/gameplay/hazards/hazards';
+import { validateHazardCues } from '../src/gameplay/hazards/hazards';
 import { HazardTriggers } from '../src/gameplay/hazards/HazardTriggers';
 import { AmbienceClock } from '../src/gameplay/ambience/AmbienceClock';
 import { validateAmbience, type AmbienceSettings } from '../src/gameplay/ambience/settings';
 import { World } from '../src/gameplay/World';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
 
+/** Snow with a 20-30 s calm and no warning or action time: one pulse each cycle, as all ambiences once had. */
 const SNOW: AmbienceSettings = {
   kind: 'snow',
   paths: [
@@ -20,17 +22,21 @@ const SNOW: AmbienceSettings = {
       ],
     },
   ],
-  every: [20, 30],
+  calm: [20, 30],
+  warning: 0,
+  action: 0,
 };
+/** The same with a full cycle: a 4 s warning and a 10 s action. */
+const CYCLE: AmbienceSettings = { ...SNOW, warning: 4, action: 10 };
 
-/** A hazard a cue can set off, counting how often it is. */
-function cueable(): HazardSystem & { triggered: number } {
+/** A hazard recording what it is asked to do on each cue. */
+function cueable(): HazardSystem & { done: HazardResponse[] } {
   return {
-    cueable: 'scarabs',
-    cued: false,
-    triggered: 0,
-    trigger() {
-      this.triggered++;
+    cueable: 'wisps',
+    cues: {},
+    done: [],
+    respond(response: HazardResponse) {
+      this.done.push(response);
     },
     load: () => {},
     reset: () => {},
@@ -38,176 +44,176 @@ function cueable(): HazardSystem & { triggered: number } {
   };
 }
 
-/** Runs the clock for `seconds` and returns the time of each pulse. */
-function pulses(clock: AmbienceClock, events: EventBus<GameEvents>, seconds: number, live = true): number[] {
-  const at: number[] = [];
-  let t = 0;
-  const off = events.on('ambiencePulse', () => at.push(t));
-  for (; t < seconds; t += SIM.step) clock.update(SIM.step, live);
-  off?.();
-  return at;
-}
-
-function clock(onPulse?: () => void) {
+/** Runs a clock over `settings`, returning when each pulse came (and the cues it handed on, in order). */
+function run(settings: AmbienceSettings, seconds: number, live: (t: number) => boolean = () => true) {
   const events = new EventBus<GameEvents>();
-  return { events, clock: new AmbienceClock(new Random(4), events, onPulse) };
+  const cues: [HazardCue, number][] = [];
+  let t = 0;
+  const clock = new AmbienceClock(new Random(4), events, (cue) => cues.push([cue, t]));
+  const at = { warning: [] as number[], action: [] as number[], exit: [] as number[] };
+  events.on('warningPulse', ({ warning }) => {
+    expect(warning).toBe(settings.warning);
+    at.warning.push(t);
+  });
+  events.on('actionPulse', ({ action }) => {
+    expect(action).toBe(settings.action);
+    at.action.push(t);
+  });
+  events.on('exitPulse', () => at.exit.push(t));
+  clock.load(settings, 0);
+  const step = (until: number) => {
+    for (; t < until; t += SIM.step) clock.update(SIM.step, live(t));
+  };
+  step(seconds);
+  return { clock, at, cues, step };
 }
 
-describe('ambience clock', () => {
-  it("pulses within the ambience's wait, the first sooner, and later levels more often", () => {
-    const first = clock();
-    first.clock.load(SNOW, 0);
-    const times = pulses(first.clock, first.events, 600);
-    expect(times[0]).toBeGreaterThanOrEqual(10 - SIM.step);
-    expect(times[0]).toBeLessThanOrEqual(15 + SIM.step);
-    for (let i = 1; i < times.length; i++) {
-      expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(20 - SIM.step);
-      expect(times[i] - times[i - 1]).toBeLessThanOrEqual(30 + SIM.step);
+describe('ambience cycle', () => {
+  it('with no warning or action time: action and exit together, the first sooner, later levels more often', () => {
+    const { at } = run(SNOW, 600);
+    expect(at.warning).toHaveLength(0);
+    expect(at.exit).toEqual(at.action);
+    expect(at.action[0]).toBeGreaterThanOrEqual(10 - SIM.step);
+    expect(at.action[0]).toBeLessThanOrEqual(15 + SIM.step);
+    for (let i = 1; i < at.action.length; i++) {
+      expect(at.action[i] - at.action[i - 1]).toBeGreaterThanOrEqual(20 - SIM.step);
+      expect(at.action[i] - at.action[i - 1]).toBeLessThanOrEqual(30 + SIM.step);
     }
-    const last = clock();
-    last.clock.load(SNOW, 1);
-    const later = pulses(last.clock, last.events, 600);
-    for (let i = 1; i < later.length; i++) expect(later[i] - later[i - 1]).toBeLessThanOrEqual(30 * 0.65 + SIM.step);
-    expect(later.length).toBeGreaterThan(times.length);
-  });
-
-  it('waits while the ball is out of play, and never pulses in clear ambience', () => {
-    const { clock: c, events } = clock();
-    c.load(SNOW, 0);
-    expect(pulses(c, events, 300, false)).toHaveLength(0);
-    c.load(undefined, 0);
-    expect(pulses(c, events, 300)).toHaveLength(0);
-  });
-
-  it('sets off the hazards cued by pulses on each one, and no others, without the ambience knowing of them', () => {
-    const hazard = cueable();
-    const triggers = new HazardTriggers([hazard]);
-    const { clock: c, events } = clock(() => triggers.cue('pulse'));
-    c.load(SNOW, 0);
-    triggers.load(undefined);
-    expect(hazard.cued).toBe(false);
-    pulses(c, events, 100);
-    expect(hazard.triggered).toBe(0);
-    triggers.load({ scarabs: 'pulse' });
-    expect(hazard.cued).toBe(true);
-    const times = pulses(c, events, 100);
-    expect(hazard.triggered).toBe(times.length);
-    expect(times.length).toBeGreaterThan(2);
-  });
-});
-
-describe('a warning before each pulse', () => {
-  const WARNED: AmbienceSettings = { ...SNOW, lead: 4 };
-  /** Runs the clock, returning the times of each warning and pulse, and when the cued hazard came out. */
-  function run(settings: AmbienceSettings, seconds: number, live: (t: number) => boolean = () => true) {
-    const hazard = cueable();
-    const triggers = new HazardTriggers([hazard]);
-    const warnings: number[] = [];
-    const arrivals: number[] = [];
-    const cued: number[] = [];
-    let t = 0;
     const events = new EventBus<GameEvents>();
-    const c = new AmbienceClock(new Random(4), events, () => {
-      triggers.cue('pulse');
-      cued.push(t);
-    });
-    events.on('ambienceWarning', ({ lead }) => {
-      expect(lead).toBe(4);
-      warnings.push(t);
-    });
-    events.on('ambiencePulse', () => arrivals.push(t));
-    c.load(settings, 0);
-    triggers.load({ scarabs: 'pulse' });
-    for (; t < seconds; t += SIM.step) c.update(SIM.step, live(t));
-    return { warnings, arrivals, cued, hazard, clock: c };
-  }
+    const later = new AmbienceClock(new Random(4), events);
+    const times: number[] = [];
+    let t = 0;
+    events.on('actionPulse', () => times.push(t));
+    later.load(SNOW, 1);
+    for (; t < 600; t += SIM.step) later.update(SIM.step, true);
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeLessThanOrEqual(30 * 0.65 + SIM.step);
+    expect(times.length).toBeGreaterThan(at.action.length);
+  });
 
-  it('warns, and the pulse (and the hazards it sets off) comes the lead later', () => {
-    const { warnings, arrivals, cued, hazard } = run(WARNED, 600);
-    expect(warnings.length).toBeGreaterThan(5);
-    expect(arrivals.length).toBeGreaterThanOrEqual(warnings.length - 1);
-    for (let i = 0; i < arrivals.length; i++) expect(arrivals[i] - warnings[i]).toBeCloseTo(4, 1);
-    expect(cued).toEqual(arrivals);
-    expect(hazard.triggered).toBe(arrivals.length);
-    // The wait for the next warning starts once the pulse has come.
-    for (let i = 1; i < warnings.length; i++) {
-      expect(warnings[i] - arrivals[i - 1]).toBeGreaterThanOrEqual(20 - SIM.step);
-      expect(warnings[i] - arrivals[i - 1]).toBeLessThanOrEqual(30 + SIM.step);
+  it('runs warning, action, exit, calm: each after its time, the calm counted from the exit', () => {
+    const { at, cues } = run(CYCLE, 900);
+    expect(at.warning.length).toBeGreaterThan(5);
+    for (let i = 0; i < at.exit.length; i++) {
+      expect(at.action[i] - at.warning[i]).toBeCloseTo(4, 1);
+      expect(at.exit[i] - at.action[i]).toBeCloseTo(10, 1);
     }
+    for (let i = 1; i < at.warning.length; i++) {
+      expect(at.warning[i] - at.exit[i - 1]).toBeGreaterThanOrEqual(20 - SIM.step);
+      expect(at.warning[i] - at.exit[i - 1]).toBeLessThanOrEqual(30 + SIM.step);
+    }
+    // The hazards hear each pulse as it comes, in order.
+    expect(cues.slice(0, 6).map(([cue]) => cue)).toEqual(['warning', 'action', 'exit', 'warning', 'action', 'exit']);
   });
 
-  it('keeps the same waits as without a warning, and no warning at all without a lead', () => {
-    const plain = run(SNOW, 600);
-    const warned = run(WARNED, 600);
-    expect(plain.warnings).toHaveLength(0);
-    expect(warned.warnings[0]).toBeCloseTo(plain.arrivals[0], 6);
-    expect(warned.warnings[1] - warned.arrivals[0]).toBeCloseTo(plain.arrivals[1] - plain.arrivals[0], 6);
+  it('keeps the same calm as with no warning or action, and moves on only while the ball is in play', () => {
+    const plain = run(SNOW, 300);
+    const cycle = run(CYCLE, 300);
+    expect(cycle.at.warning[0]).toBeCloseTo(plain.at.action[0], 6);
+    expect(run(CYCLE, 300, () => false).at.warning).toHaveLength(0);
+    // Out of play for 10 s straight after the first warning: the action comes 10 s later than it would.
+    const first = cycle.at.warning[0];
+    const held = run(CYCLE, 60, (t) => t < first + 1 || t >= first + 11);
+    expect(held.at.action[0] - held.at.warning[0]).toBeCloseTo(14, 1);
   });
 
-  it('holds the lead while the ball is out of play, keeps it through a lost life, and a new level calls it off', () => {
-    // Out of play for 10 s straight after the first warning: the pulse comes 10 s later than it would.
-    const first = run(WARNED, 60).warnings[0];
-    const held = run(WARNED, 60, (t) => t < first + 1 || t >= first + 11);
-    expect(held.arrivals[0] - held.warnings[0]).toBeCloseTo(14, 1);
-    const lost = run(WARNED, first + 1);
+  it('carries a warning or action through a lost life; a new level starts again in calm', () => {
+    const first = run(CYCLE, 300).at.warning[0];
+    const lost = run(CYCLE, first + 1);
     lost.clock.reset();
-    for (let t = 0; t < 3.1; t += SIM.step) lost.clock.update(SIM.step, true);
-    expect(lost.arrivals).toHaveLength(1);
-    const level = run(WARNED, first + 1);
+    lost.step(first + 1 + 3.1);
+    expect(lost.at.action).toHaveLength(1);
+    lost.clock.reset();
+    lost.step(first + 1 + 3.1 + 10);
+    expect(lost.at.exit).toHaveLength(1);
+    const level = run(CYCLE, first + 1);
     level.clock.reset(true);
-    for (let t = 0; t < 4; t += SIM.step) level.clock.update(SIM.step, true);
-    expect(level.arrivals).toHaveLength(0);
+    level.step(first + 6);
+    expect(level.at.action).toHaveLength(0);
   });
 
-  it('waits out a pulse that lasts (a fog bank) before the next wait begins, through a lost life too', () => {
-    const FOGGY: AmbienceSettings = { ...WARNED, kind: 'fog' };
-    const { warnings, arrivals } = run(FOGGY, 900);
-    expect(arrivals.length).toBeGreaterThan(5);
-    for (let i = 1; i < warnings.length; i++) {
-      expect(warnings[i] - arrivals[i - 1]).toBeGreaterThanOrEqual(18 + 20 - SIM.step);
-      expect(warnings[i] - arrivals[i - 1]).toBeLessThanOrEqual(18 + 30 + SIM.step);
-    }
-    // A life lost in the middle of a bank: the next warning still waits for the bank to clear first.
-    const one = run(FOGGY, 120);
-    const after = one.arrivals[0];
-    const lost = run(FOGGY, after + 5);
-    lost.clock.reset();
-    let next = Infinity;
-    const events = lost.warnings.length;
-    for (let t = 0; t < 60 && next === Infinity; t += SIM.step) {
-      lost.clock.update(SIM.step, true);
-      if (lost.warnings.length > events) next = t;
-    }
-    expect(next).toBeGreaterThanOrEqual(13 + 20 - 0.1);
+  it('hands each pulse to the hazards, each doing what the world asks of it, without the ambience knowing', () => {
+    const hazard = cueable();
+    const triggers = new HazardTriggers([hazard]);
+    const events = new EventBus<GameEvents>();
+    const clock = new AmbienceClock(new Random(4), events, (cue) => triggers.cue(cue));
+    clock.load(CYCLE, 0);
+    triggers.load(undefined);
+    expect(hazard.cues).toEqual({});
+    for (let t = 0; t < 100; t += SIM.step) clock.update(SIM.step, true);
+    expect(hazard.done).toEqual([]);
+    triggers.load({ wisps: { action: 'appear', exit: 'dissolve' } });
+    expect(hazard.cues).toEqual({ action: 'appear', exit: 'dissolve' });
+    for (let t = 0; t < 200; t += SIM.step) clock.update(SIM.step, true);
+    expect(hazard.done.length).toBeGreaterThan(4);
+    // They come and go in turn (switched on mid-cycle, the first may be a going).
+    for (let i = 1; i < hazard.done.length; i++) expect(hazard.done[i]).not.toBe(hazard.done[i - 1]);
   });
 
-  it('is a setting of 0-30 seconds, left out when 0', () => {
-    expect(validateAmbience({ ...SNOW, lead: 4.5 }).lead).toBe(4.5);
-    expect('lead' in validateAmbience({ ...SNOW, lead: 0 })).toBe(false);
-    for (const lead of [-1, 31, Number.NaN, '4']) expect(() => validateAmbience({ ...SNOW, lead })).toThrow(/warning/);
+  it('never runs in clear ambience', () => {
+    const events = new EventBus<GameEvents>();
+    const clock = new AmbienceClock(new Random(4), events);
+    let pulses = 0;
+    for (const name of ['warningPulse', 'actionPulse', 'exitPulse'] as const) events.on(name, () => pulses++);
+    clock.load(undefined, 0);
+    for (let t = 0; t < 300; t += SIM.step) clock.update(SIM.step, true);
+    expect(pulses).toBe(0);
+    expect(clock.calmLeft).toBe(Infinity);
   });
 });
 
-describe('ambience in the game', () => {
-  it("the tomb's pulses bring its scarabs; other worlds' scarabs would keep their own time", () => {
+describe('ambience cycle settings', () => {
+  it('are a calm range and warning and action times, within limits', () => {
+    expect(validateAmbience({ ...SNOW, warning: 4.5, action: 12 })).toMatchObject({ warning: 4.5, action: 12 });
+    for (const warning of [-1, 31, Number.NaN, '4'])
+      expect(() => validateAmbience({ ...SNOW, warning })).toThrow(/warning/);
+    for (const action of [-1, 61, '4']) expect(() => validateAmbience({ ...SNOW, action })).toThrow(/action/);
+    expect(() => validateAmbience({ ...SNOW, calm: [30, 20] })).toThrow(/calm/);
+    expect(() => validateAmbience({ ...SNOW, calm: [1, 20] })).toThrow(/calm/);
+  });
+
+  it('read older files: `every` as the calm, `lead` as the warning, the action as the ambience usually has it', () => {
+    const { kind, paths } = SNOW;
+    expect(validateAmbience({ kind, paths, every: [12, 18] })).toMatchObject({ calm: [12, 18], warning: 0, action: 0 });
+    expect(validateAmbience({ kind: 'fog', paths, every: [10, 24], lead: 4 })).toMatchObject({
+      calm: [10, 24],
+      warning: 4,
+      action: 18,
+    });
+  });
+
+  it("read older hazard cues as the hazard's first response on the action", () => {
+    expect(validateHazardCues({ scarabs: 'pulse', wisps: 'storm' })).toEqual({
+      scarabs: { action: 'swarm' },
+      wisps: { action: 'appear' },
+    });
+    expect(validateHazardCues({ wisps: { action: 'appear', exit: 'dissolve' } })).toEqual({
+      wisps: { action: 'appear', exit: 'dissolve' },
+    });
+    expect(() => validateHazardCues({ wisps: { action: 'swarm' } })).toThrow();
+    expect(() => validateHazardCues({ wisps: { later: 'appear' } })).toThrow();
+  });
+});
+
+describe('ambience cycle in the game', () => {
+  it("the tomb's action brings its scarabs; other worlds' scarabs would keep their own time", () => {
     const world = new World(SHIPPED_CAMPAIGN);
     const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Pharoughs Tomb');
     world.newGame(3, index * 10);
     expect(world.scarabs.nests.length).toBeGreaterThan(0);
-    expect(world.scarabs.cued).toBe(true);
+    expect(world.scarabs.cues).toEqual({ action: 'swarm' });
     const kinds: string[] = [];
-    world.events.on('ambiencePulse', ({ kind }) => kinds.push(kind));
+    world.events.on('actionPulse', ({ kind }) => kinds.push(kind));
     world.phase = 'live';
     for (let t = 0; t < 15 && kinds.length === 0; t += SIM.step) world.ambience.update(SIM.step, true);
     expect(kinds).toEqual(['dust']);
     expect(world.scarabs.nests.some((n) => n.state === 'warn')).toBe(true);
   });
 
-  it('gives every shipped world with ambience a clock, and none without', () => {
+  it('gives every shipped world with ambience a cycle, and none without', () => {
     const world = new World(SHIPPED_CAMPAIGN);
     SHIPPED_CAMPAIGN.worlds.forEach((entry, i) => {
       world.newGame(1, i * 10);
-      expect(Number.isFinite(world.ambience.untilNext), entry.def.name).toBe(!!entry.ambience);
+      expect(Number.isFinite(world.ambience.calmLeft), entry.def.name).toBe(!!entry.ambience);
     });
   });
 });

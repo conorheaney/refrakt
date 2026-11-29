@@ -326,9 +326,10 @@ export class GameView {
       p.sparks(x, y, 0, -1, this.spark, 3, 6);
     });
 
-    // The ambience pulses when the simulation says so (gameplay/ambience/AmbienceClock.ts).
-    ev.on('ambienceWarning', ({ lead }) => this.ambience?.warn(lead));
-    ev.on('ambiencePulse', () => this.ambience?.pulse());
+    // The ambience's cycle comes when the simulation says so (gameplay/ambience/AmbienceClock.ts).
+    ev.on('warningPulse', ({ warning }) => this.ambience?.warning(warning));
+    ev.on('actionPulse', ({ action }) => this.ambience?.action(action));
+    ev.on('exitPulse', () => this.ambience?.exit());
     ev.on('levelCleared', () => {
       this.celebrate = 1.6;
       this.celebrateTimer = 0;

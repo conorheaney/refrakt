@@ -698,14 +698,14 @@ describe('scarab nests', () => {
 
   it('when a cue sets them off, they wait for it and keep no timer of their own', () => {
     const { sys } = setup([LEFT, RIGHT]);
-    sys.cued = true;
+    sys.cues = { action: 'swarm' };
     const paddle = paddleAt(0);
     run(sys, paddle, 120);
     expect(sys.nests.every((n) => n.state === 'idle')).toBe(true);
-    sys.trigger();
+    sys.respond('swarm');
     expect(sys.nests.every((n) => n.state === 'warn')).toBe(true);
     // A second cue while the swarm is on its way changes nothing.
-    sys.trigger();
+    sys.respond('swarm');
     run(sys, paddle, SCARAB.grind + SCARAB.stagger * 3 + 0.2);
     expect(sys.activeCount).toBe(2);
   });

@@ -31,10 +31,14 @@ export interface GameEvents {
   lifeLost: { lives: number };
   gameOver: { score: number };
   levelCleared: { index: number; bonus: number };
-  /** The world's ambience pulses (gameplay/ambience/AmbienceClock.ts): a gust, a lightning strike, the tomb shaking. */
-  /** A pulse is coming in `lead` seconds (the world's AmbienceSettings.lead): the ambience warns of it (the foghorn). */
-  ambienceWarning: { kind: AmbienceKind; lead: number };
-  ambiencePulse: { kind: AmbienceKind };
+  /**
+   * The world's ambience cycle (gameplay/ambience/AmbienceClock.ts): its warning (the foghorn; the action follows in
+   * `warning` seconds), its action (a fog bank rolling in; the exit follows in `action` seconds) and its exit (the
+   * bank thinning away).
+   */
+  warningPulse: { kind: AmbienceKind; warning: number };
+  actionPulse: { kind: AmbienceKind; action: number };
+  exitPulse: { kind: AmbienceKind };
   /** A wall snake starts its warning; (x, y) is its den. */
   snakeWarn: { x: number; y: number };
   snakeStrike: { x: number; y: number };

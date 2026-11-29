@@ -110,10 +110,10 @@ describe('editor model', () => {
     expect(model.data.hazards).toEqual([{ kind: 'wisps' }]);
     model.commitHazards([]);
     expect(model.data.hazards).toBeUndefined();
-    model.commitHazardParts({ hazard: 'wisps', hazards: [], hazardCues: { wisps: 'pulse' } });
+    model.commitHazardParts({ hazard: 'wisps', hazards: [], hazardCues: { wisps: { action: 'appear' } } });
     expect(model.data.hazard).toBe('wisps');
     expect(model.data.hazards).toBeUndefined();
-    expect(model.data.hazardCues).toEqual({ wisps: 'pulse' });
+    expect(model.data.hazardCues).toEqual({ wisps: { action: 'appear' } });
     const paddle = {
       points: [
         { x: -5, y: -9 },

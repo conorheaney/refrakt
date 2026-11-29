@@ -4,7 +4,7 @@ import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { GameEvents } from '../../events';
 import { roundedPath } from '../../../engine/core/paths';
-import type { HazardDef, HazardSystem, ScarabNestDef, ScarabPoint } from '../hazards';
+import type { CueResponses, HazardDef, HazardResponse, HazardSystem, ScarabNestDef, ScarabPoint } from '../hazards';
 import type { Ball, Paddle } from '../../types';
 import type { ArenaBounds } from '../../arena/boundary';
 
@@ -125,8 +125,8 @@ export function rideLimit(paddle: Paddle): number {
 /** Runs a world's scarab nests. Owned by World; deterministic for a given seed. */
 export class ScarabSystem implements HazardSystem {
   readonly cueable = 'scarabs';
-  /** True while a cue sets the swarms off (HazardTriggers): no timer of their own then. */
-  cued = false;
+  /** What the swarms do on the ambience cycle's cues (HazardTriggers); swarming on one, they keep no timer. */
+  cues: CueResponses = {};
   readonly nests: Nest[] = [];
   /** A fixed pool: SCARAB.maxActive scarabs, `active` when out of their nest. */
   readonly items: Scarab[] = [];
@@ -268,7 +268,7 @@ export class ScarabSystem implements HazardSystem {
     let points = 0;
     // Between swarms every nest is quiet; the next swarm comes when its wait is up.
     const swarming = this.nests.some((n) => n.state !== 'idle');
-    if (!swarming && live && !this.cued) {
+    if (!swarming && live && !this.cuedToSwarm) {
       this.untilSwarm -= dt;
       if (this.untilSwarm <= 0) this.startSwarm();
     }
@@ -374,8 +374,14 @@ export class ScarabSystem implements HazardSystem {
     return Math.max(-1, Math.min(1, bias + this.teeterDir * this.scaled(SCARAB.teeterSwing) * Math.sin(this.teeter)));
   }
 
-  /** Their cue came (HazardTriggers): the swarm comes now, unless one is already on its way. */
-  trigger(): void {
+  /** Whether a cue sets the swarms off, so they keep no timer of their own. */
+  private get cuedToSwarm(): boolean {
+    return Object.values(this.cues).includes('swarm');
+  }
+
+  /** A cue came (HazardTriggers): on 'swarm', the swarm comes now, unless one is already on its way. */
+  respond(response: HazardResponse): void {
+    if (response !== 'swarm') return;
     if (this.nests.length === 0 || this.nests.some((n) => n.state !== 'idle')) return;
     this.startSwarm();
   }

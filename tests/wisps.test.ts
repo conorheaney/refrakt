@@ -154,13 +154,29 @@ describe('wisp waves', () => {
     expect(log.dissolve).toBe(1);
   });
 
-  it('only come with their cue when the world cues them', () => {
+  it('only come with their cue when the world cues them, and stay out until a cue dissolves them', () => {
     const { sys } = setup();
-    sys.cued = true;
+    sys.cues = { action: 'appear', exit: 'dissolve' };
     for (let t = 0; t < 120; t += DT) sys.update(DT, paddle(), [], true);
     expect(sys.activeCount).toBe(0);
-    sys.trigger();
+    sys.respond('appear');
+    const wave = sys.activeCount;
+    expect(wave).toBeGreaterThan(0);
+    // Far past their lifetime, they are still out: the exit cue sends them away.
+    for (let t = 0; t < 60; t += DT) sys.update(DT, paddle(), [], true);
+    expect(sys.activeCount).toBe(wave);
+    sys.respond('dissolve');
+    for (let t = 0; t < 4; t += DT) sys.update(DT, paddle(), [], true);
+    expect(sys.activeCount).toBe(0);
+  });
+
+  it('keep their lifetime when nothing dissolves them on a cue', () => {
+    const { sys } = setup();
+    sys.cues = { action: 'appear' };
+    sys.respond('appear');
     expect(sys.activeCount).toBeGreaterThan(0);
+    for (let t = 0; t < 60; t += DT) sys.update(DT, paddle(), [], true);
+    expect(sys.activeCount).toBe(0);
   });
 
   it('come in larger waves and more often on a world’s later levels', () => {
@@ -331,31 +347,34 @@ describe('wisps in the game', () => {
     check();
   });
 
-  it('come with each fog bank in the Verdant Hollow, not on a timer of their own', () => {
+  it('come with each fog bank in the Verdant Hollow (its action) and leave with it (its exit)', () => {
     const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Verdant Hollow');
     const world = new World(SHIPPED_CAMPAIGN);
     world.demo = true;
     let pulses = 0;
     let waves = 0;
     const pulseTimes: number[] = [];
+    const exitTimes: number[] = [];
     const waveTimes: number[] = [];
-    world.events.on('ambiencePulse', () => {
+    world.events.on('actionPulse', () => {
       pulses++;
       pulseTimes.push(world.time);
     });
+    world.events.on('exitPulse', () => exitTimes.push(world.time));
     world.events.on('wispArrive', ({ wave }) => {
       if (!wave) return;
       waves++;
       waveTimes.push(world.time);
     });
     world.newGame(21, index * 10);
-    expect(world.wisps.cued).toBe(true);
+    expect(world.wisps.cues).toEqual({ action: 'appear', exit: 'dissolve' });
     for (let t = 0; t < 120; t += DT)
       world.step(DT, { targetX: world.balls.items.find((b) => b.active)?.x ?? 0, axis: 0, action: true });
     expect(pulses).toBeGreaterThan(0);
     expect(waves).toBeGreaterThan(0);
-    // Every wave came the moment a bank began to roll in.
+    // Every wave came the moment a bank began to roll in, and each bank's exit sent its wisps away.
     for (const t of waveTimes) expect(pulseTimes).toContain(t);
+    expect(exitTimes.length).toBeGreaterThan(0);
   });
 
   it('are deterministic for a seed, and leave a world without them unchanged', () => {

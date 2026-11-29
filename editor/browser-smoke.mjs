@@ -210,9 +210,9 @@ try {
     });
   };
   const count = (selector) => evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
-  await click(at(0.3, 0.75));
-  await click(at(0.36, 0.8));
-  await click(at(0.36, 0.8));
+  await click(at(0.55, 0.75));
+  await click(at(0.61, 0.8));
+  await click(at(0.61, 0.8));
   await until(
     async () => (await count('#scarab-layer .path.open.selected .path-handle')) === 2,
     'scarab nest drawn (entry and one path point), selected',

@@ -53,6 +53,9 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .layer-panel button { font-size: 18px; }
 .layer-panel label { margin: 13px 0; }
 .layer-panel label:has(input[type=range]) { flex-direction: row; flex-wrap: wrap; align-items: center; }
+/* What the hazard does on each pulse of the ambience cycle: one compact row each. */
+.hazard-cues label { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
+.hazard-cues select { width: 58%; }
 .layer-panel details { margin-top: 8px; }
 .pulse-every { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 19px; color: #bad1e0; }
 .pulse-every input { width: 70px; padding: 7px 8px; }

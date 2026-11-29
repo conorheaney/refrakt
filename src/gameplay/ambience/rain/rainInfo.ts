@@ -10,7 +10,7 @@ export const RAIN: AmbienceInfo = {
     noun: 'rain line',
     hint: 'Rain falls from these lines and splashes on whatever is under them. Draw one along the top of the scene for rain everywhere, or under a gap in the roof for rain coming through it.',
   },
-  every: [18, 38],
+  calm: [18, 38],
   defaultPaths: () => [
     {
       points: [

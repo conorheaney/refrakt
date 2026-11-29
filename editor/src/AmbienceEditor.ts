@@ -3,8 +3,9 @@ import {
   ambienceOption,
   defaultAmbience,
   PATH_POINTS,
-  LEAD_MAX,
-  PULSE_SECONDS,
+  ACTION_MAX,
+  CALM_SECONDS,
+  WARNING_MAX,
   validateAmbience,
   withAmbienceOption,
   type AmbienceSettings,
@@ -83,13 +84,18 @@ export class AmbienceEditor {
     el('ambience-draw').addEventListener('click', () => this.tool.draw('path'));
     el('ambience-delete').addEventListener('click', () => this.tool.removeSelected());
     el('ambience-reset').addEventListener('click', () => this.resetPaths());
-    for (const id of ['ambience-every-min', 'ambience-every-max'])
-      el(id).addEventListener('change', () => this.setEvery());
-    const [shortest, longest] = PULSE_SECONDS;
-    for (const id of ['ambience-every-min', 'ambience-every-max'])
+    for (const id of ['ambience-calm-min', 'ambience-calm-max'])
+      el(id).addEventListener('change', () => this.setCycle());
+    const [shortest, longest] = CALM_SECONDS;
+    for (const id of ['ambience-calm-min', 'ambience-calm-max'])
       Object.assign(el<HTMLInputElement>(id), { min: String(shortest), max: String(longest), step: '1' });
-    el('ambience-lead').addEventListener('change', () => this.setLead());
-    Object.assign(el<HTMLInputElement>('ambience-lead'), { min: '0', max: String(LEAD_MAX), step: '0.5' });
+    for (const [id, max] of [
+      ['ambience-warning', WARNING_MAX],
+      ['ambience-action', ACTION_MAX],
+    ] as const) {
+      el(id).addEventListener('change', () => this.setCycle());
+      Object.assign(el<HTMLInputElement>(id), { min: '0', max: String(max), step: '0.5' });
+    }
   }
 
   refresh(): void {
@@ -148,26 +154,18 @@ export class AmbienceEditor {
     );
   }
 
-  private setEvery(): void {
+  /** The cycle's times (calm, warning, action) from the panel. */
+  private setCycle(): void {
     const ambience = this.getData().ambience;
     if (!ambience) return;
-    const every = ['ambience-every-min', 'ambience-every-max'].map((id) => Number(el<HTMLInputElement>(id).value));
-    try {
-      this.commit(validateAmbience({ ...ambience, every }), `Pulses now come every ${every[0]}-${every[1]} seconds.`);
-    } catch (error) {
-      this.status(error instanceof Error ? error.message : String(error), true);
-      this.refresh();
-    }
-  }
-
-  private setLead(): void {
-    const ambience = this.getData().ambience;
-    if (!ambience) return;
-    const lead = Number(el<HTMLInputElement>('ambience-lead').value);
+    const number = (id: string): number => Number(el<HTMLInputElement>(id).value);
+    const calm = [number('ambience-calm-min'), number('ambience-calm-max')];
+    const warning = number('ambience-warning');
+    const action = number('ambience-action');
     try {
       this.commit(
-        validateAmbience({ ...ambience, lead }),
-        lead > 0 ? `Each pulse is now warned of ${lead} seconds ahead.` : 'Pulses now come without a warning.',
+        validateAmbience({ ...ambience, calm, warning, action }),
+        `Cycle: calm ${calm[0]}-${calm[1]} s, warning ${warning} s, action ${action} s.`,
       );
     } catch (error) {
       this.status(error instanceof Error ? error.message : String(error), true);
@@ -187,7 +185,7 @@ export class AmbienceEditor {
     if (!ambience || !info) {
       this.optionsFor = null;
       el('ambience-summary').textContent =
-        'No ambience. Choose one in World settings, then set where it comes from and how often it pulses here.';
+        'No ambience. Choose one in World settings, then set where it comes from and its cycle here.';
       return;
     }
     const paths = model.path ?? [];
@@ -199,9 +197,10 @@ export class AmbienceEditor {
         ? `No ${noun} yet: draw one before this world can be played.`
         : `${paths.length} ${noun}${paths.length === 1 ? '' : 's'} (at most ${info.paths.max})${selected >= 0 ? ` · selected: ${noun} ${selected + 1}` : ''}.`;
     el('ambience-hint').textContent = info.paths.hint;
-    el<HTMLInputElement>('ambience-every-min').value = String(ambience.every[0]);
-    el<HTMLInputElement>('ambience-every-max').value = String(ambience.every[1]);
-    el<HTMLInputElement>('ambience-lead').value = String(ambience.lead ?? 0);
+    el<HTMLInputElement>('ambience-calm-min').value = String(ambience.calm[0]);
+    el<HTMLInputElement>('ambience-calm-max').value = String(ambience.calm[1]);
+    el<HTMLInputElement>('ambience-warning').value = String(ambience.warning);
+    el<HTMLInputElement>('ambience-action').value = String(ambience.action);
     this.options(ambience, info);
   }
 

@@ -49,7 +49,11 @@
     <section id="hazard-tools" class="hud-panel layer-panel">
       <h2 id="hazard-title">Hazard</h2>
       <p class="hint" id="hazard-none">This world has no hazard: choose one in World settings (⋯).</p>
-      <label id="hazard-cue-field">Comes<select id="hazard-cue"><option value="">On its own timer</option><option value="pulse">With each ambience pulse</option></select></label>
+      <div id="hazard-cue-field" class="hazard-cues" role="group" aria-label="What the hazard does on each pulse of the ambience cycle">
+        <label>On warning<select id="hazard-cue-warning" data-cue="warning"></select></label>
+        <label>On action<select id="hazard-cue-action" data-cue="action"></select></label>
+        <label>On exit<select id="hazard-cue-exit" data-cue="exit"></select></label>
+      </div>
       <p class="hint" id="hazard-hint"></p>
       <button id="hazard-settings" aria-haspopup="dialog" hidden>Settings…</button>
     <div id="snake-tools" class="hazard-paths" hidden>
@@ -90,10 +94,14 @@
         <label>Curve <span id="ambience-curve-value"></span><input id="ambience-curve" type="range" /></label>
         <p class="hint" id="ambience-hint"></p>
         <div id="ambience-options"></div>
-        <div class="pulse-every" role="group" aria-label="Seconds between pulses">Pulses every <input id="ambience-every-min" type="number" aria-label="Shortest wait, seconds" /> to <input id="ambience-every-max" type="number" aria-label="Longest wait, seconds" /> s</div>
-        <p class="hint">Calm time from one pulse playing out (a fog bank clearing) to the next. On the first level; up to a third shorter by the tenth, and only while the ball is in play.</p>
-        <div class="pulse-every" role="group" aria-label="Warning before each pulse">Warning <input id="ambience-lead" type="number" aria-label="Seconds of warning before each pulse" /> s before each pulse</div>
-        <p class="hint">The warning (fog: the foghorn) sounds this long before each pulse brings the ambience in, and whatever hazard the pulses set off with it. 0: no warning. Every warning is followed by its pulse (a lost life only holds it).</p>
+        <h3>Cycle</h3>
+        <p class="hint">Each cycle: a warning pulse, then an action pulse, then an exit pulse, then calm. The hazard can respond to each pulse (Hazard in the design menu). Times count only while the ball is in play.</p>
+        <div class="pulse-every" role="group" aria-label="Calm between cycles">Calm <input id="ambience-calm-min" type="number" aria-label="Shortest calm, seconds" /> to <input id="ambience-calm-max" type="number" aria-label="Longest calm, seconds" /> s</div>
+        <p class="hint">From one cycle's exit to the next warning, on the first level; up to a third shorter by the tenth.</p>
+        <div class="pulse-every" role="group" aria-label="Warning time">Warning time <input id="ambience-warning" type="number" aria-label="Seconds from the warning to the action" /> s</div>
+        <p class="hint">From the warning (fog: the foghorn) to the action. 0: no warning, the action comes straight away.</p>
+        <div class="pulse-every" role="group" aria-label="Action time">Action time <input id="ambience-action" type="number" aria-label="Seconds from the action to the exit" /> s</div>
+        <p class="hint">From the action (fog: the bank rolling in) to the exit (it thinning away). 0: over in a moment (a gust, a lightning strike).</p>
         <details><summary>How to edit paths</summary><p class="hint path-help"></p></details>
       </div>
     </section>

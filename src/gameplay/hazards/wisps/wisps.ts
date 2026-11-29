@@ -4,7 +4,7 @@ import type { Random } from '../../../engine/core/Random';
 import type { ArenaBounds } from '../../arena/boundary';
 import type { GameEvents } from '../../events';
 import type { Ball, Brick, Paddle } from '../../types';
-import type { HazardArea, HazardDef, HazardSystem, WispsDef } from '../hazards';
+import type { CueResponses, HazardArea, HazardDef, HazardResponse, HazardSystem, WispsDef } from '../hazards';
 import {
   MAX_WISPS,
   WISP_DEFAULTS,
@@ -92,7 +92,11 @@ const smoothstep = (a: number, b: number, x: number): number => {
  */
 export class WispSystem implements HazardSystem {
   readonly cueable = 'wisps' as const;
-  cued = false;
+  /**
+   * What they do on the ambience cycle's cues (HazardTriggers). Appearing on one, waves keep no timer of their own;
+   * dissolving on one, they stay out until then instead of for their lifetime.
+   */
+  cues: CueResponses = {};
   readonly items: Wisp[] = Array.from({ length: MAX_WISPS }, () => ({
     active: false,
     x: 0,
@@ -184,9 +188,24 @@ export class WispSystem implements HazardSystem {
     this.wait = (firstOfLevel ? WISP_FIRST_DELAY : 0) + this.interval();
   }
 
-  /** Its cue came (an ambience pulse, when the world asks for that): a wave comes now, unless one is out. */
-  trigger(): void {
-    if (this.enabled && this.activeCount === 0) this.spawnWave();
+  /**
+   * A cue came (HazardTriggers): 'appear' brings a wave now (unless one is out); 'dissolve' sends every wisp out
+   * away, dissolving.
+   */
+  respond(response: HazardResponse): void {
+    if (response === 'appear') {
+      if (this.enabled && this.activeCount === 0) this.spawnWave();
+    } else if (response === 'dissolve') this.dismissAll();
+  }
+
+  /** Waves come on a cue, not their own timer. */
+  private get cuedToAppear(): boolean {
+    return Object.values(this.cues).includes('appear');
+  }
+
+  /** They stay out until a cue dissolves them, not for their lifetime. */
+  private get heldUntilCue(): boolean {
+    return Object.values(this.cues).includes('dissolve');
   }
 
   // ------------------------------------------------------------------ debug
@@ -269,7 +288,7 @@ export class WispSystem implements HazardSystem {
       w.py = w.y;
       w.pz = w.z;
       w.age += dt;
-      if (!w.dissolving && w.age >= WISP_MATERIALISE + w.life) this.dissolve(w);
+      if (!w.dissolving && !this.heldUntilCue && w.age >= WISP_MATERIALISE + w.life) this.dissolve(w);
       if (w.dissolving) {
         w.presence = 1 - smoothstep(0, WISP_DISSOLVE, w.age - WISP_MATERIALISE - w.life);
         if (w.presence <= 0) {
@@ -293,7 +312,7 @@ export class WispSystem implements HazardSystem {
     }
 
     // Waves keep their own timer (unless a cue brings them), counting only while the ball is in play.
-    if (live && !this.cued) {
+    if (live && !this.cuedToAppear) {
       this.wait -= dt;
       this.emptyFor = this.activeCount ? 0 : this.emptyFor + dt;
       if (this.wait <= 0 && this.emptyFor >= s.cooldown) {

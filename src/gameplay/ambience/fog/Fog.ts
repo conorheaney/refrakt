@@ -406,11 +406,12 @@ export class Fog extends Ambience {
   /** How thick the fog bank is right now, 0 (none) to 1. */
   private surgeNow = 0;
   private surgePeak = 0;
-  /** Seconds since the current fog bank began; -1 between banks. */
-  private bankAge = -1;
-  /** Seconds since the bank's leading edge set off across the scene (not set back when a bank is renewed). */
+  /** A bank is in (from the cycle's action to its exit): it rolls in over BANK.rise, then holds. */
+  private bankIn = false;
+  /** How far in the bank has come, 0 (none) to 1 (full): up over BANK.rise while in, down over BANK.fall after. */
+  private bankLevel = 0;
+  /** Seconds since the bank's leading edge set off across the scene. */
   private sweepAge = 0;
-  private bankHold = 0;
   /** The side the bank rolls in from: 1 from the left, -1 from the right. */
   private bankDir: 1 | -1 = 1;
   /** The side the foghorn warned of the next bank from (null: no warning, the bank picks its own side). */
@@ -571,7 +572,8 @@ export class Fog extends Ambience {
   }
 
   protected onStop(): void {
-    this.bankAge = -1;
+    this.bankIn = false;
+    this.bankLevel = 0;
     this.warnedDir = null;
     this.surgeNow = 0;
     this.ghostsDue.length = 0;
@@ -585,61 +587,38 @@ export class Fog extends Ambience {
     this.ctx.audio?.setLoop('fogDrone', on ? DRONE_LEVEL : 0, on ? 3 : 1);
   }
 
-  /**
-   * A warning (the world's AmbienceSettings.lead): the foghorn sounds from the side the next bank will roll in from,
-   * `lead` seconds before it does.
-   */
+  /** The cycle's warning: the foghorn sounds from the side the next bank will roll in from. */
   protected override onWarning(): void {
     this.warnedDir = Math.random() < 0.5 ? 1 : -1;
     this.foghorn(-this.warnedDir);
   }
 
   /**
-   * A pulse: a fog bank rolls in from one side (the side the foghorn warned from; without a warning the foghorn
-   * sounds now), the wind turning to blow from that side, bringing ghost lights.
+   * The cycle's action: a fog bank rolls in from one side (the side the foghorn warned from; without a warning the
+   * foghorn sounds now) and holds until the exit, the wind turning to blow from that side, bringing ghost lights.
+   * A bank still thinning from the last one simply thickens again from where it is.
    */
-  protected onPulse(): void {
+  protected onAction(seconds: number): void {
     const warned = this.warnedDir;
     this.warnedDir = null;
-    if (this.bankAge >= 0) {
-      this.renewBank();
-      return;
-    }
+    this.bankIn = true;
+    if (this.bankLevel > 0) return;
     this.sweepAge = 0;
     this.surgePeak = 0.85 + Math.random() * 0.15;
-    this.bankHold = between(BANK.holdMin, BANK.holdMax);
     this.bankDir = warned ?? (Math.random() < 0.5 ? 1 : -1);
     this.windDir = this.bankDir;
-    this.bankAge = 0;
     this.uniforms.uDir.value = this.bankDir;
     const ghosts = 3 + Math.floor(Math.random() * 3);
     this.ghostsDue.length = 0;
-    for (let i = 0; i < ghosts; i++) this.ghostsDue.push(between(1.5, BANK.rise + this.bankHold - 1));
+    // Within the bank's first ten seconds or so, as it fills (or its whole action, if shorter), so they overlap.
+    const within = Math.max(2, Math.min(seconds - 1, BANK.rise + 6));
+    for (let i = 0; i < ghosts; i++) this.ghostsDue.push(between(1.5, within));
     if (warned === null) this.foghorn(-this.bankDir);
   }
 
-  /**
-   * A pulse while a bank is still in (a level ending mid-bank, the next level's first pulse coming soon after): the
-   * bank is renewed rather than ignored. Still rolling in or lingering, it lingers for a fresh hold from now;
-   * already thinning, it thickens again smoothly from where it is (no jump), then lingers. It stays on its side.
-   */
-  private renewBank(): void {
-    const hold = between(BANK.holdMin, BANK.holdMax);
-    if (this.bankAge < BANK.rise + this.bankHold) {
-      this.bankHold = Math.max(this.bankHold, this.bankAge - BANK.rise + hold);
-      return;
-    }
-    // Thinning: back onto the rise at the same thickness (its smoothstep inverted by halving).
-    const level = envelope(this.bankAge, BANK.rise, this.bankHold, BANK.fall);
-    let lo = 0;
-    let hi: number = BANK.rise;
-    for (let i = 0; i < 20; i++) {
-      const mid = (lo + hi) / 2;
-      if (envelope(mid, BANK.rise, 1, BANK.fall) < level) lo = mid;
-      else hi = mid;
-    }
-    this.bankAge = lo;
-    this.bankHold = hold;
+  /** The cycle's exit: the bank thins away over BANK.fall. */
+  protected override onExit(): void {
+    this.bankIn = false;
   }
 
   protected override onViewport(pointScale: number): void {
@@ -655,15 +634,14 @@ export class Fog extends Ambience {
     // Wrap before float32 loses precision in the shaders.
     this.time = (this.time + dt) % 3600;
 
-    this.surgeNow = 0;
-    let front = 0;
-    if (this.bankAge >= 0) {
-      this.bankAge += dt;
-      this.sweepAge += dt;
-      this.surgeNow = this.surgePeak * envelope(this.bankAge, BANK.rise, this.bankHold, BANK.fall);
-      front = Math.min(1.25, this.sweepAge / BANK.sweep);
-      if (this.bankAge > BANK.rise + this.bankHold + BANK.fall) this.bankAge = -1;
-    }
+    // The bank rolls in while it is in and thins away after, eased at both ends; its leading edge crosses the scene.
+    this.bankLevel = this.bankIn
+      ? Math.min(1, this.bankLevel + dt / BANK.rise)
+      : Math.max(0, this.bankLevel - dt / BANK.fall);
+    const bankOut = this.bankLevel <= 0;
+    this.surgeNow = bankOut ? 0 : this.surgePeak * smooth(this.bankLevel);
+    this.sweepAge += dt;
+    const front = bankOut ? 0 : Math.min(1.25, this.sweepAge / BANK.sweep);
     // The wind gusts and slackens so the drift never looks mechanical, and a bank drives the patches faster. Both
     // offsets wrap on whole tiles of the noise, so the fog never jumps.
     const t = this.time;
@@ -704,7 +682,7 @@ export class Fog extends Ambience {
         this.spawnGhost(true);
       }
     }
-    if (simDt > 0 && this.bankAge < 0) {
+    if (simDt > 0 && !this.bankIn && this.bankLevel <= 0) {
       this.untilGhost -= simDt;
       if (this.untilGhost <= 0) {
         this.untilGhost = between(...GHOST_CALM);
@@ -761,7 +739,7 @@ export class Fog extends Ambience {
     if (!this.droneUp && this.surgeNow > 0.3) {
       this.droneUp = true;
       sound.audio.setLoop('fogDrone', DRONE_BANK, 3);
-    } else if (this.droneUp && this.bankAge < 0) {
+    } else if (this.droneUp && !this.bankIn) {
       this.droneUp = false;
       sound.audio.setLoop('fogDrone', DRONE_LEVEL, 5);
     }

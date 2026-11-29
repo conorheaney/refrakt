@@ -10,7 +10,7 @@ export const SNOW: AmbienceInfo = {
     noun: 'snow line',
     hint: 'Snow falls from these lines and blows about under each one. Draw one along the top of the scene for snow everywhere, or along an opening for snow coming in through it.',
   },
-  every: [24, 40],
+  calm: [24, 40],
   defaultPaths: () => [
     {
       points: [

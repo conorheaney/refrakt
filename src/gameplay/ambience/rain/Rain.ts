@@ -198,7 +198,7 @@ export class Rain extends Ambience {
    * many seconds apart stay well under the WCAG limit of three flashes in any one second. With reduced motion
    * requested, the flash is a single soft brightening.
    */
-  protected onPulse(): void {
+  protected onAction(): void {
     if (this.strikeAge >= 0) return;
     // Every strike is a full one, close overhead; the little variation left keeps them from feeling stamped out.
     const strength = 0.92 + Math.random() * 0.08;

@@ -108,7 +108,7 @@ export class WispDebugPanel {
     let pull = 0;
     for (const item of w.items) if (item.active) pull = Math.max(pull, item.influence);
     this.status.textContent = w.enabled
-      ? `${w.activeCount} out · pull ${pull.toFixed(2)}${w.cued ? ' · come with pulses' : ''}`
+      ? `${w.activeCount} out · pull ${pull.toFixed(2)}${Object.keys(w.cues).length ? ' · on the ambience cycle' : ''}`
       : 'Off in this world (force them on to test)';
   }
 
