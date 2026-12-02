@@ -56,6 +56,8 @@ export type AmbienceOption =
       readonly default: number;
       /** Shown as a percentage of 1 in the editor. */
       readonly percent?: boolean;
+      /** Written after the value in the editor ('s'). */
+      readonly unit?: string;
       /** The key of another range setting this one may not be above (a minimum's maximum). */
       readonly atMost?: string;
     };

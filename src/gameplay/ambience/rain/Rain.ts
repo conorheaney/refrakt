@@ -16,62 +16,71 @@ import rainHeavy from './sfx/rain-heavy.mp3';
 import thunderClose from './sfx/thunder-close.mp3';
 import thunderDistant1 from './sfx/thunder-distant-1.mp3';
 import thunderDistant2 from './sfx/thunder-distant-2.mp3';
-import { RAIN } from './rainInfo';
+import { ambienceOption } from '../settings';
+import { RAIN, RAIN_HEAVIEST } from './rainInfo';
 
-/** Splashes per world unit of exposed top surface width per second (paddle and uncovered bricks). */
+/** Splashes per world unit of exposed top surface width per second (paddle and uncovered bricks), in the usual fall. */
 const SPLASH_RATE = 5;
-/** Droplet tint; drawn additively, so this is also its brightness. */
-const SPLASH_R = 0.8;
-const SPLASH_G = 0.92;
-const SPLASH_B = 1;
 
 /** Drops fall both in front of the bricks and behind them (see particleDepth). */
 const Z_MIN = -5;
 const Z_MAX = 3;
 /** Drops fall from their path to this far down (on the paths' plane; further at greater depths). */
 const BOTTOM = -16;
-/** Drops per world unit of path, and the most there can be (in the usual rain, and in a storm). */
+/**
+ * Drops per world unit of path in the usual fall, and the most there can be in it; the world's calm and storm rain
+ * (its `calmRain` and `stormRain` settings, 1 the usual fall) are multiples of that.
+ */
 const DROPS_PER_UNIT = 50;
 const USUAL_DROPS = 3000;
-const MAX_DROPS = 5400;
+const MAX_DROPS = USUAL_DROPS * RAIN_HEAVIEST;
 /** Fall speed in world units per second (each drop varies ±20%). */
 const SPEED = 30;
 /** Streak length in world units (each drop varies). */
 const LENGTH = 2.2;
-/** Sideways drift per unit of fall: a light wind from the right. */
-const SLANT = -0.1;
-/** Overall strength. Kept low so the ball always reads clearly through the rain. */
+/** Sideways drift per unit of fall for a `wind` of 1 (the setting's -0.25 by default: a light wind from the right). */
+const WIND_SLANT = 0.4;
+/**
+ * Overall strength in the usual fall, kept low so the ball always reads clearly through the rain, and how much
+ * brighter each step heavier makes it (heavier rain: a little brighter as well as thicker).
+ */
 const OPACITY = 0.5;
+const OPACITY_PER_STEP = 0.25;
 
 /** Lightning: how fast each flash fades (seconds), and how bright the playfield light and backdrop get. */
 const FLASH_DECAY = 0.2;
 const FLASH_LIGHT = 3.8;
 const FLASH_BACKDROP = 1.15;
-/** Gain of the rain loop (before the ambience slider): a bed under the music, never over it. */
+/**
+ * Gain of the rain loop (before the ambience slider) in the usual fall: a bed under the music, never over it. It
+ * goes with the square root of how heavy the rain is (1.8 times the rain: about 1.15), and is silent with none.
+ */
 const RAIN_LEVEL = 0.85;
 /**
- * A storm (from the cycle's warning until its exit): the rain grows heavier from the warning, full by the action,
- * and eases back over EASE_BACK seconds after the exit. At its height there are STORM_DROPS times the drops, a
- * little brighter and blown more aslant, and the loop plays at STORM_LEVEL.
+ * A storm (from the cycle's warning until its exit): the rain grows from the world's calm rain to its storm rain
+ * from the warning, full by the action, and eases back over EASE_BACK seconds after the exit. At its height the
+ * wind blows it STORM_SLANT times as aslant.
  */
-const STORM_LEVEL = 1.15;
-const STORM_DROPS = 1.8;
-const STORM_OPACITY = 1.2;
 const STORM_SLANT = 2.2;
 const EASE_BACK = 6;
 /** Without a warning, a lasting action's storm comes in over this long. */
 const STORM_UNWARNED = 2;
 /**
  * More strikes through the height of a storm (from the action to the exit), in game seconds: the first this long
- * into it, then this far apart, none within `clear` of the exit; each this strong (1: close overhead, the thunder
- * almost with the flash; weaker: further off, dimmer, the thunder a moment or two behind).
+ * into it, then the world's lightning gap apart (`lightningMin` to `lightningMax`), none within `clear` of the
+ * exit; each this strong (1: close overhead, the thunder almost with the flash; weaker: further off, dimmer, the
+ * thunder a moment or two behind).
  */
 const REPEAT = {
   first: [2, 3.5] as const,
-  gap: [3.5, 7] as const,
   clear: 1.5,
   strength: [0.75, 1] as const,
 };
+
+/** The loop's gain for rain `heavy` times the usual fall. */
+function rainLevel(heavy: number): number {
+  return RAIN_LEVEL * Math.sqrt(heavy);
+}
 
 const VERTEX = /* glsl */ `
 ${PATH_GLSL}
@@ -137,9 +146,9 @@ export class Rain extends Ambience {
     uTime: { value: 0 },
     uSpeed: { value: SPEED },
     uLength: { value: LENGTH },
-    uSlant: { value: SLANT },
+    uSlant: { value: WIND_SLANT * -0.25 },
     uBottom: { value: BOTTOM },
-    uColor: { value: new THREE.Color(0xb8d4e6) },
+    uColor: { value: new THREE.Color() },
     uOpacity: { value: OPACITY },
   };
   /** Cold light from above for lightning: always in the scene, dark until a strike. */
@@ -153,9 +162,17 @@ export class Rain extends Ambience {
   storm = 0;
   private stormTo = 0;
   private stormRate = 1;
-  /** Drops in the usual rain, and at the height of a storm. */
+  /** Drops in the usual fall from these paths. */
   private usualDrops = 0;
-  private stormDrops = 0;
+  /**
+   * The world's settings: how heavy the rain is between storms and at a storm's height (1: the usual fall), how
+   * aslant the wind blows it between storms, the gap between the storm's further strikes, and the splashes' tint.
+   */
+  private calmRain = 1;
+  private stormRain = 1;
+  private slant = 0;
+  private lightningGap: [number, number] = [0, 0];
+  private readonly splashTint = { r: 1, g: 1, b: 1 };
   private readonly pulses = [
     { at: 0, strength: 0 },
     { at: 0, strength: 0 },
@@ -211,10 +228,15 @@ export class Rain extends Ambience {
   }
 
   protected onStart(): void {
-    const usual = Math.min(USUAL_DROPS, Math.round(this.pathLength * DROPS_PER_UNIT));
-    const count = Math.min(MAX_DROPS, Math.round(usual * STORM_DROPS));
-    this.usualDrops = usual;
-    this.stormDrops = count;
+    const settings = this.settings;
+    const option = (key: string) => Number(ambienceOption(settings, key));
+    this.calmRain = option('calmRain');
+    this.stormRain = Math.max(this.calmRain, option('stormRain'));
+    this.slant = WIND_SLANT * option('wind');
+    this.lightningGap = [option('lightningMin'), option('lightningMax')];
+    this.tint(String(ambienceOption(settings, 'color')));
+    this.usualDrops = Math.min(USUAL_DROPS, Math.round(this.pathLength * DROPS_PER_UNIT));
+    const count = Math.min(MAX_DROPS, Math.round(this.usualDrops * this.stormRain));
     for (let i = 0; i < count; i++) {
       const at = this.pointOnPaths();
       for (let v = 0; v < 2; v++) {
@@ -224,6 +246,28 @@ export class Rain extends Ambience {
     }
     this.showStorm();
     this.startAttr.needsUpdate = true;
+    // New settings while it plays (the editor): the loop follows at once.
+    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', rainLevel(this.heavyAt(this.stormTo)), 0.3);
+  }
+
+  /**
+   * The streaks' colour, and the splashes': the same hue at full brightness (drawn additively, their colour is
+   * also their brightness), as the default #b8d4e6 gives the pale (0.8, 0.92, 1) of a catch of light.
+   */
+  private tint(color: string): void {
+    this.uniforms.uColor.value.set(color);
+    const hex = parseInt(color.slice(1), 16);
+    const r = ((hex >> 16) & 255) / 255;
+    const g = ((hex >> 8) & 255) / 255;
+    const b = (hex & 255) / 255;
+    const top = Math.max(r, g, b);
+    const k = top > 0 ? 1 / top : 0;
+    Object.assign(this.splashTint, { r: r * k, g: g * k, b: b * k });
+  }
+
+  /** How heavy the rain is `storm` of the way into a storm (0: its calm rain, 1: its storm rain). */
+  private heavyAt(storm: number): number {
+    return this.calmRain + (this.stormRain - this.calmRain) * storm;
   }
 
   /** Game seconds of the storm's height left for more strikes (0: none), and until the next. */
@@ -236,20 +280,20 @@ export class Rain extends Ambience {
     this.strikesFor -= dt;
     this.untilStrike -= dt;
     if (this.untilStrike > 0 || this.strikesFor <= 0) return;
-    this.untilStrike = between(...REPEAT.gap);
+    this.untilStrike = between(...this.lightningGap);
     this.strike(undefined, between(...REPEAT.strength));
   }
 
-  /** How much more rain splashes in the storm as it is now. */
-  private stormSplash = 1;
+  /** How heavy the rain is now, as a multiple of the usual fall. */
+  private heavy = 1;
 
   /** The rain as heavy as the storm has it: how many drops fall (and splash), how bright and how aslant. */
   private showStorm(): void {
     const k = this.storm * this.storm * (3 - 2 * this.storm);
-    this.stormSplash = 1 + (STORM_DROPS - 1) * k;
-    this.geometry.setDrawRange(0, Math.round(this.usualDrops + (this.stormDrops - this.usualDrops) * k) * 2);
-    this.uniforms.uOpacity.value = OPACITY * (1 + (STORM_OPACITY - 1) * k);
-    this.uniforms.uSlant.value = SLANT * (1 + (STORM_SLANT - 1) * k);
+    this.heavy = this.heavyAt(k);
+    this.geometry.setDrawRange(0, Math.min(MAX_DROPS, Math.round(this.usualDrops * this.heavy)) * 2);
+    this.uniforms.uOpacity.value = OPACITY * (1 + (this.heavy - 1) * OPACITY_PER_STEP);
+    this.uniforms.uSlant.value = this.slant * (1 + (STORM_SLANT - 1) * k);
   }
 
   protected onStop(): void {
@@ -262,7 +306,7 @@ export class Rain extends Ambience {
   }
 
   protected override onSound(on: boolean): void {
-    this.ctx.audio?.setLoop('rainHeavy', on ? RAIN_LEVEL + (STORM_LEVEL - RAIN_LEVEL) * this.stormTo : 0, on ? 2.5 : 1);
+    this.ctx.audio?.setLoop('rainHeavy', on ? rainLevel(this.heavyAt(this.stormTo)) : 0, on ? 2.5 : 1);
   }
 
   /**
@@ -294,14 +338,14 @@ export class Rain extends Ambience {
     if (this.stormTo === 0) return;
     this.stormTo = 0;
     this.stormRate = 1 / EASE_BACK;
-    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', RAIN_LEVEL, EASE_BACK);
+    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', rainLevel(this.calmRain), EASE_BACK);
   }
 
   /** The rain grows heavier over `seconds` and stays so until the exit. */
   private stormIn(seconds: number): void {
     this.stormTo = 1;
     this.stormRate = 1 / seconds;
-    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', STORM_LEVEL, seconds);
+    if (this.sound) this.ctx.audio?.setLoop('rainHeavy', rainLevel(this.stormRain), seconds);
   }
 
   /**
@@ -376,14 +420,15 @@ export class Rain extends Ambience {
   private splashOn(x: number, y: number, halfW: number, halfD: number, dt: number): void {
     const particles = this.ctx.particles;
     // Expected count this frame, rounded up or down at random so low rates still average out.
-    const count = Math.floor(SPLASH_RATE * this.stormSplash * halfW * 2 * dt + Math.random());
+    const count = Math.floor(SPLASH_RATE * this.heavy * halfW * 2 * dt + Math.random());
+    const { r, g, b } = this.splashTint;
     // Just above the surface, so the surface itself does not hide half of each point.
     const sy = y + 0.08;
     for (let n = 0; n < count; n++) {
       const sx = x + (Math.random() * 2 - 1) * halfW * 0.92;
       const sz = (Math.random() * 2 - 1) * halfD * 0.85;
       // A brief bright point where the drop lands...
-      particles.emit(sx, sy, sz, 0, 0, 0, SPLASH_R, SPLASH_G, SPLASH_B, 0.42, 0.12, 0, 0);
+      particles.emit(sx, sy, sz, 0, 0, 0, r, g, b, 0.42, 0.12, 0, 0);
       // ...and two or three droplets thrown up and out, falling back under gravity.
       const droplets = 2 + (Math.random() < 0.5 ? 1 : 0);
       for (let d = 0; d < droplets; d++) {
@@ -391,12 +436,12 @@ export class Rain extends Ambience {
           sx,
           sy,
           sz,
-          (Math.random() - 0.5) * 2.4 + SLANT * 4,
+          (Math.random() - 0.5) * 2.4 + this.slant * 4,
           2 + Math.random() * 2.2,
           (Math.random() - 0.5) * 1.2,
-          SPLASH_R,
-          SPLASH_G,
-          SPLASH_B,
+          r,
+          g,
+          b,
           0.16 + Math.random() * 0.1,
           0.24 + Math.random() * 0.14,
           1,

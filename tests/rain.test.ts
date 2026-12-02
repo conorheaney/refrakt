@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { Rain } from '../src/gameplay/ambience/rain/Rain';
+import { validateAmbience, withAmbienceOption } from '../src/gameplay/ambience/settings';
 import { DT, onLine, settings, ambienceHarness } from './support/ambience';
 
 const LINE = [
@@ -168,4 +169,78 @@ it('strikes now and then through the height of a storm, only in game time, and s
   const ended = strikes();
   run(30);
   expect(strikes()).toBe(ended);
+});
+
+/** Rain from LINE with these settings. */
+function rainingWith(options: Record<string, string | number>) {
+  const h = ambienceHarness('rain');
+  h.ambience.start({ ...settings('rain', [{ points: LINE }]), options });
+  return h;
+}
+
+it('falls as heavily as the world sets it, between storms and at a storm’s height', () => {
+  const usual = raining();
+  usual.run(1);
+  const base = { drops: usual.ambience.drops, loop: usual.audio.loops.get('rainHeavy')! };
+
+  const { ambience, audio, run } = rainingWith({ calmRain: 2, stormRain: 3 });
+  run(1);
+  expect(ambience.drops).toBeCloseTo(base.drops * 2, -1);
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(base.loop * 1.3);
+  ambience.warning(2);
+  run(3);
+  expect(ambience.storm).toBe(1);
+  expect(ambience.drops).toBeCloseTo(base.drops * 3, -1);
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(base.loop * 1.6);
+});
+
+it('can be dry between storms, raining only in them', () => {
+  const { ambience, audio, run } = rainingWith({ calmRain: 0, stormRain: 1 });
+  run(1);
+  expect(ambience.drops).toBe(0);
+  expect(audio.loops.get('rainHeavy')).toBe(0);
+  ambience.warning(2);
+  run(3);
+  expect(ambience.drops).toBeGreaterThan(100);
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(0);
+  ambience.exit();
+  run(7);
+  expect(ambience.drops).toBe(0);
+});
+
+it('takes new settings while it falls (the editor), the loop following', () => {
+  const { ambience, audio, run } = raining();
+  run(1);
+  const before = audio.loops.get('rainHeavy')!;
+  ambience.start({ ...settings('rain', [{ points: LINE }]), options: { calmRain: 0.5 } });
+  run(DT);
+  expect(audio.loops.get('rainHeavy')).toBeLessThan(before);
+});
+
+it('strikes through a storm as often as the world’s lightning gap says', () => {
+  const count = (options: Record<string, number>) => {
+    const { ambience, audio, run } = rainingWith(options);
+    ambience.action(60);
+    run(60);
+    return audio.samples.filter((n) => n === 'thunderClose').length;
+  };
+  // Every 2 s: close to 30 in a minute. Every 20-30 s: two at most.
+  expect(count({ lightningMin: 2, lightningMax: 2 })).toBeGreaterThanOrEqual(25);
+  expect(count({ lightningMin: 20, lightningMax: 30 })).toBeLessThanOrEqual(3);
+});
+
+it('saves only the settings rain has, within their ranges', () => {
+  const rain = settings('rain', [{ points: LINE }]);
+  expect(validateAmbience({ ...rain, options: { color: '#AABBCC', stormRain: 2.5, wind: 0.5 } }).options).toEqual({
+    color: '#aabbcc',
+    stormRain: 2.5,
+    wind: 0.5,
+  });
+  expect(() => validateAmbience({ ...rain, options: { stormRain: 4 } })).toThrow('between');
+  expect(() => validateAmbience({ ...rain, options: { wind: -2 } })).toThrow('between');
+  // Calm rain no heavier than the storm's, against the default storm (180%) when only the calm is saved.
+  expect(() => validateAmbience({ ...rain, options: { calmRain: 2 } })).toThrow('more than');
+  expect(() => validateAmbience({ ...rain, options: { lightningMin: 9, lightningMax: 8 } })).toThrow('more than');
+  // Dragging the calm past the storm takes the storm with it.
+  expect(withAmbienceOption(rain, 'calmRain', 2.4).options).toEqual({ calmRain: 2.4, stormRain: 2.4 });
 });

@@ -316,7 +316,7 @@ export class AmbienceEditor {
 
   private describe(option: AmbienceOption, value: string | number): string {
     if (option.type === 'color') return String(value);
-    return option.percent ? `${Math.round(Number(value) * 100)}%` : String(value);
+    return option.percent ? `${Math.round(Number(value) * 100)}%` : `${value}${option.unit ? ` ${option.unit}` : ''}`;
   }
 
   /** The World settings dialog's ambience choice. */
