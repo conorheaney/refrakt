@@ -1,0 +1,124 @@
+import { app, BrowserWindow, dialog, net, protocol } from 'electron';
+import { cp, mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createWorldStore, isPlayable, validateWorld } from './world-data.mjs';
+
+const scheme = 'refrakt';
+const host = 'game';
+const start = `${scheme}://${host}/`;
+const assets = path.join(import.meta.dirname, 'web');
+
+protocol.registerSchemesAsPrivileged([
+  { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+async function openWorldStore() {
+  const profile = path.join(app.getPath('userData'), 'world-library');
+  const worlds = path.join(profile, 'public', 'worlds');
+  try {
+    await readFile(path.join(worlds, 'index.json'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    await mkdir(worlds, { recursive: true });
+    const bundled = path.join(assets, 'worlds');
+    const files = JSON.parse(await readFile(path.join(bundled, 'index.json'), 'utf8'));
+    for (const filename of [...files, 'index.json']) {
+      await cp(path.join(bundled, filename), path.join(worlds, filename), { force: false });
+    }
+  }
+  return createWorldStore(profile, validateWorld, isPlayable);
+}
+
+function isLocal(url) {
+  const parsed = new URL(url);
+  return parsed.protocol === `${scheme}:` && parsed.host === host && !parsed.username && !parsed.password;
+}
+
+function json(value, status = 200) {
+  return Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function serve(store) {
+  protocol.handle(scheme, async (request) => {
+    try {
+      if (!isLocal(request.url)) return new Response(null, { status: 404 });
+      const pathname = decodeURIComponent(new URL(request.url).pathname);
+      if (pathname === '/__world-files') {
+        if (request.method === 'GET') return json(await store.list());
+        if (request.method === 'POST') {
+          const body = await request.text();
+          if (Buffer.byteLength(body) > 2 * 1024 * 1024) return json({ error: 'World file exceeds 2 MB.' }, 413);
+          return json(await store.save(JSON.parse(body)));
+        }
+        return json({ error: 'Method not allowed.' }, 405);
+      }
+      if (request.method !== 'GET') return new Response(null, { status: 405 });
+      if (pathname.startsWith('/worlds/')) {
+        return json(JSON.parse(await store.readGameFile(pathname.slice('/worlds/'.length))));
+      }
+
+      const page = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
+      const file = path.resolve(assets, `.${page}`);
+      const relative = path.relative(assets, file);
+      if (
+        path.isAbsolute(relative) ||
+        relative === '..' ||
+        relative.startsWith(`..${path.sep}`) ||
+        /[\\:\0]/.test(page)
+      ) {
+        return new Response(null, { status: 404 });
+      }
+      return await net.fetch(pathToFileURL(file).href);
+    } catch (error) {
+      return json(
+        { error: error.status ? error.message : 'The requested resource could not be loaded.' },
+        error.status ?? 400,
+      );
+    }
+  });
+}
+
+async function launch() {
+  serve(await openWorldStore());
+  const window = new BrowserWindow({
+    title: 'Refrakt',
+    width: 1366,
+    height: 820,
+    minWidth: 800,
+    minHeight: 500,
+    backgroundColor: '#100d1b',
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  window.removeMenu();
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.key !== 'F11') return;
+    event.preventDefault();
+    if (input.type === 'keyDown' && !input.isAutoRepeat) window.setFullScreen(!window.isFullScreen());
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isLocal(url)) event.preventDefault();
+  });
+  await window.loadURL(start);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
+  });
+  app.on('window-all-closed', () => app.quit());
+  app
+    .whenReady()
+    .then(launch)
+    .catch((error) => {
+      dialog.showErrorBox('Refrakt could not start', error.message);
+      app.exit(1);
+    });
+}
