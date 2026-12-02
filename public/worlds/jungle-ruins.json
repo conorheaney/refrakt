@@ -770,7 +770,10 @@
     "action": [
       16,
       24
-    ]
+    ],
+    "options": {
+      "calmRain": 0.4
+    }
   },
   "hazardCues": {
     "snakes": {
