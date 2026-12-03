@@ -292,3 +292,21 @@ it('is silent while its sound is off, and calm again once stopped', () => {
   expect(ambience.ghostLights).toBe(0);
   expect(scene.backgroundIntensity).toBe(1);
 });
+
+it('starts each new level calm: no bank carried over, the drone back to its calm level', () => {
+  const { ambience, audio, scene, run } = foggy();
+  run(1);
+  const calm = audio.loops.get('fogDrone')!;
+  ambience.warning(2);
+  run(2);
+  ambience.action(18);
+  run(6);
+  expect(ambience.surge).toBeGreaterThan(0.8);
+  expect(audio.loops.get('fogDrone')).toBeGreaterThan(calm);
+  ambience.restart({ ...settings('fog', [{ points: FLOOR }]), options: NORMAL });
+  expect(ambience.surge).toBe(0);
+  expect(scene.backgroundIntensity).toBe(1);
+  expect(audio.loops.get('fogDrone')).toBe(calm);
+  run(10);
+  expect(ambience.surge).toBe(0);
+});

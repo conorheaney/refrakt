@@ -244,3 +244,26 @@ it('saves only the settings rain has, within their ranges', () => {
   // Dragging the calm past the storm takes the storm with it.
   expect(withAmbienceOption(rain, 'calmRain', 2.4).options).toEqual({ calmRain: 2.4, stormRain: 2.4 });
 });
+
+it('starts each new level calm: no storm, strikes or flash carried over, the loop back to its calm level', () => {
+  const { ambience, audio, scene, run } = raining();
+  run(1);
+  const calm = { drops: ambience.drops, loop: audio.loops.get('rainHeavy')! };
+  ambience.warning(2);
+  run(2);
+  ambience.action(20);
+  run(3);
+  expect(ambience.storm).toBe(1);
+  expect(audio.loops.get('rainHeavy')).toBeGreaterThan(calm.loop);
+  ambience.restart(settings('rain', [{ points: LINE }]));
+  expect(ambience.storm).toBe(0);
+  expect(ambience.drops).toBe(calm.drops);
+  expect(ambience.flash).toBe(0);
+  expect(scene.backgroundIntensity).toBe(1);
+  expect(audio.loops.get('rainHeavy')).toBeCloseTo(calm.loop);
+  // The storm's further strikes don't come in the new level's calm.
+  const strikes = audio.samples.length;
+  run(20);
+  expect(audio.samples.length).toBe(strikes);
+  expect(ambience.storm).toBe(0);
+});

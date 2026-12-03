@@ -195,12 +195,15 @@ export class GameView {
   });
   private backdropRequest = 0;
 
-  /** The level's ambience (it changes only behind a level transition); `settings` undefined: clear. */
+  /**
+   * The level's ambience (it changes only behind a level transition); `settings` undefined: clear. Every level
+   * starts it in calm, as the simulation starts the level's cycle and hazards afresh.
+   */
   private setAmbience(settings: AmbienceSettings | undefined): void {
     const next = settings ? this.ambiences.get(settings.kind)! : null;
     if (next !== this.ambience) this.ambience?.stop();
     this.ambience = next;
-    if (next && settings) next.start(settings);
+    if (next && settings) next.restart(settings);
   }
 
   private showBackdrop(worldIndex: number): void {

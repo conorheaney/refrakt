@@ -144,6 +144,19 @@ export abstract class Ambience {
     this.onStart(fresh);
   }
 
+  /**
+   * A new level with this ambience (every level of a world): like start, but back to calm at once, as the level's
+   * cycle and hazards are. No storm, bank, strike or gust carries over from the level before, and any sound the
+   * cycle raised settles back to its calm level.
+   */
+  restart(settings: AmbienceSettings): void {
+    if (this.active) {
+      this.onStop();
+      if (this.soundIsOn) this.onSound(true);
+    }
+    this.start(settings);
+  }
+
   /** No longer the level's ambience: hidden, silent and calm. */
   stop(): void {
     if (!this.active) return;
