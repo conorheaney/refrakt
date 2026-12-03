@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createWorld,
@@ -113,6 +115,26 @@ describe('authored world files and persistence', () => {
       const again = validateWorld(shipped);
       expect(again.hazards, shipped.key).toEqual(shipped.hazards);
       expect(again.playAreas, shipped.key).toEqual(shipped.playAreas);
+    }
+  });
+
+  it('keeps only what the game reads: stray keys in the world, its name and music, and each level are dropped', () => {
+    // Review 003 Q4: everything outside the hazards and areas was returned as given.
+    const blank = createWorld('w');
+    const stray = JSON.parse(JSON.stringify(blank));
+    stray.junk = 1;
+    stray.world.music = 'forest';
+    stray.world.musc = 'typo';
+    stray.levels[0].note = 'x';
+    expect(validateWorld(stray)).toEqual({ ...blank, world: { name: blank.world.name, music: 'forest' } });
+  });
+
+  it('reads every shipped world back exactly as stored, keys in the same order', () => {
+    const folder = path.resolve('public/worlds');
+    const files = JSON.parse(readFileSync(path.join(folder, 'index.json'), 'utf8')) as string[];
+    for (const file of files) {
+      const raw = readFileSync(path.join(folder, file), 'utf8').replace(/\r\n/g, '\n');
+      expect(JSON.stringify(validateWorld(JSON.parse(raw)), null, 2) + '\n', file).toBe(raw);
     }
   });
 

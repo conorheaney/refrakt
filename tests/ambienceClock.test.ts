@@ -213,6 +213,11 @@ describe('ambience cycle settings', () => {
       warning: [4, 4],
       action: [18, 18],
     });
+    // Without a warning saved, the ambience's own (review 003 Q4: fog's 4 s foghorn lead was lost to 0).
+    expect(validateAmbience({ kind: 'fog', paths, every: [10, 24] })).toMatchObject({
+      warning: [4, 4],
+      action: [18, 18],
+    });
   });
 
   it("read older hazard cues as the hazard's first response on the action", () => {

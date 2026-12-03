@@ -144,47 +144,41 @@ export function validateWorld(value: unknown): AuthoredWorld {
       throw new Error(`Level ${i + 1}: invalid rows.`);
     parseLevel(level as unknown as LevelDef, i);
   });
-  const result = structuredClone(data) as unknown as AuthoredWorld;
-  delete (result.world as WorldDef & { weather?: unknown }).weather;
-  delete (result as AuthoredWorld & { dustLine?: unknown; weather?: unknown }).dustLine;
-  delete (result as AuthoredWorld & { weather?: unknown }).weather;
-  if (ambience) result.ambience = ambience;
-  else delete result.ambience;
-  if (hazard) result.hazard = hazard;
-  else delete result.hazard;
-  if (playAreas) result.playAreas = playAreas;
-  // The hazards as validated: upgraded from older names (wisps' `flameColor`), colours normalised, unknown keys
-  // dropped.
-  if (data.hazards !== undefined) result.hazards = defs;
-  // Wisps are placed nowhere: a world that names them and has no settings for them gets the defaults.
-  if (hazard === 'wisps' && !defs.length) result.hazards = [{ kind: 'wisps' }];
   // Only the world's own hazard can be cued.
   for (const key of Object.keys(hazardCues) as (keyof HazardCues)[]) if (key !== hazard) delete hazardCues[key];
-  if (Object.keys(hazardCues).length) result.hazardCues = hazardCues;
-  else delete result.hazardCues;
-  // Settings older files may still carry, for things the game no longer has: built-in scenery templates (and
-  // the arena, grid and paddle sizes that came with them), built-in wall shapes, brick styles, campaign slots that replaced
-  // a built-in world, per-level scenery hues and bosses. Every world now shares one arena and camera.
-  const legacyWorld = result.world as WorldDef & Record<string, unknown>;
-  for (const key of [
-    'id',
-    'field',
-    'grid',
-    'paddleWidth',
-    'paddleExpandedWidth',
-    'serveLift',
-    'boundary',
-    'outline',
-    'blockStyle',
-  ])
-    delete legacyWorld[key];
-  delete (result as AuthoredWorld & { replaces?: unknown }).replaces;
-  for (const level of result.levels) {
-    const legacyLevel = level as LevelDef & { hue?: unknown; boss?: unknown };
-    delete legacyLevel.hue;
-    delete legacyLevel.boss;
-  }
-  return result;
+  // The hazards as validated: upgraded from older names (wisps' `flameColor`), colours normalised, unknown keys
+  // dropped. Wisps are placed nowhere: a world that names them and has no settings for them gets the defaults.
+  const hazards =
+    hazard === 'wisps' && !defs.length
+      ? [{ kind: 'wisps' } as HazardDef]
+      : data.hazards !== undefined
+        ? defs
+        : undefined;
+  // Built only from what was validated, so stray keys (a typo, a hand edit, settings for things the game no longer
+  // has: scenery templates, wall shapes, brick styles, bosses, per-level hues, the old `weather`) never reach the
+  // simulation or a saved file. Each part keeps the order its keys had in the file, so a saved world keeps its
+  // layout.
+  return inOrder<AuthoredWorld>(data, {
+    key: data.key,
+    world: inOrder<WorldDef>(world, { name: world.name, music: world.music }),
+    levels: (data.levels as Record<string, unknown>[]).map((level) =>
+      inOrder<LevelDef>(level, { name: level.name, rows: [...(level.rows as string[])] }),
+    ),
+    backgroundImage: data.backgroundImage,
+    playAreas,
+    hazard,
+    hazards,
+    hazardCues: Object.keys(hazardCues).length ? hazardCues : undefined,
+    ambience,
+  });
+}
+
+/** `values` in the order their keys come in `source`, then any it lacks; those undefined are left out. */
+function inOrder<T>(source: Record<string, unknown>, values: Record<string, unknown>): T {
+  const out: Record<string, unknown> = {};
+  for (const key of [...Object.keys(source), ...Object.keys(values)])
+    if (values[key] !== undefined && !(key in out)) out[key] = values[key];
+  return out as T;
 }
 
 /** The drawn areas a world still needs before it can be played. */

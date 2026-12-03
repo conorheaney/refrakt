@@ -119,7 +119,7 @@ export function validateAmbience(value: unknown): AmbienceSettings {
     return [pair[0] as number, pair[1] as number];
   };
   const calm = range(data.calm ?? data.every, info.calm, CALM_SECONDS, 'calm');
-  const warning = range(data.warning ?? data.lead, [0, 0], [0, WARNING_MAX], 'warning');
+  const warning = range(data.warning ?? data.lead, info.warning ?? [0, 0], [0, WARNING_MAX], 'warning');
   const action = range(data.action, info.action ?? [0, 0], [0, ACTION_MAX], 'action');
   const options = validateOptions(data.kind, data.options);
   return {
