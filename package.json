@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "lint": "oxlint --type-aware --deny-warnings",
     "smoke": "node editor/browser-smoke.mjs",
-    "verify": "prettier --check . && oxlint --type-aware --deny-warnings && tsc --noEmit && npm test && vite build --outDir .tmp/verify-dist --emptyOutDir --logLevel warn"
+    "verify": "prettier --check . && oxlint --type-aware --deny-warnings && tsc --noEmit && npm test && vite build --outDir .tmp/verify-dist --emptyOutDir --logLevel warn",
+    "verify:desktop": "npm run verify && npm --prefix deploy run build && npm --prefix deploy run smoke"
   },
   "dependencies": {
     "three": "^0.187.0"
