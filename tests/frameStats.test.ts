@@ -5,7 +5,6 @@ const sample = (over: Partial<FrameSample> = {}): FrameSample => ({
   interval: 16,
   cpu: 3,
   gpu: 5,
-  steps: 2,
   scale: 1,
   drawCalls: 120,
   triangles: 40000,
@@ -22,13 +21,11 @@ describe('frame meter', () => {
       frames++;
     }
     expect(frames).toBe(32); // 32 frames of 16 ms on average reach 512 ms
-    expect(stats.avgMs).toBeCloseTo(16, 6);
     expect(stats.fps).toBeCloseTo(62.5, 6);
     expect(stats.worstMs).toBe(20);
     expect(stats.cpuMs).toBeCloseTo(4, 6);
     // GPU time averages only the frames that had a result.
     expect(stats.gpuMs).toBeCloseTo(6, 6);
-    expect(stats.steps).toBeCloseTo(2, 6);
     expect(stats.drawCalls).toBe(120);
     expect(stats.triangles).toBe(40000);
     // A fresh window follows.
@@ -58,22 +55,26 @@ describe('frame meter', () => {
 describe('perf readout headline', () => {
   const stats = (over: Partial<FrameStats>): FrameStats => ({
     fps: 59.6,
-    avgMs: 16.8,
     worstMs: 18.4,
     cpuMs: 3.04,
     gpuMs: 7.26,
-    steps: 2,
     scale: 1,
     drawCalls: 100,
     triangles: 1000,
     ...over,
   });
 
-  it('shows the frame rate, the worst frame, and the busier of CPU and GPU', () => {
-    expect(headline(stats({}))).toEqual({ fps: '60', worst: '18', busy: 'GPU 7.3', slow: false });
-    expect(headline(stats({ cpuMs: 9.1 })).busy).toBe('CPU 9.1');
-    // Without GPU timing, the CPU's.
-    expect(headline(stats({ gpuMs: null })).busy).toBe('CPU 3.0');
+  it('shows the frame rate, the worst frame, CPU and GPU time, and the resolution scale', () => {
+    expect(headline(stats({ scale: 0.85 }))).toEqual({
+      fps: '60',
+      worst: '18',
+      cpu: '3.0',
+      gpu: '7.3',
+      scale: '85%',
+      slow: false,
+    });
+    // Where the browser cannot time the GPU.
+    expect(headline(stats({ gpuMs: null })).gpu).toBe('n/a');
   });
 
   it('flags a window with a frame over 25 ms', () => {

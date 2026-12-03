@@ -174,7 +174,6 @@ export class GameFlow {
 
   /** Once per display frame: runs the current state for `realDt` seconds, then any state change it asked for. */
   update(realDt: number): void {
-    this.stepsThisFrame = 0;
     this.fsm.update(realDt);
     this.applyPendingState();
   }
@@ -248,11 +247,7 @@ export class GameFlow {
     this.view.update(realDt, simDt, this.alpha, this.timeFx.frozen ? realDt : simDt);
   }
 
-  /** Fixed simulation steps run in the last update (for the debug perf readout). */
-  stepsThisFrame = 0;
-
   private readonly tick = (step: number): void => {
-    this.stepsThisFrame++;
     this.world.step(step, this.paddle.input(step));
     this.paddle.afterStep();
   };

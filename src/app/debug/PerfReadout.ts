@@ -4,13 +4,15 @@ import { FrameMeter, headline, type FrameStats } from './frameStats';
 /**
  * Debug tool: the performance readout, a small strip pinned to the bottom centre of the in-game HUD. Exists only
  * in debug mode (`?debug`), with its own switch in the settings screen (remembered in this browser). It measures
- * everything in FrameStats every half second and shows the three numbers that matter most: frames per second,
- * the worst frame, and the busier of CPU and GPU (which says where the time goes). GPU time is measured only
- * while the readout is on.
+ * everything in FrameStats every half second and shows: frames per second, the worst frame, CPU and GPU time per
+ * frame (which says where the time goes), and the resolution scale (below 100%: the game has cut quality to keep
+ * up). Draw calls and triangles are measured but not shown (`latest`). GPU time is measured only while the
+ * readout is on.
  *
  * Self-contained so it can be taken out of the game entirely: delete app/debug/PerfReadout.ts and
  * app/debug/frameStats.ts (and tests/frameStats.test.ts), and the four lines in app/Game.ts that mention
- * `perf` / PerfReadout (import, field, construction, the per-frame call). The renderer's GPU timing, GameFlow.stepsThisFrame and UI's debug hooks are general and can stay.
+ * `perf` / PerfReadout (import, field, construction, the per-frame call). The renderer's GPU timing and UI's
+ * debug hooks are general and can stay.
  */
 export class PerfReadout {
   private static readonly SETTING_KEY = 'refrakt.debug.perfReadout';
@@ -18,9 +20,11 @@ export class PerfReadout {
   private readonly root = document.createElement('div');
   private readonly fps: HTMLElement;
   private readonly worst: HTMLElement;
-  private readonly busy: HTMLElement;
+  private readonly cpu: HTMLElement;
+  private readonly gpu: HTMLElement;
+  private readonly scale: HTMLElement;
   private enabled: boolean;
-  /** The last window's full measurements (more than the strip shows), for anything that wants them. */
+  /** The last window's full measurements, the unshown ones included (draw calls, triangles), for later use. */
   latest: FrameStats | null = null;
 
   constructor(
@@ -35,10 +39,14 @@ export class PerfReadout {
     this.root.innerHTML =
       '<span><b data-perf="fps">--</b> fps</span>' +
       '<span>worst <b data-perf="worst">--</b> ms</span>' +
-      '<span><b data-perf="busy">--</b> ms</span>';
+      '<span>CPU <b data-perf="cpu">--</b> ms</span>' +
+      '<span>GPU <b data-perf="gpu">--</b> ms</span>' +
+      '<span>scale <b data-perf="scale">--</b></span>';
     this.fps = this.root.querySelector('[data-perf="fps"]')!;
     this.worst = this.root.querySelector('[data-perf="worst"]')!;
-    this.busy = this.root.querySelector('[data-perf="busy"]')!;
+    this.cpu = this.root.querySelector('[data-perf="cpu"]')!;
+    this.gpu = this.root.querySelector('[data-perf="gpu"]')!;
+    this.scale = this.root.querySelector('[data-perf="scale"]')!;
     ui.hud.append(this.root);
     this.enabled = PerfReadout.readSetting();
     ui.addDebugSetting('Performance readout', this.enabled, (on) => this.setEnabled(on));
@@ -46,14 +54,13 @@ export class PerfReadout {
   }
 
   /** Call once a frame, after rendering: `interval` since the last frame and `cpu` (this frame's work), ms. */
-  frame(interval: number, cpu: number, steps: number): void {
+  frame(interval: number, cpu: number): void {
     if (!this.enabled) return;
     const r = this.renderer;
     const stats = this.meter.add({
       interval,
       cpu,
       gpu: r.takeGpuMs(),
-      steps,
       scale: r.resolutionScale,
       drawCalls: r.drawCalls,
       triangles: r.triangles,
@@ -87,7 +94,9 @@ export class PerfReadout {
     const h = headline(stats);
     this.fps.textContent = h.fps;
     this.worst.textContent = h.worst;
-    this.busy.textContent = h.busy;
+    this.cpu.textContent = h.cpu;
+    this.gpu.textContent = h.gpu;
+    this.scale.textContent = h.scale;
     this.root.classList.toggle('slow', h.slow);
   }
 }

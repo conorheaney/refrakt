@@ -2,18 +2,15 @@
 export interface FrameStats {
   /** Frames per second. */
   fps: number;
-  /** Mean and longest time between frames, ms. */
-  avgMs: number;
+  /** Longest time between two frames in the window, ms (a stutter that the frame rate averages away). */
   worstMs: number;
   /** Main-thread work per frame (simulation, view, handing the frame to the GPU), ms. */
   cpuMs: number;
   /** GPU time per frame, ms; null where the browser cannot time the GPU (no EXT_disjoint_timer_query_webgl2). */
   gpuMs: number | null;
-  /** Fixed simulation steps per frame (120 Hz: about 2 at 60 fps). */
-  steps: number;
-  /** The renderer's internal resolution scale (ResolutionGovernor: 0.55 to 1). */
+  /** The renderer's internal resolution scale (ResolutionGovernor: 0.55 to 1; below 1, it has cut quality). */
   scale: number;
-  /** Draw calls and triangles per frame, every render pass included. */
+  /** Draw calls and triangles per frame, every render pass included. Not shown; kept for optimising scenes. */
   drawCalls: number;
   triangles: number;
 }
@@ -23,19 +20,26 @@ export interface FrameSample {
   interval: number;
   cpu: number;
   gpu: number | null;
-  steps: number;
   scale: number;
   drawCalls: number;
   triangles: number;
 }
 
-/** The readout's three headline numbers: frame rate, the worst frame, and the busier of CPU and GPU. */
-export function headline(stats: FrameStats): { fps: string; worst: string; busy: string; slow: boolean } {
-  const gpuBusier = stats.gpuMs !== null && stats.gpuMs > stats.cpuMs;
+/** The readout's numbers as shown: frame rate, the worst frame, CPU and GPU time, and the resolution scale. */
+export function headline(stats: FrameStats): {
+  fps: string;
+  worst: string;
+  cpu: string;
+  gpu: string;
+  scale: string;
+  slow: boolean;
+} {
   return {
     fps: Math.round(stats.fps).toString(),
     worst: stats.worstMs.toFixed(0),
-    busy: `${gpuBusier ? 'GPU' : 'CPU'} ${(gpuBusier ? stats.gpuMs! : stats.cpuMs).toFixed(1)}`,
+    cpu: stats.cpuMs.toFixed(1),
+    gpu: stats.gpuMs === null ? 'n/a' : stats.gpuMs.toFixed(1),
+    scale: `${Math.round(stats.scale * 100)}%`,
     // Longer than 25 ms: about a dropped frame at 60 fps.
     slow: stats.worstMs > 25,
   };
@@ -53,7 +57,6 @@ export class FrameMeter {
   private cpu = 0;
   private gpu = 0;
   private gpuCount = 0;
-  private steps = 0;
   private drawCalls = 0;
   private triangles = 0;
 
@@ -70,18 +73,15 @@ export class FrameMeter {
       this.gpu += sample.gpu;
       this.gpuCount++;
     }
-    this.steps += sample.steps;
     this.drawCalls += sample.drawCalls;
     this.triangles += sample.triangles;
     if (this.time < this.windowMs) return null;
     const n = this.count;
     const stats: FrameStats = {
       fps: (n * 1000) / this.time,
-      avgMs: this.time / n,
       worstMs: this.worst,
       cpuMs: this.cpu / n,
       gpuMs: this.gpuCount ? this.gpu / this.gpuCount : null,
-      steps: this.steps / n,
       scale: sample.scale,
       drawCalls: Math.round(this.drawCalls / n),
       triangles: Math.round(this.triangles / n),
@@ -93,6 +93,6 @@ export class FrameMeter {
   /** Starts a fresh window (after the readout is switched back on, so old frames don't count). */
   reset(): void {
     this.time = this.count = this.worst = this.cpu = this.gpu = this.gpuCount = 0;
-    this.steps = this.drawCalls = this.triangles = 0;
+    this.drawCalls = this.triangles = 0;
   }
 }

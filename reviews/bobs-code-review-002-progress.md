@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-002.md`](bobs-code-review-002.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-11-29 (S3)
+**Last updated:** 2026-12-03 (closing notes after review 003; work since then is tracked in [`bobs-code-review-003-progress.md`](bobs-code-review-003-progress.md))
 
 File and line references in the review point at commit `c8fd3b0`. Where code has moved, the current location is
 given below.
@@ -20,7 +20,7 @@ given below.
 | S3 | The editor is one module-level script | **Done** | `editor/src/EditorModel.ts`: the world, selected level, unsaved flag, open file and undo/redo, with every edit as a method (painting, fill and clear, names, music, background, the tools' commits, opening a world, finishing a save). `editor/src/session.ts`: reading and writing the session through a given storage. `main.ts` (782 → 708 lines) now only binds the page to them; redrawing happens exactly where it did. `tests/editorModel.test.ts` (10 tests). Checked with `npm run smoke` |
 | S4 | `GameView` is a 705-line event switchboard | **Done** | `GameView` is down to ~410 lines and names no hazard (only the wisp debug panel's `showWispFields`). Effects draw on a shared `FxKit` (`src/gameplay/fx/FxKit.ts`). Brick effects: `src/gameplay/bricks/BrickFx.ts`. Each hazard's presentation (its view and its effects) is a `HazardVisual` beside it (`SnakeVisual`, `IcicleVisual`, `ScarabVisual`, `WispVisual`), built and updated from the `HAZARD_VISUALS` list (`src/gameplay/hazards/hazardVisuals.ts`), like `AMBIENCE_TYPES`. A new hazard's look is one more entry there. Checked: the view run headless with seeded randomness (canvas and environment stubbed) draws exactly the same on every frame of 90 s in every shipped world, and the same 256 scene objects in the same order |
 | P1 | Decoded audio never released; loops keep a second copy | **Done (parts 1–3 and the loop copy); part 4 closed by decision** | `5f0cd0a`: `AudioEngine.retain` keeps only the world being played's recordings (`worldSounds`), a clip released mid-load is dropped when it arrives, and nothing is fetched while muted. `c6e4224`: loops are blended in place and play between `loopStart`/`loopEnd`, with no second copy. Part 4 (mono or shorter ambience beds) declined: the user keeps the current recordings |
-| P2 | Ten lights in every world | **Deferred: with the perf readout** | Ten lights are lit for every pixel of every lit surface in every world, including the rain's lightning and the Tomb's two torches at zero intensity (kept on purpose: adding or removing lights recompiles every material). Agreed 2026-11-29: do it as part of the perf readout work. Add GPU time to the readout (`EXT_disjoint_timer_query`), compare Pharoughs Tomb with all ten lights and without the unused ones, and only then build Bob's shared ambience light rig (about seven lights, no recompiles) if the difference is worth it |
+| P2 | Ten lights in every world | **Deferred: with the perf readout** | Ten lights are lit for every pixel of every lit surface in every world, including the rain's lightning and the Tomb's two torches at zero intensity (kept on purpose: adding or removing lights recompiles every material). Agreed 2026-11-29: do it as part of the perf readout work. Add GPU time to the readout (`EXT_disjoint_timer_query`), compare Pharoughs Tomb with all ten lights and without the unused ones, and only then build Bob's shared ambience light rig (about seven lights, no recompiles) if the difference is worth it. **Since:** the GPU timer went into the debug perf readout (`35bcda4`); review 003 P1 measured the unused lights (under 0.2 ms, noise: `d50b4b0`, `?debugLights`) and the light rig was built anyway, for structure (`8a17213`, `src/engine/render/LightRig.ts`) |
 | P3 | Refrakt rays allocate per ray | **Done** | `3c04c19`: a fixed pool of 256 rays with preallocated colours; the oldest makes way when full; finished rays swap-remove |
 | P4 | Expand's width never settles | **Done** | `0a904f7`: the easing snaps its last 0.001, and a new game resets the width (it was also one of the Q1 carry-overs) |
 | P5 | Dense corner sampling; backgrounds with mipmaps | **Closed by decision** | Adaptive corner samples skipped: it would shift the walls (seeded runs would no longer replay) for ~0.2 ms a frame at most. Background mipmaps kept: dropping them saves ~2.5 MB of GPU memory but would make the backdrop grainy in small windows and at lowered resolution |
@@ -30,7 +30,7 @@ given below.
 | Q4 | Helper Vite servers watch `.tmp/` | **Done** | `0f212a4`: `watch: null` on the validator servers. World-store check ~26–50 s → ~3 s |
 | Q5 | Event-bus re-entrancy | **Done** | `f007d10`: subscribing and unsubscribing replace the handler list (copy-on-write), so a dispatch runs over the list as it began. Emitting allocates nothing. `tests/eventBus.test.ts` |
 | Q6 | Template-arena assumptions | **Deferred: revisit** | Snake bite shoves towards x = 0; stereo pan scales by `FIELD.halfWidth`; wisp bounds default to ±14 (harmless: replaced on every load before use). Every shipped lane is centred within 0.44 of x = 0, so nothing fails today. See the follow-up below |
-| Q7 | Developer readout ships to players | **Closed by decision** | The user keeps the "Frame ms" readout visible. Follow-up below: tidy the HUD and expand the readout |
+| Q7 | Developer readout ships to players | **Done** | First kept visible by decision; then the HUD was tidied (`f2ef896`) and the readout became a debug-only tool (`35bcda4`, `src/app/debug/PerfReadout.ts`, `?debug`, with its own switch in settings): since review 003 Q7: fps, worst frame, CPU, GPU and resolution scale in one row (draw calls and triangles measured, not shown) |
 | Q8 | Stale comments and dead code | **Done** | `48e22fe`: removed `Music.beat` and its kick ring, `WispView.dispose`, `heartSvg`, `setSurfaceGlow`; dropped `UI.setLevel`'s name and `BrickView.colorOf`'s time; fixed the orphaned and stacked doc comments; removed the editor's `eslint-disable` line (oxlint is clean without it). Bob's note on 001's stale tracker: corrected in `bobs-code-review-001-progress.md` |
 | Q9 | Gaps in tests and verification | **Done** | `0f212a4`: `npm run verify` (Prettier, oxlint, type-check, tests, world-store check, build into `.tmp/verify-dist`, ~26 s) and `npm run smoke` (the editor browser test, now building into `.tmp/` itself, never `dist/`). Q1 and Q2 regression tests added. Editor model unit tests came with S3 |
 
@@ -92,13 +92,15 @@ The fingerprint relies on Q1: seeds now replay exactly, on a fresh or a reused `
   perspective mapping from the editor's point handles to world coordinates (the editor shows the scene through the
   game's tilted camera, so a plain scale-and-offset is off by ~50 px).
 
-- **HUD and perf readout (user, 2026-11-29).** Tidy up the HUD and expand the in-game performance readout (keep it
-  visible). Ideas: fps, GPU time (the same timer query P2 needs), the `ResolutionGovernor` scale, simulation steps
-  per frame, a small frame-time graph.
+- **HUD and perf readout (user, 2026-11-29). Done** (see Q7), except the small frame-time graph, still an idea.
 - **More wall segments.** The reshaped ball areas (`1c10e87`) added corner rounding to Verdant Hollow and Volcanic
   Forge, each rounded corner becoming 12 segments: Verdant Hollow 70 → 782 segments, Volcanic Forge 49 → 600. Still
   cheap in play (below), but the test suite slowed enough that the Forest arch corner test needed a 15 s limit
   (`303437d`). If segment counts keep growing, revisit P5's adaptive corner samples or bucket segments by x.
+  **Since:** they kept growing (Jungle Ruins 1,276 → 1,406 with `05bc847`); review 003 P2 put the walls in a 1×1 grid
+  instead (`a74a84e`), Jungle multiball 136 → 21 µs.
+- **Lint went red after this tracker's last update** (type-aware lint saw Node's types once `deploy/node_modules`
+  was installed). Fixed by review 003 Q2 (`2d28b06`).
 
 ---
 

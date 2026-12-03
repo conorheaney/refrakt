@@ -179,7 +179,7 @@ export class Game {
       const refrakt = this.view.refraktScreen;
       this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue, refrakt.chroma);
       if (this.renderer.render(realDt)) this.onResize();
-      this.perf?.frame(interval, performance.now() - start, this.flow.stepsThisFrame);
+      this.perf?.frame(interval, performance.now() - start);
     } catch (err) {
       this.running = false;
       console.error(err);

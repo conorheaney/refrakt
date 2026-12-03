@@ -9,7 +9,8 @@ import { WispVisual } from './wisps/WispVisual';
 /**
  * What GameView needs from each kind of hazard's presentation: made once, it builds its models in the scene and
  * binds its own effects to the world's events (through the shared FxKit); each frame it mirrors the simulation.
- * A new kind of hazard is one more entry in HAZARD_VISUALS, and GameView names none of them.
+ * A new kind of hazard is one more entry in HAZARD_VISUALS; GameView names none of them in play (only the wisps,
+ * for the wisp debug panel's field overlay).
  */
 export interface HazardVisual {
   /**
