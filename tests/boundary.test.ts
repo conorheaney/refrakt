@@ -254,3 +254,55 @@ describe('play area limits', () => {
     expect(() => validateArea(ring(MAX_AREA_POINTS + 1), true)).toThrow(`3–${MAX_AREA_POINTS} points`);
   });
 });
+
+describe('the segment grid (review 003 P2)', () => {
+  /** A small deterministic generator, so a failure always reproduces. */
+  function rng(seed: number): () => number {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  }
+
+  it('answers every query exactly as a full scan does, on every shipped world', () => {
+    const fast: SweepHit = { t: 0, nx: 0, ny: 0 };
+    const slow: SweepHit = { t: 0, nx: 0, ny: 0 };
+    for (const world of SHIPPED_CAMPAIGN.worlds) {
+      const area = world.playAreas.ball;
+      const grid = new PolygonBoundary(area);
+      const scan = new PolygonBoundary(area, { indexed: false });
+      const b = grid.bounds;
+      const random = rng(world.def.name.length * 7919);
+      let walls = 0;
+      for (let q = 0; q < 4000; q++) {
+        // Anywhere from a little outside the area to inside it, often right against a wall.
+        const x = b.left - 2 + random() * (b.right - b.left + 4);
+        const y = b.bottom - 2 + random() * (b.top - b.bottom + 4);
+        const angle = random() * Math.PI * 2;
+        const len = random() < 0.8 ? random() * 0.15 : random() * 6;
+        const dx = Math.cos(angle) * len;
+        const dy = Math.sin(angle) * len;
+        const pass = random() < 0.2;
+        const contact = grid.sweep(x, y, dx, dy, r, fast, pass);
+        expect([contact, fast.t, fast.nx, fast.ny]).toEqual([
+          scan.sweep(x, y, dx, dy, r, slow, pass),
+          slow.t,
+          slow.nx,
+          slow.ny,
+        ]);
+        if (contact === Contact.Wall) walls++;
+        expect(grid.contains(x, y)).toBe(scan.contains(x, y));
+        const ballA = { x, y, dx: 0, dy: 1 } as Ball;
+        const ballB = { x, y, dx: 0, dy: 1 } as Ball;
+        const turnsA: number[] = [];
+        const turnsB: number[] = [];
+        grid.depenetrate(ballA, r, (nx, ny) => turnsA.push(nx, ny));
+        scan.depenetrate(ballB, r, (nx, ny) => turnsB.push(nx, ny));
+        expect([ballA.x, ballA.y, ...turnsA]).toEqual([ballB.x, ballB.y, ...turnsB]);
+      }
+      // The queries did reach the walls.
+      expect(walls, world.def.name).toBeGreaterThan(40);
+    }
+  });
+});

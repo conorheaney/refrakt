@@ -18,11 +18,20 @@ export interface ArenaBounds {
 }
 
 const CONTACT_EPS = 1e-4;
+/** Side of the grid's square cells (and height of its rows), in playfield units: about a ball's diameter. */
+const CELL = 1;
 
 /**
  * The walls the ball bounces off: a world's drawn ball area (gameplay/arena/playAreas.ts), with its rounded
- * corners sampled into segments once, when the level loads. Segment data sits in flat typed arrays and every
- * query starts with a bounding-box reject, so stepping allocates nothing and touches few segments.
+ * corners sampled into segments once, when the level loads. Segment data sits in flat typed arrays, so stepping
+ * allocates nothing.
+ *
+ * A detailed area has well over a thousand segments, so queries never loop over them all: at load, each segment
+ * is listed in every 1×1 cell of a grid that its bounding box covers, and in every row (by height) it spans. A
+ * sweep or nearest-wall query gathers the segments from the cells its reach covers, in index order, and tests
+ * those exactly as it would have tested them all (a segment it leaves out could not pass the bounding-box test),
+ * so every result, ties included, and every replay, is the same as a full scan (review 003, P2). Containment casts
+ * a ray along one row.
  *
  * The drain edge is open: the ball's centre crossing it means the ball is lost (unless the caller asks to let
  * it through, e.g. to reach the barrier below a high drain).
@@ -54,8 +63,25 @@ export class PolygonBoundary {
   private readonly drainNy: number = 0;
   private readonly hasDrain: boolean = false;
   private readonly tmp: SweepHit = { t: 0, nx: 0, ny: 0 };
+  /** The grid: cell (cx, cy) is cy * cols + cx, from (gridX, gridY); its segments are cellItems[cellStart[c]...]. */
+  private readonly gridX: number;
+  private readonly gridY: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly cellStart: Int32Array;
+  private readonly cellItems: Int32Array;
+  /** The rows: the segments whose height spans row r are rowItems[rowStart[r]...]. */
+  private readonly rowStart: Int32Array;
+  private readonly rowItems: Int32Array;
+  /** A query's gathered segments (in index order, each once: `seen` holds the query's stamp). */
+  private readonly found: Int32Array;
+  private readonly seen: Uint32Array;
+  private stamp = 0;
+  /** False: every query looks at every segment (the reference the grid is tested against). */
+  private readonly indexed: boolean;
 
-  constructor(area: BallArea) {
+  constructor(area: BallArea, options: { readonly indexed?: boolean } = {}) {
+    this.indexed = options.indexed ?? true;
     const segments = areaSegments(area, area.drainEdge);
     const n = segments.length;
     if (n < 3) throw new Error('A ball area needs at least three edges.');
@@ -116,6 +142,82 @@ export class PolygonBoundary {
     this.bounds = { left, right, top, bottom };
     this.centreX = area2 ? cx / (3 * area2) : (left + right) / 2;
     this.centreY = area2 ? cy / (3 * area2) : (top + bottom) / 2;
+
+    // The grid and rows, from a cell below and left of every segment.
+    this.gridX = Math.floor(left / CELL) * CELL - CELL;
+    this.gridY = Math.floor(bottom / CELL) * CELL - CELL;
+    this.cols = Math.floor((right - this.gridX) / CELL) + 2;
+    this.rows = Math.floor((top - this.gridY) / CELL) + 2;
+    [this.cellStart, this.cellItems] = this.list(this.cols * this.rows, (i, add) => {
+      for (let cy = this.row(this.minY[i]); cy <= this.row(this.maxY[i]); cy++)
+        for (let cx = this.col(this.minX[i]); cx <= this.col(this.maxX[i]); cx++) add(cy * this.cols + cx);
+    });
+    [this.rowStart, this.rowItems] = this.list(this.rows, (i, add) => {
+      for (let r = this.row(this.minY[i]); r <= this.row(this.maxY[i]); r++) add(r);
+    });
+    this.found = new Int32Array(n);
+    this.seen = new Uint32Array(n);
+  }
+
+  private col(x: number): number {
+    return Math.floor((x - this.gridX) / CELL);
+  }
+
+  private row(y: number): number {
+    return Math.floor((y - this.gridY) / CELL);
+  }
+
+  /**
+   * Lists every segment under each of `size` slots (cells or rows) that `each` adds it to, as one flat array: slot
+   * k's segments are items[start[k]] to items[start[k + 1] - 1], in index order.
+   */
+  private list(size: number, each: (i: number, add: (slot: number) => void) => void): [Int32Array, Int32Array] {
+    const start = new Int32Array(size + 1);
+    for (let i = 0; i < this.count; i++) each(i, (slot) => start[slot + 1]++);
+    for (let k = 0; k < size; k++) start[k + 1] += start[k];
+    const items = new Int32Array(start[size]);
+    const next = start.slice(0, size);
+    for (let i = 0; i < this.count; i++) each(i, (slot) => (items[next[slot]++] = i));
+    return [start, items];
+  }
+
+  /**
+   * Gathers into `found` every segment listed in the cells the box (x ± reach, y ± reach) covers, each once and in
+   * index order, and returns how many. Every segment whose bounding box meets that box is among them.
+   */
+  private gather(x: number, y: number, reach: number): number {
+    const found = this.found;
+    if (!this.indexed) {
+      for (let i = 0; i < this.count; i++) found[i] = i;
+      return this.count;
+    }
+    if (++this.stamp === 0xffffffff) {
+      this.seen.fill(0);
+      this.stamp = 1;
+    }
+    const stamp = this.stamp;
+    const x0 = Math.max(0, this.col(x - reach)),
+      x1 = Math.min(this.cols - 1, this.col(x + reach));
+    const y0 = Math.max(0, this.row(y - reach)),
+      y1 = Math.min(this.rows - 1, this.row(y + reach));
+    let n = 0;
+    for (let cy = y0; cy <= y1; cy++)
+      for (let cx = x0; cx <= x1; cx++) {
+        const c = cy * this.cols + cx;
+        for (let k = this.cellStart[c]; k < this.cellStart[c + 1]; k++) {
+          const i = this.cellItems[k];
+          if (this.seen[i] === stamp) continue;
+          this.seen[i] = stamp;
+          // Insertion into index order (a handful of segments: cheaper than sorting afterwards).
+          let j = n++;
+          while (j > 0 && found[j - 1] > i) {
+            found[j] = found[j - 1];
+            j--;
+          }
+          found[j] = i;
+        }
+      }
+    return n;
   }
 
   /**
@@ -127,7 +229,9 @@ export class PolygonBoundary {
     let bestT = 1;
     let found = Contact.None;
     const reach = r + Math.abs(dx) + Math.abs(dy) + 1e-6;
-    for (let i = 0; i < this.count; i++) {
+    const n = this.gather(x, y, reach);
+    for (let k = 0; k < n; k++) {
+      const i = this.found[k];
       if (x + reach < this.minX[i] || x - reach > this.maxX[i] || y + reach < this.minY[i] || y - reach > this.maxY[i])
         continue;
       const drain = this.drain[i] === 1;
@@ -198,7 +302,12 @@ export class PolygonBoundary {
   /** Even-odd test against the sampled outline (the drain counts as an edge). */
   contains(x: number, y: number): boolean {
     let inside = false;
-    for (let i = 0; i < this.count; i++) {
+    const r = this.row(y);
+    // Only segments whose height spans y can cross the ray, and they are all listed in y's row.
+    const from = !this.indexed ? 0 : r >= 0 && r < this.rows ? this.rowStart[r] : 0;
+    const to = !this.indexed ? this.count : r >= 0 && r < this.rows ? this.rowStart[r + 1] : 0;
+    for (let k = from; k < to; k++) {
+      const i = this.indexed ? this.rowItems[k] : k;
       const ay = this.ay[i],
         by = this.by[i];
       if (ay > y !== by > y) {
@@ -220,7 +329,9 @@ export class PolygonBoundary {
     let bx = 0,
       by = 0,
       bi = -1;
-    for (let i = 0; i < this.count; i++) {
+    const n = this.gather(x, y, range);
+    for (let k = 0; k < n; k++) {
+      const i = this.found[k];
       if (this.drain[i]) continue;
       if (x + range < this.minX[i] || x - range > this.maxX[i] || y + range < this.minY[i] || y - range > this.maxY[i])
         continue;
