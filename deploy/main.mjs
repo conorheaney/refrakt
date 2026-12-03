@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, net, protocol } from 'electron';
-import { cp, mkdir, readFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createWorldStore, isPlayable, validateWorld } from './world-data.mjs';
+import { seedWorlds } from './worlds.mjs';
 
 const scheme = 'refrakt';
 const host = 'game';
@@ -13,20 +14,15 @@ protocol.registerSchemesAsPrivileged([
   { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
+/** The player's world library, brought up to date with this build's shipped worlds (worlds.mjs). */
 async function openWorldStore() {
   const profile = path.join(app.getPath('userData'), 'world-library');
-  const worlds = path.join(profile, 'public', 'worlds');
-  try {
-    await readFile(path.join(worlds, 'index.json'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    await mkdir(worlds, { recursive: true });
-    const bundled = path.join(assets, 'worlds');
-    const files = JSON.parse(await readFile(path.join(bundled, 'index.json'), 'utf8'));
-    for (const filename of [...files, 'index.json']) {
-      await cp(path.join(bundled, filename), path.join(worlds, filename), { force: false });
-    }
-  }
+  const { added, updated, backedUp } = await seedWorlds(path.join(assets, 'worlds'), profile);
+  if (added.length || updated.length)
+    console.log(
+      `Worlds added: ${added.join(', ') || 'none'}; updated: ${updated.join(', ') || 'none'}` +
+        (backedUp.length ? `; edited copies backed up to world-backups: ${backedUp.join(', ')}` : ''),
+    );
   return createWorldStore(profile, validateWorld, isPlayable);
 }
 
@@ -55,7 +51,10 @@ function serve(store) {
       }
       if (request.method !== 'GET') return new Response(null, { status: 405 });
       if (pathname.startsWith('/worlds/')) {
-        return json(JSON.parse(await store.readGameFile(pathname.slice('/worlds/'.length))));
+        // As stored: the game validates every world it loads.
+        return new Response(await store.readGameFile(pathname.slice('/worlds/'.length)), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
       }
 
       const page = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
@@ -69,6 +68,11 @@ function serve(store) {
       ) {
         return new Response(null, { status: 404 });
       }
+      const found = await stat(file).catch((error) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!found?.isFile()) return new Response(null, { status: 404 });
       return await net.fetch(pathToFileURL(file).href);
     } catch (error) {
       return json(

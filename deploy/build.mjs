@@ -30,7 +30,7 @@ await build({
     rollupOptions: { output: { entryFileNames: 'world-data.mjs' } },
   },
 });
-await cp(path.join(deploy, 'main.mjs'), path.join(stage, 'main.mjs'));
+for (const file of ['main.mjs', 'worlds.mjs']) await cp(path.join(deploy, file), path.join(stage, file));
 await writeFile(
   path.join(stage, 'package.json'),
   JSON.stringify({ name: 'refrakt', productName: 'Refrakt', version, type: 'module', main: 'main.mjs' }, null, 2),
