@@ -228,9 +228,21 @@ export abstract class Ambience {
     return { audio, now: ctx.currentTime };
   }
 
+  /** The lights it added (addLight). */
+  private readonly lights: THREE.Light[] = [];
+
   /** Lights it adds stay in the scene for good (adding or removing lights recompiles every material). */
   protected addLight(light: THREE.Light): void {
     this.ctx.scene.add(light);
+    this.lights.push(light);
+  }
+
+  /**
+   * Switches its lights on or off. A light at intensity 0 is still shaded for every pixel; one switched off is not,
+   * but switching recompiles every material, so this is done only between levels (`?debugLights`, GameView).
+   */
+  showLights(on: boolean): void {
+    for (const light of this.lights) light.visible = on;
   }
 
   /** Brightens the world's backdrop by `amount` (0: as painted). */

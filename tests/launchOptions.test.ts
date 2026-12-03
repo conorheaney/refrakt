@@ -6,13 +6,14 @@ it('reads no flags as the defaults', () => {
 });
 
 it('reads each flag', () => {
-  expect(parseLaunchOptions('?level=12&autopilot&debug&debugArena&debugWisps')).toEqual({
+  expect(parseLaunchOptions('?level=12&autopilot&debug&debugArena&debugWisps&debugLights')).toEqual({
     level: 12,
     autopilot: true,
     editorPreview: null,
     debug: true,
     debugArena: true,
     debugWisps: true,
+    debugLights: true,
   });
   expect(parseLaunchOptions('?editorPreview=1&stage=3').editorPreview).toEqual({ stage: 3 });
 });

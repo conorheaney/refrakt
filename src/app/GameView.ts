@@ -91,6 +91,8 @@ export class GameView {
      */
     private readonly options: {
       readonly debugArena?: boolean;
+      /** `?debugLights` (app/launchOptions.ts): only the level's ambience keeps its lights switched on. */
+      readonly debugLights?: boolean;
       readonly audio?: AudioEngine;
       readonly ambienceSound?: () => boolean;
     } = {},
@@ -203,6 +205,8 @@ export class GameView {
     const next = settings ? this.ambiences.get(settings.kind)! : null;
     if (next !== this.ambience) this.ambience?.stop();
     this.ambience = next;
+    if (this.options.debugLights)
+      for (const ambience of this.ambiences.values()) ambience.showLights(ambience === next);
     if (next && settings) next.restart(settings);
   }
 

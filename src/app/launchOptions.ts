@@ -25,6 +25,12 @@ export interface LaunchOptions {
    * remove them, draw their fields and tune their settings live.
    */
   readonly debugWisps: boolean;
+  /**
+   * `?debugLights`: an experiment (review 003 P1). Only the level's own ambience keeps its lights switched on; the
+   * other ambiences' lights, dark but still shaded for every pixel, are switched off. Compare the debug readout's GPU
+   * time with and without it.
+   */
+  readonly debugLights: boolean;
 }
 
 export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
@@ -34,6 +40,7 @@ export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
   debug: false,
   debugArena: false,
   debugWisps: false,
+  debugLights: false,
 };
 
 /**
@@ -55,5 +62,6 @@ export function parseLaunchOptions(search: string, dev = false): LaunchOptions {
     debug: params.get('debug') === '0' ? false : dev || params.has('debug'),
     debugArena: params.has('debugArena'),
     debugWisps: params.has('debugWisps'),
+    debugLights: params.has('debugLights'),
   };
 }

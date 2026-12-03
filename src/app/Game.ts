@@ -50,6 +50,7 @@ export class Game {
     const backdrops = new BackdropCache((worldIndex) => this.world.campaign.worlds[worldIndex]?.background);
     this.view = new GameView(this.world, this.renderer.gl, backdrops, {
       debugArena: options.debugArena,
+      debugLights: options.debugLights,
       // The ambience plays its own sound, quiet on the menu's demo like the rest (AudioDirector.enabled).
       audio: this.audio,
       ambienceSound: () => this.director.enabled,
@@ -165,6 +166,8 @@ export class Game {
 
   private readonly frame = (now: number): void => {
     if (!this.running) return;
+    // The game's own CPU time starts here, not at `now`: the frame's start, before input handlers and other work.
+    const start = performance.now();
     requestAnimationFrame(this.frame);
     const interval = now - this.lastTime;
     const realDt = Math.min(0.1, Math.max(0, interval / 1000));
@@ -176,7 +179,7 @@ export class Game {
       const refrakt = this.view.refraktScreen;
       this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue, refrakt.chroma);
       if (this.renderer.render(realDt)) this.onResize();
-      this.perf?.frame(interval, performance.now() - now, this.flow.stepsThisFrame);
+      this.perf?.frame(interval, performance.now() - start, this.flow.stepsThisFrame);
     } catch (err) {
       this.running = false;
       console.error(err);
