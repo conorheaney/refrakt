@@ -208,11 +208,15 @@ it('rolls a bank in at the action, with a foghorn and ghost lights, holds it, an
   expect(ambience.surge).toBe(0);
   ambience.action(18);
   const surges: number[] = [];
+  // Ghost lights that appeared (a bank brings 3 to 5 at random times, each lasting 6 to 10 s, so how many show at
+  // once varies: count arrivals, not the most at a time).
   let ghosts = 0;
+  let showing = 0;
   let darkest = 1;
   const watch = () => {
     surges.push(ambience.surge);
-    ghosts = Math.max(ghosts, ambience.ghostLights);
+    ghosts += Math.max(0, ambience.ghostLights - showing);
+    showing = ambience.ghostLights;
     darkest = Math.min(darkest, scene.backgroundIntensity);
   };
   run(18, true, watch);
