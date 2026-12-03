@@ -1,0 +1,39 @@
+# Code Review #003: progress
+
+How the findings of [`bobs-code-review-003.md`](bobs-code-review-003.md) have been handled since the review.
+Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
+section from here.
+
+**Last updated:** 2026-12-03 (Q1, Q2)
+
+File and line references in the review point at commit `6f87ac4`. Where code has moved, the current location is
+given below.
+
+---
+
+## Status of every finding
+
+| # | Finding | Status | Where |
+|---|---|---|---|
+| S1 | Hazard specifics creeping back into the app and view layers | Open | Roadmap 5: `HAZARD_SOUNDS` beside each hazard, `HazardSystem.paddleTint` |
+| S2 | Three hand-rolled settings schemas | Open | Roadmap 9 |
+| P1 | Light count measurable but unmeasured | Open | Roadmap 6, with P4 first. Carries 002-P2 |
+| P2 | Wall segments keep growing | Open | Roadmap 8: index the segments by x, no geometry change |
+| P3 | Per-step `Object.values` in scarabs and wisps | Open | Roadmap 7 |
+| P4 | Readout "CPU" time starts at the rAF timestamp | Open | Roadmap 6 |
+| Q1 | A level ending mid-cycle carries the storm or fog bank into the next | **Done** | `716c738`. Not Bob's fix (an `exitPulse` on load, easing the storm out): the user decided that ambience and hazards reset on every level change. `Ambience.restart` (`src/gameplay/ambience/Ambience.ts`) clears the cycle's state at once and settles any loop the cycle raised (rain, fog drone) back to its calm level; `GameView.setAmbience` uses it for every level. The hazards already reset with `World.loadLevel`, and their visuals and the wisps' whispers mirror the simulation each frame. The editor reloads the level on every edit but never runs the cycle, so it is unaffected. Tests: `tests/rain.test.ts`, `tests/fog.test.ts` ("starts each new level calm") |
+| Q2 | Lint red, and type-aware lint not hermetic | **Done** | `2d28b06`. `@types/node` 24.19.4 (the desktop build's version) is a root dev dependency; the 7 top-level `test()` calls in `tools/world-store.check.mjs` are `void test(...)`. Lint checked with `deploy/node_modules` present and moved aside: clean both ways. `npm run verify` passes (386 tests) |
+| Q3 | The desktop build never updates its shipped worlds | Open | Roadmap 3. Must land before a second desktop build goes out |
+| Q4 | `validateWorld` keeps unknown keys outside hazards and areas; warning fallback | Open | Roadmap 4. Finishes 002-Q2 |
+| Q5 | GPU timer not rebuilt after a context restore | Open | Roadmap 7 |
+| Q6 | Template-arena assumptions (carried from 002-Q6) | Deferred | As in the 002 tracker's follow-up. Jungle Ruins' ball area is now x −16.7 to 16.8 |
+| Q7 | Leftovers (stacked comment, `bindSnakes`, unread `PerfReadout.latest`, `hazardVisuals.ts` comment, stale 002 tracker) | Open | Roadmap 10 |
+| Q8 | Gaps in tests and verification | Partly done | The level-change ambience test is in (with Q1). Still open: a gate or reminder for the desktop build, UI DOM tests, bundle headroom (893 kB against the 900 kB warning) |
+
+---
+
+## Behaviour changes
+
+- **Level changes (`716c738`).** A new level opens in calm rain or with the fog clear, even when the last one was
+  cleared in a storm or bank. The rain loop drops back to its calm level over 0.3 s, and the fog drone over 3 s.
+  The menu demo's storm no longer carries into a new run either.
