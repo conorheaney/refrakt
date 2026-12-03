@@ -11,7 +11,9 @@ import {
   type AmbienceSettings,
 } from '../../src/gameplay/ambience/settings';
 import { isAmbienceKind, AMBIENCE_KINDS, AMBIENCES } from '../../src/gameplay/ambience/ambiences';
-import type { AmbienceInfo, AmbienceKind, AmbienceOption } from '../../src/gameplay/ambience/ambiences';
+import type { AmbienceInfo, AmbienceKind } from '../../src/gameplay/ambience/ambiences';
+import { describeSetting } from '../../src/engine/core/settings';
+import { settingControl, type SettingControl } from './settingControls';
 import { drawCycleTimeline } from './CycleTimeline';
 import { defaultArea } from './defaultAreas';
 import { PathTool, type EditPath, type PathGroup, type PathModel } from './PathTool';
@@ -248,75 +250,42 @@ export class AmbienceEditor {
    * and showing the world's values. Dragging previews in the scene; letting go saves, with undo.
    */
   private options(ambience: AmbienceSettings, info: AmbienceInfo): void {
-    const box = el('ambience-options');
     if (this.optionsFor !== ambience.kind) {
       this.optionsFor = ambience.kind;
-      box.replaceChildren(...(info.options ?? []).map((option) => this.optionControl(option)));
+      this.optionControls = (info.options ?? []).map((option) => this.optionControl(option.key));
+      el('ambience-options').replaceChildren(...this.optionControls.map((control) => control.row));
     }
-    for (const option of info.options ?? []) {
-      const input = box.querySelector<HTMLInputElement>(`[data-option="${option.key}"]`);
-      if (!input || document.activeElement === input) continue;
-      const value = ambienceOption(ambience, option.key);
-      input.value = String(value);
-      this.showValue(option, value);
-    }
+    for (const control of this.optionControls) control.set(ambienceOption(ambience, control.field.key));
   }
 
-  private optionControl(option: AmbienceOption): HTMLLabelElement {
-    const label = document.createElement('label');
-    label.className = 'setting';
-    const name = document.createElement('span');
-    const value = document.createElement('small');
-    value.dataset.optionValue = option.key;
-    name.append(option.label, value);
-    const input = document.createElement('input');
-    input.dataset.option = option.key;
-    input.type = option.type;
-    input.setAttribute('aria-label', option.label);
-    if (option.type === 'range')
-      Object.assign(input, { min: String(option.min), max: String(option.max), step: String(option.step) });
-    label.append(name, input);
-    const read = (): string | number => (option.type === 'range' ? Number(input.value) : input.value);
-    const withValue = (): AmbienceSettings | undefined => {
+  /** The ambience's settings' controls (settingControls.ts), for the kind they were built for (`optionsFor`). */
+  private optionControls: SettingControl[] = [];
+
+  private optionControl(key: string): SettingControl {
+    const option = AMBIENCES[this.optionsFor as AmbienceKind].options!.find((o) => o.key === key)!;
+    const withValue = (value: string | number): AmbienceSettings | undefined => {
       const ambience = this.getData().ambience;
-      return ambience && validateAmbience(withAmbienceOption(ambience, option.key, read()));
+      return ambience && validateAmbience(withAmbienceOption(ambience, key, value));
     };
-    input.addEventListener('input', () => {
-      this.showValue(option, read());
-      const next = withValue();
-      if (!next) return;
-      this.preview(next);
-      // A setting pushed along with this one (a maximum dragged up by its minimum) moves with it.
-      for (const other of AMBIENCES[next.kind].options ?? []) {
-        if (other.key === option.key) continue;
-        const otherInput = el('ambience-options').querySelector<HTMLInputElement>(`[data-option="${other.key}"]`);
-        const value = ambienceOption(next, other.key);
-        if (otherInput && otherInput.value !== String(value)) {
-          otherInput.value = String(value);
-          this.showValue(other, value);
+    return settingControl(option, {
+      onInput: (value) => {
+        const next = withValue(value as string | number);
+        if (!next) return;
+        this.preview(next);
+        // A setting pushed along with this one (a maximum dragged up by its minimum) moves with it.
+        for (const other of this.optionControls)
+          if (other.field.key !== key) other.set(ambienceOption(next, other.field.key));
+      },
+      onChange: (value) => {
+        try {
+          const next = withValue(value as string | number);
+          if (next) this.commit(next, `${option.label}: ${describeSetting(option, value)}.`);
+        } catch (error) {
+          this.status(error instanceof Error ? error.message : String(error), true);
+          this.refresh();
         }
-      }
+      },
     });
-    input.addEventListener('change', () => {
-      try {
-        const next = withValue();
-        if (next) this.commit(next, `${option.label}: ${this.describe(option, read())}.`);
-      } catch (error) {
-        this.status(error instanceof Error ? error.message : String(error), true);
-        this.refresh();
-      }
-    });
-    return label;
-  }
-
-  private showValue(option: AmbienceOption, value: string | number): void {
-    const shown = el('ambience-options').querySelector<HTMLElement>(`[data-option-value="${option.key}"]`);
-    if (shown) shown.textContent = option.type === 'range' ? this.describe(option, value) : '';
-  }
-
-  private describe(option: AmbienceOption, value: string | number): string {
-    if (option.type === 'color') return String(value);
-    return option.percent ? `${Math.round(Number(value) * 100)}%` : `${value}${option.unit ? ` ${option.unit}` : ''}`;
   }
 
   /** The World settings dialog's ambience choice. */

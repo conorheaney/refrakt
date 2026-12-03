@@ -34,13 +34,13 @@ export const FOG: AmbienceInfo = {
   warning: [4, 4],
   action: [18, 18],
   options: [
-    { key: 'color', label: 'Colour', type: 'color', default: FOG_COLOR },
+    { key: 'color', label: 'Colour', kind: 'colour', default: FOG_COLOR },
     // Between fog banks, and in a full one: from no fog at all to almost none of the scene showing. A new world's
     // fog is clear between banks, and a bank brings a light mist.
     {
       key: 'minThickness',
       label: 'Calm thickness',
-      type: 'range',
+      kind: 'number',
       min: 0,
       max: FOG_THICKEST,
       step: 0.01,
@@ -51,7 +51,7 @@ export const FOG: AmbienceInfo = {
     {
       key: 'maxThickness',
       label: 'Bank thickness',
-      type: 'range',
+      kind: 'number',
       min: 0,
       max: FOG_THICKEST,
       step: 0.01,

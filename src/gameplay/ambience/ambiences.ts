@@ -1,3 +1,4 @@
+import type { SettingField } from '../../engine/core/settings';
 import type { BallArea } from '../arena/playAreas';
 import type { AmbiencePath } from './settings';
 import { RAIN } from './rain/rainInfo';
@@ -41,26 +42,12 @@ export interface AmbienceInfo {
 }
 
 /**
- * One setting of an ambience, saved by `key` in AmbienceSettings.options (absent: `default`). The editor shows a
- * colour picker or a slider for it.
+ * One setting of an ambience (a colour, or a number with its limits: engine/core/settings.ts), saved by `key` in
+ * AmbienceSettings.options (absent: `default`). The editor shows a colour picker or a slider for it.
  */
-export type AmbienceOption =
-  | { readonly key: string; readonly label: string; readonly type: 'color'; readonly default: string }
-  | {
-      readonly key: string;
-      readonly label: string;
-      readonly type: 'range';
-      readonly min: number;
-      readonly max: number;
-      readonly step: number;
-      readonly default: number;
-      /** Shown as a percentage of 1 in the editor. */
-      readonly percent?: boolean;
-      /** Written after the value in the editor ('s'). */
-      readonly unit?: string;
-      /** The key of another range setting this one may not be above (a minimum's maximum). */
-      readonly atMost?: string;
-    };
+export type AmbienceOption = Extract<SettingField, { kind: 'colour' | 'number' }> & {
+  readonly default: string | number;
+};
 
 /**
  * Every ambience a world can pick, by the name saved in world files (AmbienceSettings.kind). Its class, which does

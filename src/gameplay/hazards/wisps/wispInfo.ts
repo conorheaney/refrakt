@@ -1,7 +1,9 @@
+import { validateSettings, type SettingField } from '../../../engine/core/settings';
+
 /**
  * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts): their settings, the limits each may take and their defaults.
- * Headless: the simulation, world validation, the editor and the debug panel all read this one table, so a new
- * setting is one more entry in WISP_FIELDS (and its use).
+ * Headless: the simulation, world validation, the editor and the debug panel all read this one table (WISP_FIELDS,
+ * checked and shown by engine/core/settings.ts), so a new setting is one more entry in it (and its use).
  */
 
 /** Wisps out at once can never exceed this, whatever the settings. */
@@ -74,40 +76,38 @@ export const WISP_DEFAULTS: Readonly<WispSettings> = {
   ramp: 1,
 };
 
-export type WispNumberKey = {
-  [K in keyof WispSettings]: WispSettings[K] extends number ? K : never;
-}[keyof WispSettings];
-
-export interface WispField {
-  readonly key: WispNumberKey;
-  readonly label: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  /** Whole numbers only. */
-  readonly integer?: boolean;
-}
-
-/** Every numeric setting with its limits, in the order the editor and debug panel show them. */
-export const WISP_FIELDS: readonly WispField[] = [
-  { key: 'countMin', label: 'Fewest per wave', min: 1, max: MAX_WISPS, step: 1, integer: true },
-  { key: 'countMax', label: 'Most per wave', min: 1, max: MAX_WISPS, step: 1, integer: true },
-  { key: 'everyMin', label: 'Waves every (s, from)', min: 4, max: 120, step: 1 },
-  { key: 'everyMax', label: 'Waves every (s, to)', min: 4, max: 120, step: 1 },
-  { key: 'life', label: 'Lifetime (s)', min: 3, max: 60, step: 0.5 },
-  { key: 'cooldown', label: 'Cooldown (s)', min: 0, max: 60, step: 0.5 },
-  { key: 'speed', label: 'Drift speed', min: 0, max: 5, step: 0.1 },
-  { key: 'turbulence', label: 'Turbulence', min: 0, max: 1, step: 0.05 },
-  { key: 'radius', label: 'Pull radius', min: 1.5, max: 9, step: 0.1 },
-  { key: 'strength', label: 'Pull strength (rad/s)', min: 0, max: 6, step: 0.05 },
-  { key: 'maxDeflection', label: 'Most turn per pass (rad)', min: 0.05, max: 1.5, step: 0.05 },
-  { key: 'safeZone', label: 'Paddle safe zone', min: 2, max: 12, step: 0.25 },
-  { key: 'depth', label: 'Depth roaming', min: 0, max: 1, step: 0.05 },
-  { key: 'size', label: 'Size', min: 0.5, max: 2, step: 0.05 },
-  { key: 'glow', label: 'Glow', min: 0, max: 2, step: 0.05 },
-  { key: 'volume', label: 'Volume', min: 0, max: 2, step: 0.05 },
-  { key: 'ramp', label: 'Difficulty ramp', min: 0, max: 2, step: 0.05 },
-];
+/** Every setting with its limits and name, in the order the editor and debug panel show them. */
+export const WISP_FIELDS = [
+  {
+    key: 'countMin',
+    label: 'Fewest per wave',
+    kind: 'number',
+    min: 1,
+    max: MAX_WISPS,
+    step: 1,
+    integer: true,
+    atMost: 'countMax',
+  },
+  { key: 'countMax', label: 'Most per wave', kind: 'number', min: 1, max: MAX_WISPS, step: 1, integer: true },
+  { key: 'everyMin', label: 'Waves every (s, from)', kind: 'number', min: 4, max: 120, step: 1, atMost: 'everyMax' },
+  { key: 'everyMax', label: 'Waves every (s, to)', kind: 'number', min: 4, max: 120, step: 1 },
+  { key: 'life', label: 'Lifetime (s)', kind: 'number', min: 3, max: 60, step: 0.5 },
+  { key: 'cooldown', label: 'Cooldown (s)', kind: 'number', min: 0, max: 60, step: 0.5 },
+  { key: 'speed', label: 'Drift speed', kind: 'number', min: 0, max: 5, step: 0.1 },
+  { key: 'turbulence', label: 'Turbulence', kind: 'number', min: 0, max: 1, step: 0.05 },
+  { key: 'radius', label: 'Pull radius', kind: 'number', min: 1.5, max: 9, step: 0.1 },
+  { key: 'strength', label: 'Pull strength (rad/s)', kind: 'number', min: 0, max: 6, step: 0.05 },
+  { key: 'maxDeflection', label: 'Most turn per pass (rad)', kind: 'number', min: 0.05, max: 1.5, step: 0.05 },
+  { key: 'safeZone', label: 'Paddle safe zone', kind: 'number', min: 2, max: 12, step: 0.25 },
+  { key: 'depth', label: 'Depth roaming', kind: 'number', min: 0, max: 1, step: 0.05 },
+  { key: 'size', label: 'Size', kind: 'number', min: 0.5, max: 2, step: 0.05 },
+  { key: 'glow', label: 'Glow', kind: 'number', min: 0, max: 2, step: 0.05 },
+  { key: 'coreColor', label: 'Core colour', kind: 'colour' },
+  { key: 'bodyColor', label: 'Body colour', kind: 'colour' },
+  { key: 'quality', label: 'Visual quality', kind: 'choice', choices: WISP_QUALITIES },
+  { key: 'volume', label: 'Volume', kind: 'number', min: 0, max: 2, step: 0.05 },
+  { key: 'ramp', label: 'Difficulty ramp', kind: 'number', min: 0, max: 2, step: 0.05 },
+] as const satisfies readonly (SettingField & { key: keyof WispSettings })[];
 
 /** Seconds a wisp takes to emerge from the fog, and to dissolve at the end of its life. */
 export const WISP_MATERIALISE = 2.6;
@@ -129,43 +129,12 @@ export const WISP_STROKE_SURGE = 0.35;
 /** Seconds after a level starts (or a life is lost) before the first wave can come, on top of a normal wait. */
 export const WISP_FIRST_DELAY = 4;
 
-const COLOUR = /^#[0-9a-f]{6}$/i;
-
 /**
  * Checks a world's wisp settings (any subset of WispSettings; the rest are the defaults) and returns the ones
  * given. `where` names them in errors.
  */
 export function validateWispSettings(h: Record<string, unknown>, where: string): Partial<WispSettings> {
-  const out: Partial<WispSettings> = {};
-  const numbers = out as Partial<Record<WispNumberKey, number>>;
-  for (const field of WISP_FIELDS) {
-    const v = h[field.key];
-    if (v === undefined) continue;
-    if (
-      typeof v !== 'number' ||
-      !Number.isFinite(v) ||
-      v < field.min ||
-      v > field.max ||
-      (field.integer && !Number.isInteger(v))
-    )
-      throw new Error(`${where}: ${field.label.toLowerCase()} must be ${field.min}-${field.max}.`);
-    numbers[field.key] = v;
-  }
   // Worlds saved before the wisps became bells called the body colour `flameColor`.
-  const colours: Record<string, unknown> = { ...h, bodyColor: h.bodyColor ?? h.flameColor };
-  for (const key of ['coreColor', 'bodyColor'] as const) {
-    const v = colours[key];
-    if (v === undefined) continue;
-    if (typeof v !== 'string' || !COLOUR.test(v)) throw new Error(`${where}: ${key} must be a #rrggbb colour.`);
-    out[key] = v.toLowerCase();
-  }
-  if (h.quality !== undefined) {
-    if (!(WISP_QUALITIES as readonly unknown[]).includes(h.quality))
-      throw new Error(`${where}: quality must be one of ${WISP_QUALITIES.join(', ')}.`);
-    out.quality = h.quality as WispQuality;
-  }
-  const merged = { ...WISP_DEFAULTS, ...out };
-  if (merged.countMin > merged.countMax) throw new Error(`${where}: fewest per wave is more than most per wave.`);
-  if (merged.everyMin > merged.everyMax) throw new Error(`${where}: waves every "from" is more than "to".`);
-  return out;
+  const saved = h.bodyColor === undefined && h.flameColor !== undefined ? { ...h, bodyColor: h.flameColor } : h;
+  return validateSettings(WISP_FIELDS, saved, where, { defaults: WISP_DEFAULTS }) as Partial<WispSettings>;
 }

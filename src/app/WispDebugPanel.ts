@@ -1,5 +1,5 @@
 import type { WispSystem } from '../gameplay/hazards/wisps/wisps';
-import { WISP_FIELDS, WISP_QUALITIES, type WispQuality, type WispSettings } from '../gameplay/hazards/wisps/wispInfo';
+import { WISP_FIELDS, type WispSettings } from '../gameplay/hazards/wisps/wispInfo';
 
 /**
  * The will-o'-the-wisp debug panel (`?debugWisps`, app/launchOptions.ts): forces wisps on in any world (alongside
@@ -62,25 +62,32 @@ export class WispDebugPanel {
     );
     root.append(buttons);
 
+    // A control for every setting, from the wisps' table (wispInfo.ts).
     for (const field of WISP_FIELDS) {
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.min = String(field.min);
-      input.max = String(field.max);
-      input.step = String(field.step);
-      input.addEventListener('input', () => this.set(field.key, Number(input.value)));
-      this.row(field.label, field.key, input);
+      const key = field.key;
+      let input: HTMLInputElement | HTMLSelectElement;
+      if (field.kind === 'choice') {
+        input = document.createElement('select');
+        for (const choice of field.choices) input.add(new Option(choice, choice));
+        input.addEventListener('change', () => this.set(key, input.value as never));
+      } else {
+        const box = document.createElement('input');
+        input = box;
+        if (field.kind === 'number') {
+          Object.assign(box, {
+            type: 'range',
+            min: String(field.min),
+            max: String(field.max),
+            step: String(field.step),
+          });
+          box.addEventListener('input', () => this.set(key, Number(box.value) as never));
+        } else {
+          box.type = 'color';
+          box.addEventListener('input', () => this.set(key, box.value as never));
+        }
+      }
+      this.row(field.label, key, input);
     }
-    for (const key of ['coreColor', 'bodyColor'] as const) {
-      const input = document.createElement('input');
-      input.type = 'color';
-      input.addEventListener('input', () => this.set(key, input.value));
-      this.row(key === 'coreColor' ? 'Core colour' : 'Body colour', key, input);
-    }
-    const quality = document.createElement('select');
-    for (const q of WISP_QUALITIES) quality.add(new Option(q, q));
-    quality.addEventListener('change', () => this.set('quality', quality.value as WispQuality));
-    this.row('Visual quality', 'quality', quality);
 
     document.body.append(root);
     this.refresh();

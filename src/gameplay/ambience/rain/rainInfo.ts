@@ -17,13 +17,13 @@ export const RAIN: AmbienceInfo = {
   },
   calm: [18, 38],
   options: [
-    { key: 'color', label: 'Colour', type: 'color', default: RAIN_COLOR },
+    { key: 'color', label: 'Colour', kind: 'colour', default: RAIN_COLOR },
     // How heavy it is between storms and at a storm's height (1: the usual fall): how many drops, how bright, how
     // often they splash and how loud the rain is. 0 between storms: dry until the warning.
     {
       key: 'calmRain',
       label: 'Calm rain',
-      type: 'range',
+      kind: 'number',
       min: 0,
       max: RAIN_HEAVIEST,
       step: 0.05,
@@ -34,7 +34,7 @@ export const RAIN: AmbienceInfo = {
     {
       key: 'stormRain',
       label: 'Storm rain',
-      type: 'range',
+      kind: 'number',
       min: 0,
       max: RAIN_HEAVIEST,
       step: 0.05,
@@ -45,7 +45,7 @@ export const RAIN: AmbienceInfo = {
     {
       key: 'wind',
       label: 'Wind (− blows left)',
-      type: 'range',
+      kind: 'number',
       min: -1,
       max: 1,
       step: 0.05,
@@ -56,7 +56,7 @@ export const RAIN: AmbienceInfo = {
     {
       key: 'lightningMin',
       label: 'Lightning gap, shortest',
-      type: 'range',
+      kind: 'number',
       min: 1,
       max: 30,
       step: 0.5,
@@ -67,7 +67,7 @@ export const RAIN: AmbienceInfo = {
     {
       key: 'lightningMax',
       label: 'Lightning gap, longest',
-      type: 'range',
+      kind: 'number',
       min: 1,
       max: 30,
       step: 0.5,

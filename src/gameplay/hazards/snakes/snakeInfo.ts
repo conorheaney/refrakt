@@ -1,8 +1,10 @@
+import { validateSettings, type SettingField } from '../../../engine/core/settings';
+
 /**
  * Wall snakes (gameplay/hazards/snakes/snakes.ts): the settings a world can tune, the limits each may take and their
- * defaults. Headless: the simulation, world validation and the editor all read this one table, so a new setting is
- * one more entry here (and its use). What stays fixed (the lunge's timing, the bite's reach from the snout) is SNAKE
- * in gameplay/config.ts.
+ * defaults. Headless: the simulation, world validation and the editor all read this one table (SNAKE_FIELDS, checked
+ * and shown by engine/core/settings.ts), so a new setting is one more entry here (and its use). What stays fixed (the
+ * lunge's timing, the bite's reach from the snout) is SNAKE in gameplay/config.ts.
  */
 
 export interface SnakeSettings {
@@ -59,57 +61,35 @@ export const SNAKE_DEFAULTS: Readonly<SnakeSettings> = {
   volume: 1,
 };
 
-export type SnakeNumberKey = {
-  [K in keyof SnakeSettings]: SnakeSettings[K] extends number ? K : never;
-}[keyof SnakeSettings];
-
-export type SnakeColourKey = {
-  [K in keyof SnakeSettings]: SnakeSettings[K] extends string ? K : never;
-}[keyof SnakeSettings];
-
-export interface SnakeField {
-  readonly key: SnakeNumberKey;
-  readonly label: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-}
-
-/** Every numeric setting with its limits, in the order the editor shows them. */
-export const SNAKE_FIELDS: readonly SnakeField[] = [
-  { key: 'waitMin', label: 'Wait between strikes (s, from)', min: 1, max: 30, step: 0.5 },
-  { key: 'waitMax', label: 'Wait between strikes (s, to)', min: 1, max: 30, step: 0.5 },
-  { key: 'warn', label: 'Warning (s)', min: 0.3, max: 2, step: 0.05 },
-  { key: 'ramp', label: 'Difficulty ramp', min: 0, max: 2, step: 0.05 },
-  { key: 'feint', label: 'Feint chance', min: 0, max: 1, step: 0.05 },
-  { key: 'firstDelay', label: 'First-strike delay (s)', min: 0, max: 15, step: 0.5 },
-  { key: 'shove', label: 'Bite shove', min: 0, max: 10, step: 0.25 },
-  { key: 'slide', label: 'Slide in/out (s)', min: 0.5, max: 6, step: 0.1 },
-  { key: 'size', label: 'Size', min: 0.6, max: 1.6, step: 0.05 },
-  { key: 'volume', label: 'Volume', min: 0, max: 2, step: 0.05 },
-];
-
-/** Names for the settings that are not numbers (the numbers are named in SNAKE_FIELDS). */
-export const SNAKE_LABELS: Record<Exclude<keyof SnakeSettings, SnakeNumberKey>, string> = {
-  together: 'Strike together',
-  backColor: 'Back colour',
-  flankColor: 'Flank colour',
-  bellyColor: 'Belly colour',
-  markColor: 'Marking colour',
-  rimColor: 'Marking edge colour',
-  eyeColor: 'Eye colour',
-  venomColor: 'Venom colour',
-};
-
-export const SNAKE_COLOURS: readonly SnakeColourKey[] = [
-  'backColor',
-  'flankColor',
-  'bellyColor',
-  'markColor',
-  'rimColor',
-  'eyeColor',
-  'venomColor',
-];
+/** Every setting with its limits and name, in the order the editor shows them within each of its tabs. */
+export const SNAKE_FIELDS = [
+  {
+    key: 'waitMin',
+    label: 'Wait between strikes (s, from)',
+    kind: 'number',
+    min: 1,
+    max: 30,
+    step: 0.5,
+    atMost: 'waitMax',
+  },
+  { key: 'waitMax', label: 'Wait between strikes (s, to)', kind: 'number', min: 1, max: 30, step: 0.5 },
+  { key: 'warn', label: 'Warning (s)', kind: 'number', min: 0.3, max: 2, step: 0.05 },
+  { key: 'ramp', label: 'Difficulty ramp', kind: 'number', min: 0, max: 2, step: 0.05 },
+  { key: 'feint', label: 'Feint chance', kind: 'number', min: 0, max: 1, step: 0.05 },
+  { key: 'firstDelay', label: 'First-strike delay (s)', kind: 'number', min: 0, max: 15, step: 0.5 },
+  { key: 'shove', label: 'Bite shove', kind: 'number', min: 0, max: 10, step: 0.25 },
+  { key: 'together', label: 'Strike together', kind: 'boolean' },
+  { key: 'slide', label: 'Slide in/out (s)', kind: 'number', min: 0.5, max: 6, step: 0.1 },
+  { key: 'size', label: 'Size', kind: 'number', min: 0.6, max: 1.6, step: 0.05 },
+  { key: 'backColor', label: 'Back colour', kind: 'colour' },
+  { key: 'flankColor', label: 'Flank colour', kind: 'colour' },
+  { key: 'bellyColor', label: 'Belly colour', kind: 'colour' },
+  { key: 'markColor', label: 'Marking colour', kind: 'colour' },
+  { key: 'rimColor', label: 'Marking edge colour', kind: 'colour' },
+  { key: 'eyeColor', label: 'Eye colour', kind: 'colour' },
+  { key: 'venomColor', label: 'Venom colour', kind: 'colour' },
+  { key: 'volume', label: 'Volume', kind: 'number', min: 0, max: 2, step: 0.05 },
+] as const satisfies readonly (SettingField & { key: keyof SnakeSettings })[];
 
 /**
  * How much shorter the waits and the warning are on a world's tenth level at Difficulty ramp 1 (a fraction of the
@@ -119,33 +99,10 @@ export const SNAKE_RAMP_WAIT = 0.38;
 export const SNAKE_RAMP_WARN = 0.31;
 export const SNAKE_RAMP_FLOOR = 0.25;
 
-const COLOUR = /^#[0-9a-f]{6}$/i;
-
 /**
  * Checks a world's snake settings (any subset of SnakeSettings; the rest are the defaults) and returns the ones
  * given. `where` names them in errors.
  */
 export function validateSnakeSettings(h: Record<string, unknown>, where: string): Partial<SnakeSettings> {
-  const out: Partial<SnakeSettings> = {};
-  const numbers = out as Partial<Record<SnakeNumberKey, number>>;
-  for (const field of SNAKE_FIELDS) {
-    const v = h[field.key];
-    if (v === undefined) continue;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < field.min || v > field.max)
-      throw new Error(`${where}: ${field.label.toLowerCase()} must be ${field.min}-${field.max}.`);
-    numbers[field.key] = v;
-  }
-  for (const key of SNAKE_COLOURS) {
-    const v = h[key];
-    if (v === undefined) continue;
-    if (typeof v !== 'string' || !COLOUR.test(v)) throw new Error(`${where}: ${key} must be a #rrggbb colour.`);
-    out[key] = v.toLowerCase();
-  }
-  if (h.together !== undefined) {
-    if (typeof h.together !== 'boolean') throw new Error(`${where}: together must be true or false.`);
-    out.together = h.together;
-  }
-  const merged = { ...SNAKE_DEFAULTS, ...out };
-  if (merged.waitMin > merged.waitMax) throw new Error(`${where}: wait "from" is more than "to".`);
-  return out;
+  return validateSettings(SNAKE_FIELDS, h, where, { defaults: SNAKE_DEFAULTS }) as Partial<SnakeSettings>;
 }

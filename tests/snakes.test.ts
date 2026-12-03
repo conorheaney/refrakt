@@ -237,7 +237,7 @@ describe('snake settings', () => {
   it('rejects bad settings, and a second settings entry', () => {
     expect(() => validateHazards([{ kind: 'snakes', warn: 9 }])).toThrow('warning');
     expect(() => validateHazards([{ kind: 'snakes', waitMin: 10, waitMax: 5 }])).toThrow('wait');
-    expect(() => validateHazards([{ kind: 'snakes', eyeColor: 'red' }])).toThrow('#rrggbb');
+    expect(() => validateHazards([{ kind: 'snakes', eyeColor: 'red' }])).toThrow('must be a colour like');
     expect(() => validateHazards([{ kind: 'snakes', together: 'yes' }])).toThrow('true or false');
     expect(() => validateHazards([{ kind: 'snakes' }, { kind: 'snakes' }])).toThrow('one set');
   });

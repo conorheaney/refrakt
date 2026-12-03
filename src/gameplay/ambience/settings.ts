@@ -1,3 +1,4 @@
+import { fieldDefaults, validateSettings, withSetting } from '../../engine/core/settings';
 import { MAX_PATH_RADIUS } from '../../engine/core/paths';
 import type { BallArea } from '../arena/playAreas';
 import { AMBIENCES, isAmbienceKind, type AmbienceKind } from './ambiences';
@@ -45,19 +46,9 @@ export function ambienceOption(settings: AmbienceSettings, key: string): string 
  * pushed along with it: dragging a minimum past its maximum takes the maximum with it, and the other way round.
  */
 export function withAmbienceOption(settings: AmbienceSettings, key: string, value: string | number): AmbienceSettings {
-  const options: Record<string, string | number> = { ...settings.options, [key]: value };
-  if (typeof value === 'number') {
-    for (const option of AMBIENCES[settings.kind].options ?? []) {
-      if (option.type !== 'range' || !option.atMost) continue;
-      const max = option.atMost;
-      const below = Number(options[option.key] ?? option.default);
-      const above = Number(options[max] ?? ambienceOption(settings, max));
-      if (below <= above) continue;
-      if (key === option.key) options[max] = below;
-      else if (key === max) options[option.key] = above;
-    }
-  }
-  return { ...settings, options };
+  const fields = AMBIENCES[settings.kind].options ?? [];
+  const options = withSetting(fields, settings.options ?? {}, fieldDefaults(fields), key, value);
+  return { ...settings, options: options as Record<string, string | number> };
 }
 
 /**
@@ -137,30 +128,9 @@ function validateOptions(kind: AmbienceKind, value: unknown): Record<string, str
   const info = AMBIENCES[kind];
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid ambience settings.');
   const saved = value as Record<string, unknown>;
-  const out: Record<string, string | number> = {};
-  for (const [key, v] of Object.entries(info.upgradeOptions?.(saved) ?? saved)) {
-    const option = info.options?.find((o) => o.key === key);
-    if (!option) throw new Error(`${info.label} has no setting "${key}".`);
-    if (option.type === 'color') {
-      if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v))
-        throw new Error(`${info.label}'s ${option.label.toLowerCase()} must be a colour like #c4cfd4.`);
-      out[key] = v.toLowerCase();
-    } else {
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < option.min || v > option.max)
-        throw new Error(
-          `${info.label}'s ${option.label.toLowerCase()} must be between ${option.min} and ${option.max}.`,
-        );
-      out[key] = v;
-    }
-  }
-  for (const option of info.options ?? []) {
-    if (option.type !== 'range' || !option.atMost) continue;
-    const max = info.options?.find((o) => o.key === option.atMost);
-    if (Number(out[option.key] ?? option.default) > Number(out[option.atMost] ?? max?.default))
-      throw new Error(
-        `${info.label}'s ${option.label.toLowerCase()} can't be more than its ${max?.label.toLowerCase() ?? option.atMost}.`,
-      );
-  }
+  const out = validateSettings(info.options ?? [], info.upgradeOptions?.(saved) ?? saved, info.label, {
+    strict: true,
+  }) as Record<string, string | number>;
   return Object.keys(out).length ? out : undefined;
 }
 
