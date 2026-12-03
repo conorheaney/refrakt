@@ -9,9 +9,15 @@ export default defineConfig(({ mode }) => ({
   // it is part of the game, and watching it made the dev server crawl at startup.
   server: { watch: { ignored: ['**/.tmp/**'] } },
   build: {
-    rollupOptions: { input: { game: 'index.html', editor: 'editor/index.html' } },
+    rollupOptions: {
+      input: { game: 'index.html', editor: 'editor/index.html' },
+      // Three.js (about 610 kB, add-ons included) in a chunk of its own, so the size warning below watches the
+      // game's own code (a browser would also keep three.js cached across game updates; the desktop app gains
+      // nothing from that). Module ids use forward slashes on every platform.
+      output: { manualChunks: (id) => (id.includes('/node_modules/three/') ? 'three' : undefined) },
+    },
     target: 'es2022',
-    // Three.js is a single large dependency; one chunk is intentional.
-    chunkSizeWarningLimit: 900,
+    // Just above three.js's chunk; the game's shared code is about 290 kB. A warning means something grew a lot.
+    chunkSizeWarningLimit: 650,
   },
 }));
