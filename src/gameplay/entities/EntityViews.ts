@@ -5,7 +5,7 @@ import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
 import { POWERUP_KIND_COUNT, PowerUpKind, type Paddle } from '../types';
 import { paddleSlope } from '../paddle';
-import type { HazardSystem } from '../hazards/hazards';
+import type { HazardSystem, PaddleTint } from '../hazards/hazards';
 import type { World } from '../World';
 import { createSlabGeometry } from '../../engine/render/geometry';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
@@ -402,16 +402,16 @@ export function paddleTilt(tilt: number, halfWidth: number): number {
   return -Math.sign(tilt) * Math.atan2(TILT_DIP * wobble, halfWidth);
 }
 
+/** The colour a hazard holding the paddle gives its light bar (HazardSystem.paddleTint), or null. */
+function paddleTint(hazards: readonly HazardSystem[]): PaddleTint | null {
+  for (const hazard of hazards) if (hazard.paddleTint) return hazard.paddleTint;
+  return null;
+}
+
 /**
  * The paddle's drawn roll about z: an icicle's wobble plus its steady lean (clinging scarabs), drawn at half
  * the bounce turn it gives (a mirror tilted by a turns a reflection by 2a), so the slope reads true.
  */
-/** Whether any hazard weighs on the paddle (HazardSystem.burdensPaddle). */
-function burdened(hazards: readonly HazardSystem[]): boolean {
-  for (const hazard of hazards) if (hazard.burdensPaddle) return true;
-  return false;
-}
-
 export function paddleRoll(p: Paddle): number {
   return paddleTilt(p.tilt, p.width / 2) + paddleSlope(p);
 }
@@ -432,10 +432,10 @@ export class PaddleView {
   private readonly goal = new THREE.Color();
   // Light-bar colours. Kept modest so the bar (and its floor reflection) reads clearly without blooming.
   private readonly cBase = hdr(0xff7a1f, 2);
-  /** The world's snake venom colour (its snake settings), lit up; `venomOf` is the setting it was made from. */
-  private readonly cVenom = hdr(0x5dff3a, 1.8);
-  private venomOf = '';
-  private readonly cScarab = hdr(0xffb020, 1.7);
+  /** The colour a hazard holding the paddle gives it, lit up; `tintColor` and `tintGlow`: the tint it was made from. */
+  private readonly cTint = new THREE.Color();
+  private tintColor = '';
+  private tintGlow = 0;
 
   constructor(scene: THREE.Scene) {
     const halfW = PADDLE.width / 2;
@@ -541,14 +541,15 @@ export class PaddleView {
     this.cannonL.position.x = -(half - 0.45);
     this.cannonR.position.x = half - 0.45;
 
-    const venom = world.snakes.settings.venomColor;
-    if (venom !== this.venomOf) {
-      this.venomOf = venom;
-      this.cVenom.set(venom).multiplyScalar(1.8);
-    }
-    if (p.shove !== 0) this.goal.copy(this.cVenom);
-    else if (burdened(world.hazardSystems)) this.goal.copy(this.cScarab);
-    else this.goal.copy(this.cBase);
+    const tint = paddleTint(world.hazardSystems);
+    if (tint) {
+      if (tint.color !== this.tintColor || tint.glow !== this.tintGlow) {
+        this.tintColor = tint.color;
+        this.tintGlow = tint.glow;
+        this.cTint.set(tint.color).multiplyScalar(tint.glow);
+      }
+      this.goal.copy(this.cTint);
+    } else this.goal.copy(this.cBase);
     this.color.lerp(this.goal, 1 - Math.exp(-6 * dt));
     this.barMaterial.color.copy(this.color).multiplyScalar(1 + hit * 0.35);
     // The power countdowns take over the band while any are running; otherwise the plain light bar shows.

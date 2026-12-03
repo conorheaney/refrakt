@@ -3,7 +3,15 @@ import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import { overlapCircleAabb, type SweepHit } from '../../arena/collision';
 import type { GameEvents } from '../../events';
-import type { CueResponses, HazardDef, HazardResponse, HazardSystem, SnakeDef, SnakesDef } from '../hazards';
+import type {
+  CueResponses,
+  HazardDef,
+  HazardResponse,
+  HazardSystem,
+  PaddleTint,
+  SnakeDef,
+  SnakesDef,
+} from '../hazards';
 import { SNAKE_DEFAULTS, SNAKE_RAMP_FLOOR, SNAKE_RAMP_WAIT, SNAKE_RAMP_WARN, type SnakeSettings } from './snakeInfo';
 import type { Ball, Paddle } from '../../types';
 
@@ -65,6 +73,15 @@ export class SnakeSystem implements HazardSystem {
   /** 0 on a world's first level, 1 on its tenth. */
   private difficulty = 0;
   private readonly hit: SweepHit = { t: 0, nx: 0, ny: 0 };
+  /** A bite's shove is playing out on the paddle: it glows with the world's venom colour until it settles. */
+  private biting = false;
+  private readonly venom = { color: SNAKE_DEFAULTS.venomColor, glow: 1.8 };
+
+  get paddleTint(): PaddleTint | null {
+    if (!this.biting) return null;
+    this.venom.color = this.settings.venomColor;
+    return this.venom;
+  }
 
   constructor(
     private readonly rng: Random,
@@ -105,6 +122,7 @@ export class SnakeSystem implements HazardSystem {
    * if a cue slides them in; a lost life leaves them where the cycle has them (it holds until play resumes).
    */
   reset(firstOfLevel = false): void {
+    this.biting = false;
     if (firstOfLevel) {
       this.wantIn = !this.cuedTo('slideIn');
       this.striking = !this.cuedTo('strike');
@@ -171,6 +189,7 @@ export class SnakeSystem implements HazardSystem {
    * @returns 0: snakes never score.
    */
   update(dt: number, paddle: Paddle, _balls: readonly Ball[], live: boolean): number {
+    if (paddle.shove === 0) this.biting = false;
     for (const h of this.items) {
       h.phx = h.headX;
       h.phy = h.headY;
@@ -200,6 +219,7 @@ export class SnakeSystem implements HazardSystem {
           )
         ) {
           h.bit = true;
+          this.biting = true;
           // Pushed towards the centre, away from the snake's wall, stopping at the centre.
           paddle.shove = -Math.sign(paddle.x) * Math.min(this.settings.shove, Math.abs(paddle.x));
           this.events.emit('paddleBitten', { x: h.headX, y: h.headY, volume: this.settings.volume });

@@ -55,6 +55,23 @@ describe('wall snakes', () => {
     expect(paddle.shove).toBe(SNAKE_DEFAULTS.shove);
   });
 
+  it("tints the paddle with the world's venom colour while a bite's shove plays out, and only then", () => {
+    const { sys, paddle } = warned(-9);
+    expect(sys.paddleTint).toBeNull();
+    run(sys, paddle, SNAKE_DEFAULTS.warn + SNAKE.strike + SNAKE.hold + 0.05);
+    expect(sys.paddleTint?.color).toBe(SNAKE_DEFAULTS.venomColor);
+    sys.settings = { ...sys.settings, venomColor: '#ff00ff' };
+    expect(sys.paddleTint?.color).toBe('#ff00ff');
+    // The shove settled (World eases it to 0): the tint goes with it.
+    paddle.shove = 0;
+    run(sys, paddle, SIM.step);
+    expect(sys.paddleTint).toBeNull();
+    // A shove from something else (an icicle) is not a bite.
+    paddle.shove = 2;
+    run(sys, paddle, SIM.step);
+    expect(sys.paddleTint).toBeNull();
+  });
+
   it('misses a paddle that moves away during the warning', () => {
     const { sys, paddle, bites } = warned(-9);
     paddle.x = 0;

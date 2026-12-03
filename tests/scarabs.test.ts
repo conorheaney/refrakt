@@ -113,6 +113,7 @@ describe('scarab nests', () => {
     run(sys, paddle, 8);
     expect(log).toContain('scarabCling');
     expect(sys.clinging).toBe(SCARAB.swarm[0]);
+    expect(sys.paddleTint).not.toBeNull();
     expect(Math.abs(paddle.lean)).toBeGreaterThan(0.05);
     // Clinging ones ride along with the paddle.
     paddle.x = -5;
@@ -145,6 +146,7 @@ describe('scarab nests', () => {
     expect(sys.activeCount).toBe(log.filter((e) => e === 'scarabEmerge').length);
     expect(sys.activeCount).toBeGreaterThanOrEqual(SCARAB.swarm[0]);
     expect(sys.clinging).toBe(0);
+    expect(sys.paddleTint).toBeNull();
   });
 
   it('brought too close on the floor, springs up onto the paddle rather than being run into', () => {
@@ -361,6 +363,7 @@ describe('scarab nests', () => {
     expect(left.active).toBe(false);
     sys.crush(right.x - 0.3);
     expect(sys.clinging).toBe(0);
+    expect(sys.paddleTint).toBeNull();
     run(sys, paddle, 1.5);
     expect(paddle.lean).toBeCloseTo(0, 2);
   });

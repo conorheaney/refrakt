@@ -121,8 +121,17 @@ export interface HazardSystem {
   update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number;
   /** A ball bounced off the paddle at `x` (for a hazard the return can hit, such as clinging scarabs). */
   onPaddleBounce?(x: number): void;
-  /** True while it weighs on the paddle (clinging scarabs); the paddle shows it. */
-  readonly burdensPaddle?: boolean;
+  /**
+   * The colour its light bar takes while this hazard has hold of the paddle (a snake's bite shoving it, scarabs
+   * clinging to it), null while it hasn't; the paddle view eases to it and back.
+   */
+  readonly paddleTint?: PaddleTint | null;
+}
+
+/** A colour for the paddle's light bar (`#rrggbb`), lit up `glow` times so it reads as light. */
+export interface PaddleTint {
+  readonly color: string;
+  readonly glow: number;
 }
 
 /** The ball area as a hazard may ask of it: whether a point lies inside its walls. */

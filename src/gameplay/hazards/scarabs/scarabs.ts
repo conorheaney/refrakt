@@ -4,7 +4,15 @@ import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { GameEvents } from '../../events';
 import { roundedPath } from '../../../engine/core/paths';
-import type { CueResponses, HazardDef, HazardResponse, HazardSystem, ScarabNestDef, ScarabPoint } from '../hazards';
+import type {
+  CueResponses,
+  HazardDef,
+  HazardResponse,
+  HazardSystem,
+  PaddleTint,
+  ScarabNestDef,
+  ScarabPoint,
+} from '../hazards';
 import type { Ball, Paddle } from '../../types';
 import type { ArenaBounds } from '../../arena/boundary';
 
@@ -123,6 +131,8 @@ export function rideLimit(paddle: Paddle): number {
 }
 
 /** Runs a world's scarab nests. Owned by World; deterministic for a given seed. */
+const CLINGING_TINT: PaddleTint = { color: '#ffb020', glow: 1.7 };
+
 export class ScarabSystem implements HazardSystem {
   readonly cueable = 'scarabs';
   /** What the swarms do on the ambience cycle's cues (HazardTriggers); swarming on one, they keep no timer. */
@@ -228,8 +238,9 @@ export class ScarabSystem implements HazardSystem {
     this.untilSwarm = (firstOfLevel ? SCARAB.firstDelay : 0) + this.wait();
   }
 
-  get burdensPaddle(): boolean {
-    return this.clinging > 0;
+  /** While any cling to the paddle, its light bar burns amber under their weight. */
+  get paddleTint(): PaddleTint | null {
+    return this.clinging > 0 ? CLINGING_TINT : null;
   }
 
   onPaddleBounce(x: number): void {

@@ -15,7 +15,7 @@ given below.
 
 | # | Finding | Status | Where |
 |---|---|---|---|
-| S1 | Hazard specifics creeping back into the app and view layers | Open | Roadmap 5: `HAZARD_SOUNDS` beside each hazard, `HazardSystem.paddleTint` |
+| S1 | Hazard specifics creeping back into the app and view layers | **Done** | Each hazard's sound is beside it, as ambience's is: `SnakeSound`, `IcicleSound`, `ScarabSound`, `WispSound` (in each hazard's folder), each with its recordings as static `samples`, listed in `HAZARD_SOUNDS` (`src/gameplay/hazards/hazardSounds.ts`). `AudioDirector` keeps only the core sounds and hands each hazard's sound a `SoundKit` (its rate limit, on/off, pause, stereo pan); `samples.ts` keeps only Refrakt's recordings and derives each world's hazard recordings from the registry. `Game.hearWisps` moved into `WispSound.frame` (`AudioDirector.frame`). `HazardSystem.paddleTint` replaces `burdensPaddle` and the paddle view's read of the snakes' venom colour: snakes give it while their bite's shove plays out, scarabs while any cling. No change in play: every sound call is the same line for line (checked against the old `AudioDirector`), and icicles push with `slide`, so only snakes ever set the venom tint. Tests: `tests/samples.test.ts`, `tests/snakes.test.ts` and `tests/scarabs.test.ts` (tint), `tests/wisps.test.ts` (whispers through `WispSound`) |
 | S2 | Three hand-rolled settings schemas | Open | Roadmap 9 |
 | P1 | Light count measurable but unmeasured | Open | Roadmap 6, with P4 first. Carries 002-P2 |
 | P2 | Wall segments keep growing | Open | Roadmap 8: index the segments by x, no geometry change |
@@ -27,7 +27,7 @@ given below.
 | Q4 | `validateWorld` keeps unknown keys outside hazards and areas; warning fallback | **Done** | `validateWorld` (`src/content/authoredWorlds.ts`) now builds its result only from what it validated: the key, `world` (name, music), each level's name and rows, the background, play areas, hazard, hazards, cues and ambience. Stray keys anywhere are dropped on reading and leave the file at its next save; the old list of legacy keys to delete is gone, as they are dropped the same way. Each part keeps its keys in the file's order (`inOrder`), so a saved world keeps its layout. A missing warning now gets the ambience's own (`info.warning`: fog's 4 s), as the comment said. Tests: `tests/authoredWorlds.test.ts` (stray keys; every shipped world reads back byte for byte), `tests/ambienceClock.test.ts` (warning default). Finishes 002-Q2 |
 | Q5 | GPU timer not rebuilt after a context restore | Open | Roadmap 7 |
 | Q6 | Template-arena assumptions (carried from 002-Q6) | Deferred | As in the 002 tracker's follow-up. Jungle Ruins' ball area is now x −16.7 to 16.8 |
-| Q7 | Leftovers (stacked comment, `bindSnakes`, unread `PerfReadout.latest`, `hazardVisuals.ts` comment, stale 002 tracker) | Open | Roadmap 10 |
+| Q7 | Leftovers (stacked comment, `bindSnakes`, unread `PerfReadout.latest`, `hazardVisuals.ts` comment, stale 002 tracker) | Partly done | The stacked comment over `paddleRoll` and `bindSnakes` went with S1. Still open: `PerfReadout.latest`, the `hazardVisuals.ts` comment, the 002 tracker. Roadmap 10 |
 | Q8 | Gaps in tests and verification | Partly done | The level-change ambience test is in (with Q1). Still open: a gate or reminder for the desktop build, UI DOM tests, bundle headroom (893 kB against the 900 kB warning) |
 
 ---

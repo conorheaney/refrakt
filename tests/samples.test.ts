@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { CORE_SAMPLES, SAMPLE_URLS, worldSamples, worldSounds, type SampleName } from '../src/app/audio/samples';
+import { CORE_SAMPLES, SAMPLE_URLS, worldSamples, worldSounds } from '../src/app/audio/samples';
 import { AMBIENCE_TYPES } from '../src/gameplay/ambience/ambienceTypes';
+import { HAZARD_SOUNDS } from '../src/gameplay/hazards/hazardSounds';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
 
 const byWorld = Object.fromEntries(SHIPPED_CAMPAIGN.worlds.map((w) => [w.def.name, worldSamples(w).sort()]));
@@ -13,19 +14,26 @@ it("loads each world's hazard sounds with it, and only those", () => {
     expect(byWorld[name]).toEqual([]);
 });
 
-it('gives every recorded sound a reason to load (core, or a hazard that uses it)', () => {
-  const covered = new Set<SampleName>(CORE_SAMPLES);
+it("keeps each hazard's recordings with the hazard: every one loads for a world with it", () => {
+  expect(Object.keys(HAZARD_SOUNDS.snakes.samples).sort()).toEqual(['snakeBite', 'snakeRattle', 'snakeStrike']);
+  expect(Object.keys(HAZARD_SOUNDS.scarabs.samples)).toEqual(['scarabCrunch']);
+  expect(Object.keys(HAZARD_SOUNDS.wisps.samples)).toEqual(['wispWhispers']);
+  expect(Object.keys(HAZARD_SOUNDS.icicles.samples)).toEqual([]);
   const world = { hazards: [{ kind: 'snake' }, { kind: 'scarabs' }, { kind: 'wisps' }] } as unknown as Parameters<
     typeof worldSamples
   >[0];
-  for (const name of worldSamples(world)) covered.add(name);
-  expect([...covered].sort()).toEqual(Object.keys(SAMPLE_URLS).sort());
+  const hazardNames = Object.values(HAZARD_SOUNDS).flatMap((type) => Object.keys(type.samples));
+  expect(worldSamples(world).sort()).toEqual(hazardNames.sort());
+  expect([...CORE_SAMPLES].sort()).toEqual(Object.keys(SAMPLE_URLS).sort());
 });
 
-it("keeps each ambience's recordings with the ambience, under names no other sound uses", () => {
-  const names = Object.values(AMBIENCE_TYPES).flatMap((w) => Object.keys(w.samples));
+it('names every recording once: core, hazard and ambience names never clash', () => {
+  const names = [
+    ...Object.keys(SAMPLE_URLS),
+    ...Object.values(HAZARD_SOUNDS).flatMap((type) => Object.keys(type.samples)),
+    ...Object.values(AMBIENCE_TYPES).flatMap((type) => Object.keys(type.samples)),
+  ];
   expect(new Set(names).size).toBe(names.length);
-  for (const name of names) expect(name in SAMPLE_URLS).toBe(false);
   expect(Object.keys(AMBIENCE_TYPES.rain.samples).sort()).toEqual(
     ['rainHeavy', 'thunderClose', 'thunderDistant1', 'thunderDistant2'].sort(),
   );
