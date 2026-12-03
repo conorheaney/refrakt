@@ -62,7 +62,18 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export class SnakeSystem implements HazardSystem {
   readonly cueable = 'snakes' as const;
   /** What they do on the ambience cycle's cues (HazardTriggers). */
-  cues: CueResponses = {};
+  get cues(): CueResponses {
+    return this.cueMap;
+  }
+
+  set cues(cues: CueResponses) {
+    this.cueMap = cues;
+    this.cued = new Set(Object.values(cues));
+  }
+
+  private cueMap: CueResponses = {};
+  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
+  private cued: ReadonlySet<HazardResponse> = new Set();
   readonly items: Snake[] = [];
   /** The world's snake settings (its `snakes` hazard entry over the defaults). */
   settings: SnakeSettings = { ...SNAKE_DEFAULTS };
@@ -139,7 +150,7 @@ export class SnakeSystem implements HazardSystem {
   }
 
   private cuedTo(response: HazardResponse): boolean {
-    return Object.values(this.cues).includes(response);
+    return this.cued.has(response);
   }
 
   /** A cue came (HazardTriggers): slide in, start striking (sliding in first if out), or slide out. */

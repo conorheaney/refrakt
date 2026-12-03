@@ -96,7 +96,18 @@ export class WispSystem implements HazardSystem {
    * What they do on the ambience cycle's cues (HazardTriggers). Appearing on one, waves keep no timer of their own;
    * dissolving on one, they stay out until then instead of for their lifetime.
    */
-  cues: CueResponses = {};
+  get cues(): CueResponses {
+    return this.cueMap;
+  }
+
+  set cues(cues: CueResponses) {
+    this.cueMap = cues;
+    this.cued = new Set(Object.values(cues));
+  }
+
+  private cueMap: CueResponses = {};
+  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
+  private cued: ReadonlySet<HazardResponse> = new Set();
   readonly items: Wisp[] = Array.from({ length: MAX_WISPS }, () => ({
     active: false,
     x: 0,
@@ -200,12 +211,12 @@ export class WispSystem implements HazardSystem {
 
   /** Waves come on a cue, not their own timer. */
   private get cuedToAppear(): boolean {
-    return Object.values(this.cues).includes('appear');
+    return this.cued.has('appear');
   }
 
   /** They stay out until a cue dissolves them, not for their lifetime. */
   private get heldUntilCue(): boolean {
-    return Object.values(this.cues).includes('dissolve');
+    return this.cued.has('dissolve');
   }
 
   // ------------------------------------------------------------------ debug

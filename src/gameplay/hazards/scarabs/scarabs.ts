@@ -136,7 +136,18 @@ const CLINGING_TINT: PaddleTint = { color: '#ffb020', glow: 1.7 };
 export class ScarabSystem implements HazardSystem {
   readonly cueable = 'scarabs';
   /** What the swarms do on the ambience cycle's cues (HazardTriggers); swarming on one, they keep no timer. */
-  cues: CueResponses = {};
+  get cues(): CueResponses {
+    return this.cueMap;
+  }
+
+  set cues(cues: CueResponses) {
+    this.cueMap = cues;
+    this.cued = new Set(Object.values(cues));
+  }
+
+  private cueMap: CueResponses = {};
+  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
+  private cued: ReadonlySet<HazardResponse> = new Set();
   readonly nests: Nest[] = [];
   /** A fixed pool: SCARAB.maxActive scarabs, `active` when out of their nest. */
   readonly items: Scarab[] = [];
@@ -387,7 +398,7 @@ export class ScarabSystem implements HazardSystem {
 
   /** Whether a cue sets the swarms off, so they keep no timer of their own. */
   private get cuedToSwarm(): boolean {
-    return Object.values(this.cues).includes('swarm');
+    return this.cued.has('swarm');
   }
 
   /** A cue came (HazardTriggers): on 'swarm', the swarm comes now, unless one is already on its way. */

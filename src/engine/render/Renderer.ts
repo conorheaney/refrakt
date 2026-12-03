@@ -49,8 +49,11 @@ export class Renderer {
   onContextRestored: () => void = () => {};
   private cssWidth = 1920;
   private cssHeight = 1080;
-  /** GPU timing (EXT_disjoint_timer_query_webgl2), where the browser offers it; null elsewhere. */
-  private readonly timer: GpuTimer | null;
+  /**
+   * GPU timing (EXT_disjoint_timer_query_webgl2), where the browser offers it; null elsewhere. Made again when a
+   * lost context is restored: extensions, like the queries, go with the context.
+   */
+  private timer: GpuTimer | null;
   /** Measure each frame's GPU time (takeGpuMs): on only while something reads it (the debug perf readout). */
   timing = false;
   /** The last frame's draw calls and triangles, every pass included. */
@@ -83,6 +86,7 @@ export class Renderer {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.timer = GpuTimer.create(this.gl.getContext());
       this.applySize();
       this.onContextRestored();
     });
@@ -151,8 +155,12 @@ export class Renderer {
     this.gl.info.reset();
     const timer = this.timing ? this.timer : null;
     timer?.begin();
-    this.composer.render(realDt);
-    timer?.end();
+    try {
+      this.composer.render(realDt);
+    } finally {
+      // Closed even if drawing throws, so the next frame's query can begin.
+      timer?.end();
+    }
     this.drawCalls = this.gl.info.render.calls;
     this.triangles = this.gl.info.render.triangles;
     return this.adapt(realDt);
