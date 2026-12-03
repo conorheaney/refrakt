@@ -5,7 +5,7 @@ export function worldFilesPlugin() {
   let root;
   async function middleware(server) {
     const { validateWorld, isPlayable } = await server.ssrLoadModule('/src/content/authoredWorlds.ts');
-    return worldFileMiddleware(createWorldStore(root, validateWorld, isPlayable));
+    return worldFileMiddleware(createWorldStore(root, validateWorld, isPlayable, { kind: 'project' }));
   }
   return {
     name: 'refrakt-world-files',
@@ -26,6 +26,7 @@ export function worldFilesPlugin() {
           root,
           (value) => schema.validateWorld(value),
           (world) => schema.isPlayable(world),
+          { kind: 'project' },
         ),
       );
       server.middlewares.use(async (req, res, next) => {

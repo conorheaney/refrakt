@@ -36,6 +36,13 @@ async function setup() {
 }
 const newRequest = (world) => ({ filename: null, revision: null, world });
 
+void test('the list says where saves go, when the store is told', async () => {
+  const { root, store } = await setup();
+  assert.equal((await store.list()).place, undefined);
+  const placed = createWorldStore(root, validateWorld, isPlayable, { kind: 'app' });
+  assert.deepEqual((await placed.list()).place, { kind: 'app', folder: path.join(root, 'public', 'worlds') });
+});
+
 void test("a new world's file is its name in lower case, without its key, numbered when taken", async () => {
   const { store, world } = await setup();
   world.world.name = 'Outer Space: The Return!';

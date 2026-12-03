@@ -13,12 +13,12 @@
     <header class="hud-panel">
       <a class="brand" href="../">REFRAKT <span>WORLD EDITOR</span></a>
       <div class="world-picker" role="group" aria-label="World">
-        <select id="library" aria-label="World" title="Worlds in the game folder, most recently saved first"></select><button id="refresh-library" aria-label="Refresh the world list" title="Refresh the world list (picks up edits made outside the editor)">↻</button><button id="world-button" aria-haspopup="dialog" aria-label="World settings" title="World settings: name, background, music and ambience">⋯</button>
+        <select id="library" aria-label="World" title="Saved worlds (where they are: beside Save world), most recently saved first"></select><button id="refresh-library" aria-label="Refresh the world list" title="Refresh the world list (picks up edits made outside the editor)">↻</button><button id="world-button" aria-haspopup="dialog" aria-label="World settings" title="World settings: name, background, music and ambience">⋯</button>
       </div>
       <div class="intent-picker" role="group" aria-label="Design">
         <select id="intent" aria-label="What you are designing" title="What you are designing: the panel on the left shows its tools"><option value="level" selected>Level</option><option value="arena">Arena</option><option value="ambience">Ambience</option><option value="hazard">Hazard</option></select>
       </div>
-      <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
+      <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><span id="save-place" class="save-place" hidden></span><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
     <section id="level-tools" class="hud-panel layer-panel">
       <h2>Level <span id="level-number"></span></h2>

@@ -1,6 +1,6 @@
 import { validateWorld, type AuthoredWorld } from '../../src/content/authoredWorlds';
 
-/** A world in the game folder; `modified`: when it was last saved (ms since 1970). */
+/** A saved world file; `modified`: when it was last saved (ms since 1970). */
 export interface WorldFile {
   filename: string;
   revision: string;
@@ -33,11 +33,26 @@ async function request(body?: unknown): Promise<unknown> {
   return result;
 }
 
-export async function listWorldFiles(): Promise<{ worlds: WorldFile[]; warnings: string[] }> {
-  const result = (await request()) as { worlds: WorldFile[]; warnings: string[] };
+/**
+ * Where saves go, as the server says: the project's own public/worlds (npm run dev and preview: the master copy,
+ * tracked by git), or the desktop app's library in the player's profile (never the project). `folder` is its path.
+ */
+export interface SavePlace {
+  kind: 'project' | 'app';
+  folder: string;
+}
+
+export async function listWorldFiles(): Promise<{ worlds: WorldFile[]; warnings: string[]; place?: SavePlace }> {
+  const result = (await request()) as { worlds: WorldFile[]; warnings: string[]; place?: SavePlace };
   if (!Array.isArray(result.worlds) || !Array.isArray(result.warnings))
     throw new Error('Folder access is unavailable. Open the editor through npm run dev or npm run preview.');
-  return { ...result, worlds: result.worlds.map((entry) => ({ ...entry, world: validateWorld(entry.world) })) };
+  const place =
+    result.place && (result.place.kind === 'project' || result.place.kind === 'app') ? result.place : undefined;
+  return {
+    worlds: result.worlds.map((entry) => ({ ...entry, world: validateWorld(entry.world) })),
+    warnings: result.warnings,
+    place,
+  };
 }
 
 export async function saveWorldFile(

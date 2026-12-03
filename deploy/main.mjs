@@ -23,7 +23,7 @@ async function openWorldStore() {
       `Worlds added: ${added.join(', ') || 'none'}; updated: ${updated.join(', ') || 'none'}` +
         (backedUp.length ? `; edited copies backed up to world-backups: ${backedUp.join(', ')}` : ''),
     );
-  return createWorldStore(profile, validateWorld, isPlayable);
+  return createWorldStore(profile, validateWorld, isPlayable, { kind: 'app' });
 }
 
 function isLocal(url) {

@@ -8,8 +8,12 @@ function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status });
 }
 
-/** One serialized store per server. Backups deliberately live outside public/. */
-export function createWorldStore(root, validate, isComplete) {
+/**
+ * One serialized store per server. Backups deliberately live outside public/. `place` says where saves go, for the
+ * editor to show: { kind: 'project' } for the project's own public/worlds (npm run dev and preview), or
+ * { kind: 'app' } for the desktop app's library in the player's profile. Its folder is this store's.
+ */
+export function createWorldStore(root, validate, isComplete, place) {
   const directory = path.join(root, 'public', 'worlds');
   const backups = path.join(root, 'world-backups');
   let queue = Promise.resolve();
@@ -112,7 +116,8 @@ export function createWorldStore(root, validate, isComplete) {
     list: () =>
       serial(async () => {
         await prepare();
-        return entries();
+        const listed = await entries();
+        return place ? { ...listed, place: { kind: place.kind, folder: directory } } : listed;
       }),
     save: (request) =>
       serial(async () => {

@@ -157,7 +157,7 @@ export class EditorModel {
   }
 
   /**
-   * Opens another world (new, from the game folder, or imported): its first level, no history. `saved`: it is
+   * Opens another world (new, from the saved worlds, or imported): its first level, no history. `saved`: it is
    * as stored in `file`. A draft without play areas gets the default shapes, which counts as a change to save.
    */
   open(world: AuthoredWorld, saved: boolean, file: OpenFile | null = null): void {

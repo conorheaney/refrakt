@@ -19,7 +19,7 @@ import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { HazardDef } from '../../src/gameplay/hazards/hazards';
 import { HazardChoice, hazardLayer, type HazardParts } from './HazardChoice';
 import { EditorScene } from './Scene';
-import { listWorldFiles, saveWorldFile, type WorldFile } from './WorldFiles';
+import { listWorldFiles, saveWorldFile, type SavePlace, type WorldFile } from './WorldFiles';
 import { AudioEngine } from '../../src/engine/audio/AudioEngine';
 import { Music, type MusicMode } from '../../src/app/audio/Music';
 import { isMusicTrack, MUSIC_TRACKS } from '../../src/content/musicTracks';
@@ -35,6 +35,24 @@ const model = new EditorModel(createWorld(crypto.randomUUID()));
 let brush = '1';
 let fileLibrary: WorldFile[] = [];
 let saving = false;
+/** Where Save world writes, as the world files' server says (unknown until the list first loads). */
+let savePlace: SavePlace | undefined;
+/** That place in a sentence: "the project", "this app's library". */
+function savedIn(): string {
+  return savePlace?.kind === 'app' ? "this app's library" : savePlace ? 'the project' : 'the world folder';
+}
+/** Shows beside Save world where it writes, with the folder and what that means on hover. */
+function showSavePlace(): void {
+  const badge = el('save-place');
+  badge.hidden = !savePlace;
+  if (!savePlace) return;
+  const app = savePlace.kind === 'app';
+  badge.classList.toggle('app', app);
+  badge.textContent = app ? 'Saves to this app only' : 'Saves to project';
+  badge.title = app
+    ? `World saves stay in this app's own library:\n${savePlace.folder}\n\nThey do not reach your project. To bring a world into the project, Export it and put the file in public/worlds. A newer build replaces a shipped world you edit here, keeping your copy in the library's world-backups folder.`
+    : `World saves go to your project's worlds:\n${savePlace.folder}\n\nThis is the master copy, tracked by git: commit a world to keep it, and build to ship it.`;
+}
 let painting = false;
 let strokeSymbol = '1';
 let focusedRow = 0;
@@ -83,7 +101,7 @@ function handle(run: () => Promise<void>): () => void {
 }
 /** Shows whether the world has unsaved changes, and whether undo and redo have anything to do. */
 function showChanged(): void {
-  el('dirty').textContent = model.dirty ? 'Unsaved changes' : 'Saved in game folder';
+  el('dirty').textContent = model.dirty ? 'Unsaved changes' : `Saved in ${savedIn()}`;
   el<HTMLButtonElement>('undo').disabled = !model.canUndo;
   el<HTMLButtonElement>('redo').disabled = !model.canRedo;
 }
@@ -465,6 +483,9 @@ window.addEventListener('keydown', (event) => {
 });
 async function refreshLibrary(): Promise<void> {
   const library = await listWorldFiles();
+  savePlace = library.place;
+  showSavePlace();
+  showChanged();
   // Most recently saved first.
   fileLibrary = [...library.worlds].sort((a, b) => b.modified - a.modified);
   const select = el<HTMLSelectElement>('library');
@@ -510,7 +531,7 @@ el('library').addEventListener('change', () => {
   const saved = fileLibrary.find((item) => item.filename === filename);
   if (saved) {
     replace(saved.world, true, saved);
-    status('World loaded from the game folder.');
+    status(`World loaded from ${savedIn()}.`);
   }
 });
 el('refresh-library').addEventListener('click', () => {
@@ -530,8 +551,8 @@ el('save').addEventListener(
       const problems = playProblems(snapshot);
       status(
         problems
-          ? `Draft saved in the game folder. Timestamped backup created. Not playable yet: ${problems}.`
-          : `World saved for play in the game folder. Timestamped backup created. Refresh the game to load it.${model.dirty ? ' You have newer unsaved changes.' : ''}`,
+          ? `Draft saved in ${savedIn()}. Timestamped backup created. Not playable yet: ${problems}.`
+          : `World saved for play in ${savedIn()}. Timestamped backup created. Refresh the game to load it.${model.dirty ? ' You have newer unsaved changes.' : ''}`,
       );
       await refreshLibrary();
     } catch (error) {
@@ -571,7 +592,7 @@ el('import-file').addEventListener(
       // Import as a copy so a shared file cannot overwrite an existing world.
       imported.key = crypto.randomUUID();
       replace(imported, false);
-      status('World imported as a new copy. Save to add it to the game folder.');
+      status(`World imported as a new copy. Save to add it to ${savedIn()}.`);
     } catch (error) {
       report(error);
     }

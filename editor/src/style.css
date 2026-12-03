@@ -20,6 +20,11 @@ header.hud-panel { top: 0; left: 0; right: 0; height: var(--bar-h); display: fle
 header { justify-content: flex-start; }
 header .actions { margin-left: auto; flex-wrap: nowrap; }
 header button { padding: 7px 12px; }
+/* Where Save world writes: the project (the master copy), or only the desktop app's own library (a warning). */
+.save-place { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid #7fd7b366; border-radius: 7px; background: #17352ce6; color: #bfeedd; font-size: 16px; white-space: nowrap; cursor: help; }
+.save-place::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #6fe0b2; }
+.save-place.app { border-color: #f3c46a99; background: #3e3016e6; color: #ffe2a8; }
+.save-place.app::before { background: #f3c46a; }
 .close-editor { display: grid; place-items: center; width: 38px; height: 38px; margin-left: 8px; border: 1px solid #6c9bb34d; border-radius: 7px; color: #e8f2f7; text-decoration: none; font-size: 21px; }
 .close-editor:hover { background: #5a2a2a; border-color: #ff9a9a; }
 .world-picker,.level-picker,.intent-picker { display: flex; gap: 5px; align-items: center; }
