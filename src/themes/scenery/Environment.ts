@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { WALL_Z } from '../../gameplay/config';
+import type { LightRig } from '../../engine/render/LightRig';
+import { BALL_LIGHT, STUDIO_LIGHTS } from './lighting';
 
 /** A small emissive "studio" used to bake the reflection environment: warm left, cool right, softbox above. */
 function createStudioEnvScene(): THREE.Scene {
@@ -40,26 +41,21 @@ function createStudioEnvScene(): THREE.Scene {
 }
 
 /**
- * Everything around the playfield that every world shares: the lights, the reflection environment the bricks,
- * ball and paddle mirror, and the world's scenery, which is its uploaded background image (a plain dark
- * backdrop until one is set).
+ * Everything around the playfield that every world shares: the lights (the studio lights and the ball's, claimed
+ * from the scene's LightRig: see lighting.ts), the reflection environment the bricks, ball and paddle mirror, and
+ * the world's scenery, which is its uploaded background image (a plain dark backdrop until one is set).
  */
 export class Environment {
-  readonly ballLight = new THREE.PointLight(0xff7a2a, 0, 12, 2);
+  readonly ballLight: THREE.PointLight;
 
   private uploadedBackground: THREE.Texture | null = null;
   private backdropAspect = 16 / 9;
   private readonly background = new THREE.Color(0x05070d);
 
-  private readonly keyLight = new THREE.DirectionalLight(0xfff4ea, 1.25);
-  private readonly warmKey = new THREE.DirectionalLight(0xff8a3c, 2.2);
-  private readonly coolFill = new THREE.DirectionalLight(0x6f9dff, 1.2);
-  private readonly warmPool = new THREE.PointLight(0xff8a3c, 700, 34, 2);
-  private readonly coolPool = new THREE.PointLight(0x3f7dff, 420, 30, 2);
-
   constructor(
     private readonly scene: THREE.Scene,
     renderer: THREE.WebGLRenderer,
+    rig: LightRig,
   ) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = createStudioEnvScene();
@@ -73,24 +69,10 @@ export class Environment {
       }
     });
     scene.background = this.background;
-    this.createLights(scene);
-  }
-
-  private createLights(scene: THREE.Scene): void {
+    // A faint sky light under everything, cool from above and warm from below; the rest are the rig's.
     scene.add(new THREE.HemisphereLight(0xc8d4ea, 0x3a332e, 0.22));
-
-    // Soft key light from above the camera. High enough that its specular hotspot on the bricks' upper
-    // facets lands above the brick field.
-    const key = this.keyLight;
-    key.position.set(-3.5, 22, 34);
-    key.target.position.set(0, 0, WALL_Z);
-    scene.add(key, key.target);
-
-    this.warmKey.position.set(-30, 6, 12);
-    this.coolFill.position.set(30, 4, 14);
-    this.warmPool.position.set(-24, 0, 6);
-    this.coolPool.position.set(24, -2, 6);
-    scene.add(this.warmKey, this.coolFill, this.warmPool, this.coolPool, this.ballLight);
+    for (const spec of Object.values(STUDIO_LIGHTS)) rig.claim(spec);
+    this.ballLight = rig.claim(BALL_LIGHT);
   }
 
   /** The world's uploaded background image, drawn behind everything (null for the plain dark backdrop). */

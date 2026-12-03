@@ -19,6 +19,8 @@ import {
   ShockwavePool,
 } from '../gameplay/entities/EntityViews';
 import { Environment } from '../themes/scenery/Environment';
+import { LIGHT_BUDGET } from '../themes/scenery/lighting';
+import { LightRig } from '../engine/render/LightRig';
 import { ParticleSystem } from '../engine/render/ParticleSystem';
 import type { Ambience, AmbienceFrame } from '../gameplay/ambience/Ambience';
 import type { AmbienceKind } from '../gameplay/ambience/ambiences';
@@ -91,7 +93,7 @@ export class GameView {
      */
     private readonly options: {
       readonly debugArena?: boolean;
-      /** `?debugLights` (app/launchOptions.ts): only the level's ambience keeps its lights switched on. */
+      /** `?debugLights` (app/launchOptions.ts): the light rig switches off its free slots instead of leaving them dark. */
       readonly debugLights?: boolean;
       readonly audio?: AudioEngine;
       readonly ambienceSound?: () => boolean;
@@ -99,10 +101,13 @@ export class GameView {
   ) {
     const scene = this.scene;
     const glow = createGlowTexture();
-    this.env = new Environment(scene, gl);
+    // Every light in the scene, made once (themes/scenery/lighting.ts): the environment and ambiences claim from it.
+    const lights = new LightRig(scene, LIGHT_BUDGET, options.debugLights);
+    this.env = new Environment(scene, gl, lights);
     const ambienceSound = options.ambienceSound ?? (() => true);
     const context = {
       scene,
+      lights,
       camera: this.rig.camera,
       particles: this.particles,
       audio: options.audio,
@@ -205,8 +210,6 @@ export class GameView {
     const next = settings ? this.ambiences.get(settings.kind)! : null;
     if (next !== this.ambience) this.ambience?.stop();
     this.ambience = next;
-    if (this.options.debugLights)
-      for (const ambience of this.ambiences.values()) ambience.showLights(ambience === next);
     if (next && settings) next.restart(settings);
   }
 

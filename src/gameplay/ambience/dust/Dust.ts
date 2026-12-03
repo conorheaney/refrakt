@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AudioEngine, NoiseBed } from '../../../engine/audio/AudioEngine';
+import type { LightSpec } from '../../../engine/render/LightRig';
 import { reducedMotion } from '../../../engine/reducedMotion';
 import {
   between,
@@ -84,6 +85,15 @@ const LOOK = {
 
 /** Wall-torch light per unit of flicker: kept low so bricks keep their colours. */
 const TORCH_LIGHT = 90;
+/** A wall torch's light at x: warm, reaching about two thirds of the way across (its brightness is set each frame). */
+const TORCH_SPEC = (x: number): LightSpec => ({
+  kind: 'point',
+  color: 0xff8a3a,
+  intensity: 0,
+  position: [x, 2.5, 3],
+  distance: 34,
+  decay: 2,
+});
 /** Sound levels before the ambience slider, all kept well under the music: the room tone. */
 const ROOM_LEVEL = 0.05;
 /** Seconds between torch crackles (each torch on its own), and faster while it flares. */
@@ -338,9 +348,9 @@ export class Dust extends Ambience {
     uScale: { value: 600 },
     uOpacity: { value: LOOK.ceilingDust },
   };
-  /** Warm light from the wall torches either side: always in the scene, dark unless this is the ambience. */
-  private readonly torchLeft = new THREE.PointLight(0xff8a3a, 0, 34, 2);
-  private readonly torchRight = new THREE.PointLight(0xff8a3a, 0, 34, 2);
+  /** Warm light from the wall torches either side, on the playfield: borrowed from the scene while this plays. */
+  private readonly torchLeft = this.borrowLight(TORCH_SPEC(-17));
+  private readonly torchRight = this.borrowLight(TORCH_SPEC(17));
 
   private time = 0;
   private pulseAge = -1;
@@ -437,10 +447,6 @@ export class Dust extends Ambience {
     this.ceilingDust.renderOrder = 9;
 
     this.group.add(this.glow, this.motes, this.ceilingDust);
-    this.torchLeft.position.set(-17, 2.5, 3);
-    this.torchRight.position.set(17, 2.5, 3);
-    this.addLight(this.torchLeft);
-    this.addLight(this.torchRight);
   }
 
   /** Where each falling grain leaves the paths, and whether it is a veil (from a crack) rather than a speck or grit. */

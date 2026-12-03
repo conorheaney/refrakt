@@ -151,8 +151,13 @@ export class Rain extends Ambience {
     uColor: { value: new THREE.Color() },
     uOpacity: { value: OPACITY },
   };
-  /** Cold light from above for lightning: always in the scene, dark until a strike. */
-  private readonly lightning = new THREE.DirectionalLight(0xd8e6ff, 0);
+  /** Cold light from above for lightning, borrowed from the scene while this plays: dark until a strike. */
+  private readonly lightning = this.borrowLight({
+    kind: 'directional',
+    color: 0xd8e6ff,
+    intensity: 0,
+    position: [-8, 20, 14],
+  });
   private time = 0;
   /** How bright the current lightning flash is, 0 (none) to about 1. */
   flash = 0;
@@ -213,8 +218,6 @@ export class Rain extends Ambience {
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 10;
     this.group.add(this.lines);
-    this.lightning.position.set(-8, 20, 14);
-    this.addLight(this.lightning);
   }
 
   /** How many drops are falling (more for longer paths). */

@@ -26,9 +26,8 @@ export interface LaunchOptions {
    */
   readonly debugWisps: boolean;
   /**
-   * `?debugLights`: an experiment (review 003 P1). Only the level's own ambience keeps its lights switched on; the
-   * other ambiences' lights, dark but still shaded for every pixel, are switched off. Compare the debug readout's GPU
-   * time with and without it.
+   * `?debugLights`: the light rig's free slots (engine/render/LightRig.ts) are switched off rather than left dark, so
+   * the debug readout's GPU time with and without it shows what the lights no one is using cost (review 003 P1).
    */
   readonly debugLights: boolean;
 }

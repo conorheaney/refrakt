@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../../src/engine/audio/AudioEngine';
+import { LightRig } from '../../src/engine/render/LightRig';
 import { ParticleSystem } from '../../src/engine/render/ParticleSystem';
+import { AMBIENCE_LIGHTS } from '../../src/themes/scenery/lighting';
 import { CAMERA_HOME } from '../../src/gameplay/CameraRig';
 import { World } from '../../src/gameplay/World';
 import type { Ambience, AmbienceContext, AmbienceFrame } from '../../src/gameplay/ambience/Ambience';
@@ -22,8 +24,11 @@ export function ambienceHarness<K extends AmbienceKind>(kind: K) {
   const audio = new FakeAudio();
   const shakes: number[] = [];
   const state = { soundOn: true };
+  // Only the ambience's share of the scene's lights: an ambience that borrows more fails to start.
+  const lights = new LightRig(scene, AMBIENCE_LIGHTS);
   const ctx: AmbienceContext = {
     scene,
+    lights,
     camera,
     particles: new ParticleSystem(5000),
     audio: audio as unknown as AudioEngine,
@@ -44,7 +49,7 @@ export function ambienceHarness<K extends AmbienceKind>(kind: K) {
       each();
     }
   };
-  return { scene, camera, audio, shakes, state, ambience, world, frame, run };
+  return { ctx, scene, lights, camera, audio, shakes, state, ambience, world, frame, run };
 }
 
 /** Its usual settings, with these paths. */

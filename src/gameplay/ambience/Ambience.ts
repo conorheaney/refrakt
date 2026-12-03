@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import { roundedPath } from '../../engine/core/paths';
+import { LightLoan, type LightRig, type LightSpec } from '../../engine/render/LightRig';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { World } from '../World';
 import type { AmbiencePath, AmbienceSettings } from './settings';
@@ -24,6 +25,8 @@ import type { AmbienceInfo } from './ambiences';
 /** What the game view hands every ambience. */
 export interface AmbienceContext {
   readonly scene: THREE.Scene;
+  /** The scene's lights, which every ambience borrows from while it is the level's (Ambience.borrowLight). */
+  readonly lights: LightRig;
   /** The camera the scene is drawn with (particles are placed so they show on the paths from it). */
   readonly camera: THREE.Camera;
   /** The view's shared sparks, for splashes and spindrift. */
@@ -140,6 +143,7 @@ export abstract class Ambience {
     this.traced = settings.paths.map((path) => trace(path));
     this.total = this.traced.reduce((sum, t) => sum + t.lengths[t.lengths.length - 1], 0);
     this.group.visible = true;
+    for (const loan of this.loans) loan.lend(this.ctx.lights);
     this.ctx.audio?.want(Object.keys(this.samples));
     this.onStart(fresh);
   }
@@ -166,6 +170,7 @@ export abstract class Ambience {
       this.onSound(false);
     }
     this.onStop();
+    for (const loan of this.loans) loan.takeBack(this.ctx.lights);
   }
 
   /** The cycle's warning (the warningPulse event): its action follows in `seconds`. */
@@ -228,21 +233,23 @@ export abstract class Ambience {
     return { audio, now: ctx.currentTime };
   }
 
-  /** The lights it added (addLight). */
-  private readonly lights: THREE.Light[] = [];
-
-  /** Lights it adds stay in the scene for good (adding or removing lights recompiles every material). */
-  protected addLight(light: THREE.Light): void {
-    this.ctx.scene.add(light);
-    this.lights.push(light);
-  }
+  /** The lights it borrows (borrowLight), each holding one of the scene's slots while this is the level's ambience. */
+  private readonly loans: LightLoan[] = [];
 
   /**
-   * Switches its lights on or off. A light at intensity 0 is still shaded for every pixel; one switched off is not,
-   * but switching recompiles every material, so this is done only between levels (`?debugLights`, GameView).
+   * A light it uses while it is the level's ambience, set to `spec` when it starts (it sets the brightness from then
+   * on) and given back to the scene's LightRig, dark, when it stops. The most any one ambience borrows of each kind
+   * is the rig's ambience share (themes/scenery/lighting.ts, AMBIENCE_LIGHTS).
    */
-  showLights(on: boolean): void {
-    for (const light of this.lights) light.visible = on;
+  protected borrowLight(spec: LightSpec): LightLoan {
+    const loan = new LightLoan(spec);
+    this.loans.push(loan);
+    return loan;
+  }
+
+  /** The specs of the lights it borrows. */
+  get lightSpecs(): readonly LightSpec[] {
+    return this.loans.map((loan) => loan.spec);
   }
 
   /** Brightens the world's backdrop by `amount` (0: as painted). */

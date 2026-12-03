@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import * as THREE from 'three';
 import { Rain } from '../src/gameplay/ambience/rain/Rain';
 import { validateAmbience, withAmbienceOption } from '../src/gameplay/ambience/settings';
 import { DT, onLine, settings, ambienceHarness } from './support/ambience';
@@ -267,14 +266,4 @@ it('starts each new level calm: no storm, strikes or flash carried over, the loo
   run(20);
   expect(audio.samples.length).toBe(strikes);
   expect(ambience.storm).toBe(0);
-});
-
-it('switches its lightning light off and back on (?debugLights), and it stays in the scene', () => {
-  const { scene, ambience } = ambienceHarness('rain');
-  const lights = () => scene.children.filter((o): o is THREE.Light => o instanceof THREE.Light);
-  expect(lights().length).toBeGreaterThan(0);
-  ambience.showLights(false);
-  expect(lights().every((l) => !l.visible)).toBe(true);
-  ambience.showLights(true);
-  expect(lights().every((l) => l.visible)).toBe(true);
 });
