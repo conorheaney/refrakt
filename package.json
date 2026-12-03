@@ -21,6 +21,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "24.19.4",
     "@types/three": "^0.187.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",

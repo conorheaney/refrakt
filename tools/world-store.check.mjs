@@ -36,7 +36,7 @@ async function setup() {
 }
 const newRequest = (world) => ({ filename: null, revision: null, world });
 
-test("a new world's file is its name in lower case, without its key, numbered when taken", async () => {
+void test("a new world's file is its name in lower case, without its key, numbered when taken", async () => {
   const { store, world } = await setup();
   world.world.name = 'Outer Space: The Return!';
   const first = await store.save(newRequest(world));
@@ -51,7 +51,7 @@ test("a new world's file is its name in lower case, without its key, numbered wh
   assert.equal((await store.save(newRequest(nameless))).filename, 'world.json');
 });
 
-test('first save and overwrites always produce distinct timestamped backups outside game files', async () => {
+void test('first save and overwrites always produce distinct timestamped backups outside game files', async () => {
   const { root, store, world } = await setup();
   const first = await store.save(newRequest(world));
   assert.equal(first.complete, true);
@@ -70,7 +70,7 @@ test('first save and overwrites always produce distinct timestamped backups outs
   await assert.rejects(store.readGameFile('../world-backups/' + second.backup), /Invalid world filename/);
 });
 
-test('drafts remain loadable by the editor but disappear from the game index until completed', async () => {
+void test('drafts remain loadable by the editor but disappear from the game index until completed', async () => {
   const { store, world } = await setup();
   const rows = world.levels[0].rows;
   world.levels[0].rows = [];
@@ -86,7 +86,7 @@ test('drafts remain loadable by the editor but disappear from the game index unt
   assert.deepEqual(JSON.parse(await store.readGameFile('index.json')), []);
 });
 
-test('rejects stale simultaneous saves, external edits, malformed data and unsafe paths without overwriting', async () => {
+void test('rejects stale simultaneous saves, external edits, malformed data and unsafe paths without overwriting', async () => {
   const { root, store, world } = await setup();
   const first = await store.save(newRequest(world));
   const current = (await store.list()).worlds[0];
@@ -109,7 +109,7 @@ test('rejects stale simultaneous saves, external edits, malformed data and unsaf
   assert.equal(await readFile(target, 'utf8'), before + '\n');
 });
 
-test('backup creation failure stops the save before the world or manifest changes', async () => {
+void test('backup creation failure stops the save before the world or manifest changes', async () => {
   const { root, store, world } = await setup();
   await mkdir(path.join(root, 'public/worlds'), { recursive: true });
   await writeFile(path.join(root, 'public/worlds/index.json'), '[]\n');
@@ -119,7 +119,7 @@ test('backup creation failure stops the save before the world or manifest change
   assert.equal(await readFile(path.join(root, 'public/worlds/index.json'), 'utf8'), '[]\n');
 });
 
-test('HTTP API persists real world data and refuses cross-origin saves; backups cannot be fetched', async () => {
+void test('HTTP API persists real world data and refuses cross-origin saves; backups cannot be fetched', async () => {
   const { store, world } = await setup();
   const middleware = worldFileMiddleware(store);
   const server = httpServer((req, res) => {
@@ -153,7 +153,7 @@ test('HTTP API persists real world data and refuses cross-origin saves; backups 
   }
 });
 
-test('Vite dev and preview expose the project-world library without modifying it', async () => {
+void test('Vite dev and preview expose the project-world library without modifying it', async () => {
   const dev = await createServer({ server: { host: '127.0.0.1', port: 0 } });
   await dev.listen();
   try {
