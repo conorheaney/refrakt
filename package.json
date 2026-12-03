@@ -14,7 +14,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint --type-aware --deny-warnings",
-    "smoke": "node editor/browser-smoke.mjs",
+    "smoke": "node editor/browser-smoke.mjs && node tools/game-smoke.mjs",
+    "smoke:editor": "node editor/browser-smoke.mjs",
+    "smoke:game": "node tools/game-smoke.mjs",
     "verify": "prettier --check . && oxlint --type-aware --deny-warnings && tsc --noEmit && npm test && vite build --outDir .tmp/verify-dist --emptyOutDir --logLevel warn",
     "verify:desktop": "npm run verify && npm --prefix deploy run build && npm --prefix deploy run smoke"
   },

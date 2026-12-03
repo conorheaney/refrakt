@@ -1,0 +1,116 @@
+// Optional Windows browser smoke test of the game itself (npm run smoke runs it after the editor's): builds the game
+// into its own folder under .tmp/ (dist/ is never touched), serves it with the shipped worlds, and plays it in
+// headless Chrome or Edge (tools/smoke-browser.mjs). Covers the menus, settings, every world's first level
+// (power-up choice, start, HUD clock running), pause and resume, quitting to the menu, and an autopilot run that
+// scores. Fails on any uncaught page error.
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { openBrowser, serve, staticHandler } from './smoke-browser.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const artifacts = path.join(root, '.tmp', `game-smoke-${Date.now()}`);
+const dist = path.join(artifacts, 'dist');
+await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
+const { server, origin } = await serve(staticHandler(dist));
+const { send, evaluate, until, press, screenshot, close, errors } = await openBrowser(artifacts, {
+  width: 960,
+  height: 540,
+});
+
+/** The screen showing (menu, loadout, pause, ...), or null in play. */
+const screen = () => evaluate(`document.querySelector('[data-screen].visible')?.dataset.screen ?? null`);
+const showing = (name) => until(async () => (await screen()) === name, `${name} screen`);
+const click = (selector) =>
+  evaluate(
+    `(() => { const b = document.querySelector('[data-screen].visible ${selector}'); b.click(); return true; })()`,
+  );
+const ref = (name) => evaluate(`document.querySelector('[data-ref="${name}"]').textContent`);
+const seconds = async () => {
+  const [m, s] = (await ref('levelTime')).split(':').map(Number);
+  return m * 60 + s;
+};
+
+try {
+  await send('Page.navigate', { url: `${origin}/` });
+  await showing('menu');
+
+  // How to play, and back.
+  await click('[data-nav="howto"]');
+  await showing('howto');
+  assert.ok((await evaluate(`document.querySelectorAll('[data-ref="powerLegend"] li').length`)) > 0, 'power legend');
+  await click('[data-nav="back"]');
+  await showing('menu');
+
+  // Settings: a change is kept when the screen is opened again.
+  await click('[data-nav="settings"]');
+  await showing('settings');
+  await evaluate(
+    `(() => { const q = document.querySelector('[data-ref="quality"]'); q.value = 'medium'; q.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
+  await click('[data-nav="back"]');
+  await showing('menu');
+  await click('[data-nav="settings"]');
+  assert.equal(await evaluate(`document.querySelector('[data-ref="quality"]').value`), 'medium', 'quality kept');
+  await click('[data-nav="back"]');
+  await showing('menu');
+
+  // Every shipped world: pick it, choose power-ups, start level 1, and see the clock run.
+  const worlds = await evaluate(
+    `[...document.querySelectorAll('[data-ref="worldPick"] button')].map((b) => b.textContent)`,
+  );
+  assert.ok(worlds.length >= 7, `shipped worlds in the picker: ${worlds.join(', ')}`);
+  for (const [i, name] of worlds.entries()) {
+    await evaluate(`document.querySelector('[data-ref="worldPick"] [data-world-index="${i}"]').click()`);
+    await click('[data-action="play"]');
+    await showing('loadout');
+    assert.equal(await ref('loadoutLevel'), `${name} Level 1`);
+    // Nothing is picked on the first run (Start is off until three are); later runs keep the last picks.
+    const start = `document.querySelector('[data-ref="loadoutStart"]')`;
+    if (i === 0) {
+      assert.equal(await evaluate(`${start}.disabled`), true, 'Start off before three picks');
+      await evaluate(
+        `document.querySelectorAll('[data-ref="loadoutGrid"] button').forEach((b, i) => { if (i < 3) b.click(); })`,
+      );
+    }
+    assert.equal(await evaluate(`${start}.disabled`), false, `${name}: Start on with three picks`);
+    await click('[data-ref="loadoutStart"]');
+    await showing(null);
+    assert.equal((await ref('worldName')).toLowerCase(), name.toLowerCase(), 'HUD world name');
+    await until(async () => (await seconds()) >= 2, `${name}: level clock running`, 60000);
+    await press('Space', ' ');
+    await screenshot(path.join(artifacts, `world-${i + 1}.png`));
+
+    // Pause stops the clock; Resume carries on; quit from the pause screen goes back to the menu.
+    await press('KeyP', 'p');
+    await showing('pause');
+    const paused = await seconds();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(await seconds(), paused, `${name}: clock stopped while paused`);
+    await click('[data-action="resume"]');
+    await showing(null);
+    await until(async () => (await seconds()) > paused, `${name}: clock running after resume`, 60000);
+    await press('Escape');
+    await showing('pause');
+    await click('[data-action="menu"]');
+    await showing('menu');
+  }
+
+  // The attract-mode AI plays a real run and scores.
+  await send('Page.navigate', { url: `${origin}/?autopilot&level=1` });
+  await showing('menu');
+  await click('[data-action="play"]');
+  await showing(null);
+  await until(async () => Number((await ref('score')).replace(/\D/g, '')) > 0, 'autopilot scores', 90000);
+  await screenshot(path.join(artifacts, 'autopilot.png'));
+
+  assert.equal(errors.length, 0, JSON.stringify(errors));
+  console.log(
+    `PASS: game menus, settings, all ${worlds.length} worlds' first level (power-ups, start, clock, pause, resume, quit), autopilot scoring. Screenshots: ${artifacts}`,
+  );
+} finally {
+  await close();
+  server.closeAllConnections();
+  server.close();
+}

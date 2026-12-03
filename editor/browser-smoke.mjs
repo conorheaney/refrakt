@@ -1,28 +1,18 @@
 // Optional Windows browser smoke test: node editor/browser-smoke.mjs (npm run smoke). It builds the game into its own
 // folder under .tmp/, so the project's dist/ is never touched.
-// Uses installed Chrome/Edge and an isolated profile; no additional npm dependencies.
-import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+// Uses installed Chrome/Edge and an isolated profile (tools/smoke-browser.mjs); no additional npm dependencies.
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build, createServer as createViteServer } from 'vite';
 import { createWorldStore, worldFileMiddleware } from '../tools/world-store.mjs';
+import { openBrowser, serve, sleep, staticHandler } from '../tools/smoke-browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const artifacts = path.join(root, '.tmp', `editor-smoke-${Date.now()}`);
 const dist = path.join(artifacts, 'dist');
 await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
-const profile = path.join(artifacts, 'profile');
-await mkdir(profile, { recursive: true });
-const browserPath = [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-].find(existsSync);
-if (!browserPath) throw new Error('Install Chrome or Edge to run this optional smoke test.');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 const validator = await createViteServer({
   root,
   configFile: false,
@@ -37,105 +27,14 @@ const diskApi = worldFileMiddleware(store);
 // A separate world folder prevents smoke saves from touching the real campaigns.
 await mkdir(path.join(artifacts, 'public/worlds'), { recursive: true });
 await writeFile(path.join(artifacts, 'public/worlds/index.json'), '[]\n');
-const serveStatic = async (req, res) => {
-  try {
-    let url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    if (url.endsWith('/')) url += 'index.html';
-    const target = path.resolve(dist, '.' + url);
-    if (!target.startsWith(dist + path.sep)) throw new Error('Invalid path');
-    res.setHeader('Content-Type', mime[path.extname(target)] ?? 'application/octet-stream');
-    res.end(await readFile(target));
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-};
-const server = createServer((req, res) => {
+const serveStatic = staticHandler(dist);
+const { server, origin } = await serve((req, res) => {
   void diskApi(req, res, () => {
     void serveStatic(req, res);
   });
 });
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = spawn(
-  browserPath,
-  [
-    '--headless=new',
-    '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--window-size=1440,1100',
-    'about:blank',
-  ],
-  { windowsHide: true, stdio: 'ignore' },
-);
-let ws;
-const pending = new Map();
-const errors = [];
-let id = 0;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function until(fn, label, timeout = 30000) {
-  const start = Date.now();
-  while (Date.now() - start < timeout) {
-    try {
-      if (await fn()) return;
-    } catch {
-      /* wait for navigation/resource */
-    }
-    await sleep(200);
-  }
-  throw new Error(`Timed out: ${label}`);
-}
-function send(method, params = {}) {
-  return new Promise((resolve, reject) => {
-    const key = ++id;
-    const timeout = setTimeout(() => {
-      pending.delete(key);
-      reject(new Error(`CDP timeout: ${method}`));
-    }, 30000);
-    pending.set(key, {
-      resolve: (value) => {
-        clearTimeout(timeout);
-        resolve(value);
-      },
-      reject,
-    });
-    ws.send(JSON.stringify({ id: key, method, params }));
-  });
-}
-async function evaluate(expression) {
-  const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (result.exceptionDetails)
-    throw new Error(result.exceptionDetails.text + ': ' + result.exceptionDetails.exception?.description);
-  return result.result.value;
-}
-async function upload(selector, file) {
-  const { root: doc } = await send('DOM.getDocument');
-  const { nodeId } = await send('DOM.querySelector', { nodeId: doc.nodeId, selector });
-  await send('DOM.setFileInputFiles', { nodeId, files: [file] });
-}
+const { send, evaluate, until, upload, close, errors } = await openBrowser(artifacts);
 try {
-  await until(() => existsSync(path.join(profile, 'DevToolsActivePort')), 'browser startup');
-  const port = (await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0];
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  ws = new WebSocket(targets.find((target) => target.type === 'page').webSocketDebuggerUrl);
-  await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
-  ws.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    if (message.id) {
-      const entry = pending.get(message.id);
-      pending.delete(message.id);
-      if (message.error) entry?.reject(new Error(message.error.message));
-      else entry?.resolve(message.result);
-    } else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails);
-    else if (message.method === 'Page.javascriptDialogOpening')
-      void send('Page.handleJavaScriptDialog', { accept: true });
-  });
-  await send('Page.enable');
-  await send('Runtime.enable');
   await send('Page.navigate', { url: `${origin}/editor/` });
   await until(() => evaluate('document.querySelectorAll(".cell").length === 156'), 'editor loaded');
   assert.equal(await evaluate('document.querySelectorAll("#level-select option").length'), 10);
@@ -291,15 +190,7 @@ try {
     `PASS: painting, undo, upload, draft/ready save, reload, scarab nest and path editing, export-format import, original-game playtest, main-menu selection. Screenshots: ${artifacts}`,
   );
 } finally {
-  if (ws?.readyState === WebSocket.OPEN) {
-    try {
-      await send('Browser.close');
-    } catch {
-      /* browser may close before replying */
-    }
-    ws.close();
-  }
-  if (browser.exitCode === null) browser.kill();
+  await close();
   server.closeAllConnections();
   server.close();
 }
