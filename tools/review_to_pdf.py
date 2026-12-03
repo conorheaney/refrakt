@@ -51,6 +51,7 @@ p, li { orphans: 3; widows: 3; }
 ul, ol { padding-left: 20px; margin: 6px 0; }
 li { margin: 2px 0; }
 code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: var(--soft); padding: 1px 4px; border-radius: 3px; word-break: break-word; }
+img { display: block; max-width: 100%; margin: 10px 0; border: 1px solid var(--line); border-radius: 4px; break-inside: avoid; }
 pre { background: #f3f4f8; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; padding: 9px 12px; overflow: hidden; white-space: pre-wrap; break-inside: avoid; }
 pre code { background: none; padding: 0; font-size: 8.5pt; }
 table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9pt; break-inside: auto; }
@@ -95,7 +96,8 @@ def badges(match: re.Match) -> str:
     return f"<h3{attrs}>{inner}</h3>"
 
 
-def build_html(text: str) -> str:
+def build_html(text: str, base: str = "") -> str:
+    """`base`: the Markdown file's folder as a URL, so images it links to (`images/...`) resolve."""
     head, rest = text.split("\n---\n", 1)
 
     h1 = re.search(r"^# (.+)$", head, flags=re.M)
@@ -127,7 +129,8 @@ def build_html(text: str) -> str:
 
     meta = "".join(f"<b>{k}</b><span>{v}</span>" for k, v in fields.items())
     kicker = f"Code review · {project}" if project else "Code review"
-    return f"""<!doctype html><html><head><meta charset="utf-8"><title>{full_title}</title>
+    base_tag = f'<base href="{base}">' if base else ""
+    return f"""<!doctype html><html><head><meta charset="utf-8">{base_tag}<title>{full_title}</title>
 <style>{CSS}</style></head><body>
 <div class="cover">
   <div class="kicker">{kicker}</div>
@@ -159,7 +162,7 @@ def main() -> None:
 
     src = args.markdown_file.resolve()
     out = (args.out or src.with_suffix(".pdf")).resolve()
-    html = build_html(src.read_text(encoding="utf-8"))
+    html = build_html(src.read_text(encoding="utf-8"), src.parent.as_uri() + "/")
 
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "review.html"

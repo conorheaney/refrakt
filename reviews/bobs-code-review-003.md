@@ -212,7 +212,27 @@ Record the numbers in the tracker either way.
 
 **Why it matters:** This is not a frame problem today, but cost scales with segments × balls, and the authoring trend is towards more detailed areas. 002-P5's adaptive sampling was rightly declined because it would move the walls and break replays.
 
+Every step, for every ball, `sweep` loops over the whole wall and box-tests each segment against how far the ball can reach that step. On Jungle Ruins that is 1,406 tests to find the two or so segments the ball can actually touch:
+
+![Now: every segment of Jungle Ruins' wall is box-tested on every step](images/003-p2-now.svg)
+
 **Fix:** Keep the geometry exactly as it is and index it. At load, build a uniform x-grid of about 1-unit buckets, each holding the segment indices whose x-range overlaps it. `sweep` then tests only the buckets the swept box overlaps. This changes no collision result, so seeds still replay, and on these shapes it should cut box tests 5–10×.
+
+![Bob's fix: strips by x](images/003-p2-strips.svg)
+
+**Amended 2026-12-03 (measured, after the review): use a 1×1 grid, not strips by x.** Drawing the strips on Jungle Ruins shows their weak spot. A side wall runs up and down, so its whole height lands in the same one or two strips, and that is exactly where bounces happen. A grid split by height as well as x keeps only the bit of wall beside the ball:
+
+![Recommended: a 1×1 grid](images/003-p2-grid.svg)
+
+Box tests per ball per step, averaged over random positions inside each ball area, from the shipped worlds' real walls (ball reach at top speed). "Against a wall" means positions where at least one segment passes the box test, i.e. a bounce is possible.
+
+| World (segments) | Now | Strips by x: open / against a wall | 1×1 grid: open / against a wall |
+|---|---|---|---|
+| Jungle Ruins (1,406) | 1,406 | 76 / 143 | 7 / 35 |
+| Verdant Hollow (782) | 782 | 51 / 85 | 4 / 22 |
+| Outer Space (12) | 12 | 2.5 / 4.7 | 0.3 / 1.3 |
+
+The grid is the same idea one step further. At load, each segment is listed in every 1×1 square its bounding box covers, and `sweep` gathers the segments from the squares its reach box overlaps. A segment in two of those squares must be tested once, not twice: mark it with a per-sweep stamp, which allocates nothing. The walls do not move and the same segments pass the box test, so every collision result, and every replay, is unchanged.
 
 ### P3. Per-step `Object.values` in hazards that promise no per-step allocation — Low, effort S
 
