@@ -134,6 +134,48 @@ try {
     const nest = world.hazards?.find((h) => h.kind === 'scarabs');
     return nest?.path?.length === 2;
   }, 'scarab nest and its path saved');
+  // Lighting: add a light, drag it, turn it up, save; the world file has it where it was dropped.
+  await evaluate(
+    `{const i=document.querySelector("#intent");i.value="lighting";i.dispatchEvent(new Event("change"));
+     document.querySelector("#light-add").click();}`,
+  );
+  await until(async () => (await count('#light-layer .light-handle.chosen')) === 1, 'light added and chosen');
+  const dot = await evaluate(
+    '(() => { const r = document.querySelector("#light-layer .light-dot").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()',
+  );
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: dot.x,
+    y: dot.y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1,
+  });
+  for (let step = 1; step <= 5; step++)
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: dot.x + step * 30,
+      y: dot.y + step * 20,
+      button: 'left',
+      buttons: 1,
+    });
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: dot.x + 150,
+    y: dot.y + 100,
+    button: 'left',
+    buttons: 0,
+    clickCount: 1,
+  });
+  await evaluate(
+    `{const b=document.querySelector('#light-settings [data-key="brightness"]');b.value="250";b.dispatchEvent(new Event("input"));b.dispatchEvent(new Event("change"));
+     document.querySelector("#save").click();}`,
+  );
+  await until(async () => {
+    const light = (await store.list()).worlds[0].world.lighting?.lights?.[0];
+    return light?.brightness === 250 && light.x > 0 && light.y < 4;
+  }, 'placed light moved, brightened and saved');
+  await evaluate(`{const i=document.querySelector("#intent");i.value="hazard";i.dispatchEvent(new Event("change"));}`);
   const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   await writeFile(path.join(artifacts, 'editor.png'), Buffer.from(screenshot.data, 'base64'));
   await evaluate('document.querySelector("#test").click()');
@@ -187,7 +229,7 @@ try {
   );
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(
-    `PASS: painting, undo, upload, draft/ready save, reload, scarab nest and path editing, export-format import, original-game playtest, main-menu selection. Screenshots: ${artifacts}`,
+    `PASS: painting, undo, upload, draft/ready save, reload, scarab nest and path editing, placed light editing, export-format import, original-game playtest, main-menu selection. Screenshots: ${artifacts}`,
   );
 } finally {
   await close();

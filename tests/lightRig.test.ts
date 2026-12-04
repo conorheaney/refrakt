@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LightRig, type LightBudget } from '../src/engine/render/LightRig';
 import { AMBIENCE_TYPES } from '../src/gameplay/ambience/ambienceTypes';
-import { AMBIENCE_LIGHTS, BALL_LIGHT, LIGHT_BUDGET, STUDIO_LIGHTS } from '../src/themes/scenery/lighting';
+import { AMBIENCE_LIGHTS, BALL_LIGHT, LIGHT_BUDGET, STUDIO_LIGHTS } from '../src/gameplay/lighting';
 import { ambienceHarness, settings } from './support/ambience';
 import type { AmbienceKind } from '../src/gameplay/ambience/ambiences';
 
@@ -49,8 +49,8 @@ describe('the light rig', () => {
     expect(ball.visible).toBe(false);
   });
 
-  it('keeps the same lights as before the rig: 4 directional and 5 point (review 003 P1)', () => {
-    expect(LIGHT_BUDGET).toEqual({ point: 5, directional: 4 });
+  it('holds 4 directional and 8 point lights: the 5 before the rig (review 003 P1) and 3 for a world to place', () => {
+    expect(LIGHT_BUDGET).toEqual({ point: 8, directional: 4 });
   });
 });
 

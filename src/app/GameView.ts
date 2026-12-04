@@ -19,7 +19,7 @@ import {
   ShockwavePool,
 } from '../gameplay/entities/EntityViews';
 import { Environment } from '../themes/scenery/Environment';
-import { LIGHT_BUDGET } from '../themes/scenery/lighting';
+import { LIGHT_BUDGET } from '../gameplay/lighting';
 import { LightRig } from '../engine/render/LightRig';
 import { ParticleSystem } from '../engine/render/ParticleSystem';
 import type { Ambience, AmbienceFrame } from '../gameplay/ambience/Ambience';
@@ -101,7 +101,7 @@ export class GameView {
   ) {
     const scene = this.scene;
     const glow = createGlowTexture();
-    // Every light in the scene, made once (themes/scenery/lighting.ts): the environment and ambiences claim from it.
+    // Every light in the scene, made once (gameplay/lighting.ts): the environment and ambiences claim from it.
     const lights = new LightRig(scene, LIGHT_BUDGET, options.debugLights);
     this.env = new Environment(scene, gl, lights);
     const ambienceSound = options.ambienceSound ?? (() => true);
@@ -237,6 +237,7 @@ export class GameView {
       const campaign = world.campaign;
       this.showBackdrop(campaign.worldIndexOf(index));
       this.setAmbience(campaign.worldAt(index).ambience);
+      this.env.setLighting(campaign.worldAt(index).lighting);
       if (this.backdropOutline) {
         this.scene.remove(this.backdropOutline);
         this.backdropOutline.traverse((object) => {
@@ -404,6 +405,7 @@ export class GameView {
     if (refraktOn) light.color.setHSL(this.balls.refraktHue, 0.9, 0.6);
     else light.color.copy(this.ballLightFire);
 
+    this.env.update(realDt);
     if (this.ambience) {
       const frame = this.ambienceFrame;
       frame.realDt = realDt;

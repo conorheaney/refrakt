@@ -1,4 +1,5 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
+import type { WorldLighting } from '../../src/content/worldLighting';
 import type { LevelDef } from '../../src/content/levels';
 import type { MusicTrackId } from '../../src/content/musicTracks';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
@@ -129,6 +130,13 @@ export class EditorModel {
     this.snapshot();
     if (settings) this.data.ambience = structuredClone(settings);
     else delete this.data.ambience;
+  }
+
+  /** The world's own lighting (undefined: standard). */
+  commitLighting(lighting: WorldLighting | undefined): void {
+    this.snapshot();
+    if (lighting) this.data.lighting = structuredClone(lighting) as WorldLighting;
+    else delete this.data.lighting;
   }
 
   /** The world's placed hazards (snakes, icicles, scarab nests; undefined or empty: none). */

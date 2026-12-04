@@ -22,9 +22,19 @@ import type { EditorScene } from './Scene';
  * The editor's layers: one thing worked on at a time, with only its panel and overlays showing. The design menu
  * (main.ts) picks them: Level is 'level' (the level and its bricks), Arena is 'ball' or 'paddle' (edited here),
  * Ambience is 'ambience', and Hazard is the world's hazard's own layer ('snakes', 'icicles', 'scarabs') or, for one
- * placed nowhere (wisps) or none, 'hazard'. The others belong to their own editors.
+ * placed nowhere (wisps) or none, 'hazard'; Lighting is 'lighting'. The others belong to their own editors.
  */
-export const LAYERS = ['level', 'ball', 'paddle', 'snakes', 'icicles', 'scarabs', 'ambience', 'hazard'] as const;
+export const LAYERS = [
+  'level',
+  'ball',
+  'paddle',
+  'snakes',
+  'icicles',
+  'scarabs',
+  'ambience',
+  'hazard',
+  'lighting',
+] as const;
 const AREAS = ['ball', 'paddle'] as const;
 export type Mode = (typeof LAYERS)[number];
 const drawsArea = (mode: Mode): mode is 'ball' | 'paddle' => mode === 'ball' || mode === 'paddle';

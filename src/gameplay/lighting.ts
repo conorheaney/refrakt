@@ -1,10 +1,10 @@
-import type { LightBudget, LightKind, LightSpec } from '../../engine/render/LightRig';
-import { WALL_Z } from '../../gameplay/config';
+import type { LightBudget, LightKind, LightSpec } from '../engine/core/lightSpec';
+import { WALL_Z } from './config';
 
 /**
  * The scene's own lighting, the same in every world: a soft key light from above the camera, a warm key from the
  * left and a cool fill from the right, and a warm and a cool pool of light low either side. (Under them all, a faint
- * sky light: Environment.)
+ * sky light: themes/scenery/Environment.ts.)
  */
 export const STUDIO_LIGHTS = {
   /** High enough that its highlight on the bricks' upper facets lands above the brick field. */
@@ -31,6 +31,9 @@ export const BALL_LIGHT = {
  */
 export const AMBIENCE_LIGHTS: LightBudget = { point: 2, directional: 1 };
 
+/** Lights a world places itself (content/worldLighting.ts, set in the editor's Lighting mode): point lights. */
+export const WORLD_LIGHT_SLOTS = 3;
+
 function count(specs: readonly LightSpec[], kind: LightKind): number {
   return specs.filter((spec) => spec.kind === kind).length;
 }
@@ -38,11 +41,12 @@ function count(specs: readonly LightSpec[], kind: LightKind): number {
 const ALWAYS: readonly LightSpec[] = [...Object.values(STUDIO_LIGHTS), BALL_LIGHT];
 
 /**
- * Every light the scene holds (the LightRig's slots): the studio lights, the ball's, and the ambience's share. Every
+ * Every light the scene holds (the LightRig's slots): the studio lights, the ball's, the ambience's share and the
+ * world's placed lights. Every
  * lit material is shaded for each of these, lit or not, in every world, so this is what lighting costs; raise it
  * on purpose when a new light needs a slot. Measured in review 003 (P1): the ambience's three cost under 0.2 ms.
  */
 export const LIGHT_BUDGET: LightBudget = {
-  point: count(ALWAYS, 'point') + AMBIENCE_LIGHTS.point,
+  point: count(ALWAYS, 'point') + AMBIENCE_LIGHTS.point + WORLD_LIGHT_SLOTS,
   directional: count(ALWAYS, 'directional') + AMBIENCE_LIGHTS.directional,
 };

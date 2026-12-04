@@ -8,7 +8,7 @@
     <main id="arena" aria-label="Scene editor">
       <canvas id="scene" aria-label="Original Refrakt scene"></canvas>
       <div id="grid" role="group" aria-label="Brick layout, 13 columns and 12 rows"></div>
-      <svg id="areas" aria-label="Play area drawing surface"><g id="area-lines"></g><g id="area-handles"></g><g id="snake-layer"></g><g id="icicle-layer"></g><g id="scarab-layer"></g><g id="ambience-layer"></g></svg>
+      <svg id="areas" aria-label="Play area drawing surface"><g id="area-lines"></g><g id="area-handles"></g><g id="snake-layer"></g><g id="icicle-layer"></g><g id="scarab-layer"></g><g id="ambience-layer"></g><g id="light-layer"></g></svg>
     </main>
     <header class="hud-panel">
       <a class="brand" href="../">REFRAKT <span>WORLD EDITOR</span></a>
@@ -16,7 +16,7 @@
         <select id="library" aria-label="World" title="Saved worlds (where they are: beside Save world), most recently saved first"></select><button id="refresh-library" aria-label="Refresh the world list" title="Refresh the world list (picks up edits made outside the editor)">↻</button><button id="world-button" aria-haspopup="dialog" aria-label="World settings" title="World settings: name, background, music and ambience">⋯</button>
       </div>
       <div class="intent-picker" role="group" aria-label="Design">
-        <select id="intent" aria-label="What you are designing" title="What you are designing: the panel on the left shows its tools"><option value="level" selected>Level</option><option value="arena">Arena</option><option value="ambience">Ambience</option><option value="hazard">Hazard</option></select>
+        <select id="intent" aria-label="What you are designing" title="What you are designing: the panel on the left shows its tools"><option value="level" selected>Level</option><option value="arena">Arena</option><option value="ambience">Ambience</option><option value="hazard">Hazard</option><option value="lighting">Lighting</option></select>
       </div>
       <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><span id="save-place" class="save-place" hidden></span><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
@@ -104,6 +104,17 @@
         </div>
         <div id="ambience-footer" class="panel-footer" hidden><button id="ambience-more" aria-haspopup="dialog">Settings…</button></div>
       </div>
+    </section>
+    <section id="lighting-tools" class="hud-panel layer-panel" hidden>
+      <h2>Lighting</h2>
+      <h3>Placed lights</h3>
+      <p class="hint" id="lighting-summary"></p>
+      <div class="actions"><button id="light-add">Add light</button><button id="light-delete">Delete selected</button></div>
+      <div id="light-settings" class="control-rows"></div>
+      <h3>Studio lights</h3>
+      <p class="hint">The five lights every world shares, from above and either side. Change them here to set this world's mood.</p>
+      <div id="studio-settings" class="control-rows"></div>
+      <div class="actions"><button id="studio-reset">Reset to standard</button></div>
     </section>
     <div id="ambience-timeline" class="hud-panel cycle-timeline" role="img" aria-label="One ambience cycle" hidden></div>
     <div id="status-bar" class="hud-panel">

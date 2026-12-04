@@ -215,3 +215,17 @@ iframe { width: 100%; height: calc(100% - 60px); border: 0; }
 @media(max-width:1366px) { header.hud-panel { gap: 8px; } .world-picker select { width: 140px; } .intent-picker select { width: 118px; } }
 @media(max-width:1200px) { header.hud-panel { gap: 10px; padding: 0 10px; } .brand { font-size: 22px; } button { font-size: 18px; padding: 7px 10px; } .world-picker select { width: 140px; } .intent-picker select { width: 118px; } .layer-panel { width: 370px; } .settings-layout { grid-template-columns: 220px 1fr; } }
 @media(max-width:600px) { header.hud-panel { flex-wrap: wrap; height: auto; min-height: var(--bar-h); padding: 6px 8px; } header .brand span { display:none; } header .actions { gap:3px; } .layer-panel { top:120px; left:8px; max-height:calc(100vh - 200px); } #status-bar { left:8px; right:8px; } #dirty { display:none; } }
+/* Lighting mode (LightingEditor.ts): each placed light a dot in its colour, numbered, inside a dashed ring as far as
+   it reaches; the chosen one outlined. Only the dot takes the pointer. */
+.light-handle { cursor: grab; }
+.light-handle .light-reach { fill: none; stroke-width: 2; stroke-dasharray: 8 7; opacity: .6; pointer-events: none; }
+.light-handle .light-dot { stroke: #0b1420; stroke-width: 3; }
+.light-handle.chosen .light-dot { stroke: #fff; stroke-width: 4; }
+.light-handle.chosen .light-reach { opacity: .95; }
+.light-handle .light-label { fill: #0b1420; font: 700 14px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+/* The Lighting panel's settings: name on the left, control on the right, the value under the name. */
+#lighting-tools .setting { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 10px; margin: 6px 0; font-size: 17px; }
+#lighting-tools .setting small { display: block; font-size: 14px; color: #8ea8ba; }
+#lighting-tools .setting input[type=range] { width: 100%; }
+#lighting-tools .setting input[type=color] { justify-self: start; }
+#lighting-tools .setting input[type=checkbox] { justify-self: start; width: 22px; height: 22px; accent-color: #a5e7de; }

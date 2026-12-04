@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { LightRig } from '../../engine/render/LightRig';
-import { BALL_LIGHT, STUDIO_LIGHTS } from './lighting';
+import { BALL_LIGHT, STUDIO_LIGHTS } from '../../gameplay/lighting';
+import { studioSetting, WORLD_LIGHT_Z, type StudioLightId, type WorldLighting } from '../../content/worldLighting';
+
+/** A placed light that flickers: its steady brightness and where in its flicker it is. */
+interface Flame {
+  readonly light: THREE.PointLight;
+  readonly brightness: number;
+  readonly phase: number;
+}
 
 /** A small emissive "studio" used to bake the reflection environment: warm left, cool right, softbox above. */
 function createStudioEnvScene(): THREE.Scene {
@@ -41,9 +49,10 @@ function createStudioEnvScene(): THREE.Scene {
 }
 
 /**
- * Everything around the playfield that every world shares: the lights (the studio lights and the ball's, claimed
- * from the scene's LightRig: see lighting.ts), the reflection environment the bricks, ball and paddle mirror, and
- * the world's scenery, which is its uploaded background image (a plain dark backdrop until one is set).
+ * Everything around the playfield: the lights (the studio lights and the ball's, claimed from the scene's LightRig:
+ * see gameplay/lighting.ts, and the world's own lighting: setLighting), the reflection environment the bricks, ball and
+ * paddle mirror, and the world's scenery, which is its uploaded background image (a plain dark backdrop until one
+ * is set).
  */
 export class Environment {
   readonly ballLight: THREE.PointLight;
@@ -51,11 +60,16 @@ export class Environment {
   private uploadedBackground: THREE.Texture | null = null;
   private backdropAspect = 16 / 9;
   private readonly background = new THREE.Color(0x05070d);
+  private readonly studio = new Map<StudioLightId, THREE.PointLight | THREE.DirectionalLight>();
+  /** The world's placed lights, holding rig slots while it is the level's world. */
+  private placed: THREE.PointLight[] = [];
+  private flames: Flame[] = [];
+  private time = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
     renderer: THREE.WebGLRenderer,
-    rig: LightRig,
+    private readonly rig: LightRig,
   ) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = createStudioEnvScene();
@@ -71,8 +85,56 @@ export class Environment {
     scene.background = this.background;
     // A faint sky light under everything, cool from above and warm from below; the rest are the rig's.
     scene.add(new THREE.HemisphereLight(0xc8d4ea, 0x3a332e, 0.22));
-    for (const spec of Object.values(STUDIO_LIGHTS)) rig.claim(spec);
+    for (const [id, spec] of Object.entries(STUDIO_LIGHTS) as [StudioLightId, (typeof STUDIO_LIGHTS)[StudioLightId]][])
+      this.studio.set(id, rig.claim(spec));
     this.ballLight = rig.claim(BALL_LIGHT);
+  }
+
+  /**
+   * The world's own lighting (undefined: standard): its studio lights' colours and brightness, and its placed lights,
+   * which claim rig slots (given back when the next world has fewer). Called as each level loads.
+   */
+  setLighting(lighting: WorldLighting | undefined): void {
+    for (const [id, light] of this.studio) {
+      light.color.set(studioSetting(lighting, `${id}Color`) as string);
+      light.intensity = STUDIO_LIGHTS[id].intensity * (studioSetting(lighting, `${id}Brightness`) as number);
+    }
+    const wanted = lighting?.lights ?? [];
+    while (this.placed.length > wanted.length) this.rig.release(this.placed.pop()!);
+    this.flames = [];
+    wanted.forEach((spec, i) => {
+      const settings = {
+        kind: 'point',
+        color: spec.color,
+        intensity: spec.brightness,
+        position: [spec.x, spec.y, WORLD_LIGHT_Z],
+        distance: spec.reach,
+        decay: 2,
+      } as const;
+      let light = this.placed[i];
+      if (light) {
+        light.color.set(spec.color);
+        light.intensity = spec.brightness;
+        light.position.set(spec.x, spec.y, WORLD_LIGHT_Z);
+        light.distance = spec.reach;
+      } else this.placed.push((light = this.rig.claim(settings)));
+      if (spec.flicker) this.flames.push({ light, brightness: spec.brightness, phase: i * 2.4 });
+    });
+  }
+
+  /** Each frame: flickers the placed lights that flicker. */
+  update(dt: number): void {
+    if (!this.flames.length) return;
+    this.time += dt;
+    const t = this.time;
+    for (const { light, brightness, phase } of this.flames) {
+      // Three unrelated wobbles: a slow sway, a quicker flutter and a fast crackle, never below about two thirds.
+      const wobble =
+        0.5 * Math.sin(t * 2.3 + phase) +
+        0.3 * Math.sin(t * 7.9 + phase * 1.7) +
+        0.2 * Math.sin(t * 17.3 + phase * 3.1);
+      light.intensity = brightness * (0.85 + 0.15 * wobble);
+    }
   }
 
   /** The world's uploaded background image, drawn behind everything (null for the plain dark backdrop). */

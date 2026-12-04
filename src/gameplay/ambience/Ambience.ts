@@ -239,7 +239,7 @@ export abstract class Ambience {
   /**
    * A light it uses while it is the level's ambience, set to `spec` when it starts (it sets the brightness from then
    * on) and given back to the scene's LightRig, dark, when it stops. The most any one ambience borrows of each kind
-   * is the rig's ambience share (themes/scenery/lighting.ts, AMBIENCE_LIGHTS).
+   * is the rig's ambience share (gameplay/lighting.ts, AMBIENCE_LIGHTS).
    */
   protected borrowLight(spec: LightSpec): LightLoan {
     const loan = new LightLoan(spec);

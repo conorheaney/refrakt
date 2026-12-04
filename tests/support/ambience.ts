@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AudioEngine } from '../../src/engine/audio/AudioEngine';
 import { LightRig } from '../../src/engine/render/LightRig';
 import { ParticleSystem } from '../../src/engine/render/ParticleSystem';
-import { AMBIENCE_LIGHTS } from '../../src/themes/scenery/lighting';
+import { AMBIENCE_LIGHTS } from '../../src/gameplay/lighting';
 import { CAMERA_HOME } from '../../src/gameplay/CameraRig';
 import { World } from '../../src/gameplay/World';
 import type { Ambience, AmbienceContext, AmbienceFrame } from '../../src/gameplay/ambience/Ambience';

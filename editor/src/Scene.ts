@@ -27,6 +27,11 @@ export class EditorScene {
   private data: AuthoredWorld;
   private level = 0;
   private loaded = false;
+  /**
+   * Show the level's bricks as the game draws them, lit (Lighting mode). Otherwise the editor draws them itself on a
+   * flat grid over the scene (layoutGrid in main.ts) and leaves the game's out.
+   */
+  showBricks = false;
   onLayout: () => void = () => {};
   onError: (message: string) => void = () => {};
 
@@ -84,8 +89,8 @@ export class EditorScene {
     this.world.time = 0;
     this.world.loadLevel(this.index * STAGES_PER_WORLD + this.level);
     // The editor draws the bricks itself on a flat, axis-aligned grid over the scene (see layoutGrid in
-    // main.ts), so the camera's perspective view of the bricks is left out here.
-    for (const brick of this.world.bricks) brick.alive = false;
+    // main.ts), so the camera's perspective view of the bricks is left out here, except while lighting is designed.
+    if (!this.showBricks) for (const brick of this.world.bricks) brick.alive = false;
     // Snakes the cycle slides in start a level out of sight; the editor always shows them in their resting pose.
     for (const snake of this.world.snakes.items) snake.presence = snake.pPresence = 1;
     this.world.time = 10;

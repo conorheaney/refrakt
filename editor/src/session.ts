@@ -1,6 +1,6 @@
-/** What is being designed (the design menu): the level's bricks, the play areas, the ambience or the hazard. */
-export type Intent = 'level' | 'arena' | 'ambience' | 'hazard';
-export const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard'];
+/** What is being designed (the design menu): the level's bricks, the play areas, the ambience, the hazard or the lighting. */
+export type Intent = 'level' | 'arena' | 'ambience' | 'hazard' | 'lighting';
+export const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard', 'lighting'];
 
 /**
  * What was being worked on when the editor was last open (this browser): the world (by its file), the level, the

@@ -1,4 +1,5 @@
 import type { MusicTrackId } from './musicTracks';
+import type { WorldLighting } from './worldLighting';
 import type { BallArea, PolygonArea } from '../gameplay/arena/playAreas';
 import type { HazardCues, HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
@@ -28,6 +29,8 @@ export interface WorldEntry {
   readonly background?: string;
   /** The air of the world (gameplay/ambience/settings.ts): snow, rain, dust, fog. Absent means clear. */
   readonly ambience?: AmbienceSettings;
+  /** The world's own lighting (content/worldLighting.ts). Absent: the standard studio lights only. */
+  readonly lighting?: WorldLighting;
 }
 
 export interface WorldExtras {
@@ -35,6 +38,7 @@ export interface WorldExtras {
   readonly hazardCues?: HazardCues;
   readonly background?: string;
   readonly ambience?: AmbienceSettings;
+  readonly lighting?: WorldLighting;
 }
 
 /**
@@ -61,6 +65,7 @@ export function worldEntry(
     ...(extras.hazardCues ? { hazardCues: extras.hazardCues } : {}),
     ...(extras.background ? { background: extras.background } : {}),
     ...(extras.ambience ? { ambience: extras.ambience } : {}),
+    ...(extras.lighting ? { lighting: extras.lighting } : {}),
   };
 }
 

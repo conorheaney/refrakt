@@ -1,4 +1,5 @@
 import { isMusicTrack } from './musicTracks';
+import { validateLighting, type WorldLighting } from './worldLighting';
 import { FIELD, GRID, PADDLE } from '../gameplay/config';
 import {
   defaultBallArea,
@@ -48,6 +49,8 @@ export interface AuthoredWorld {
   hazardCues?: HazardCues;
   /** The air of the world (gameplay/ambience/settings.ts): snow, rain, dust, fog. Absent means clear. */
   ambience?: AmbienceSettings;
+  /** The world's own lighting (content/worldLighting.ts): its mood and placed lights. Absent: standard. */
+  lighting?: WorldLighting;
 }
 
 export const LIBRARY_KEY = 'refrakt.authored-worlds';
@@ -170,6 +173,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
     hazards,
     hazardCues: Object.keys(hazardCues).length ? hazardCues : undefined,
     ambience,
+    lighting: validateLighting(data.lighting),
   });
 }
 
@@ -252,7 +256,13 @@ export function authoredEntry(data: AuthoredWorld, firstLevel = 0): WorldEntry {
     data.world,
     data.levels,
     { ball, paddle },
-    { hazards: data.hazards, hazardCues: data.hazardCues, background: data.backgroundImage, ambience: data.ambience },
+    {
+      hazards: data.hazards,
+      hazardCues: data.hazardCues,
+      background: data.backgroundImage,
+      ambience: data.ambience,
+      lighting: data.lighting,
+    },
     firstLevel,
   );
 }

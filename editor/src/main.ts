@@ -15,6 +15,8 @@ import { SnakeEditor } from './SnakeEditor';
 import { IcicleEditor } from './IcicleEditor';
 import { ScarabEditor } from './ScarabEditor';
 import { AmbienceEditor } from './AmbienceEditor';
+import { LightingEditor } from './LightingEditor';
+import type { WorldLighting } from '../../src/content/worldLighting';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { HazardDef } from '../../src/gameplay/hazards/hazards';
 import { HazardChoice, hazardLayer, type HazardParts } from './HazardChoice';
@@ -64,6 +66,7 @@ let snakes: SnakeEditor | undefined;
 let icicles: IcicleEditor | undefined;
 let scarabs: ScarabEditor | undefined;
 let ambience: AmbienceEditor | undefined;
+let lighting: LightingEditor | undefined;
 let hazardChoice: HazardChoice | undefined;
 const paletteButtons: HTMLButtonElement[] = [];
 /** Which play area Arena shows. */
@@ -183,6 +186,7 @@ function layoutGrid(): void {
 }
 function refreshLayers(): void {
   areas?.refresh();
+  lighting?.refresh();
   snakes?.refresh();
   icicles?.refresh();
   scarabs?.refresh();
@@ -198,6 +202,16 @@ function commitAmbience(settings: AmbienceSettings | undefined, message: string)
 /** Shows ambience mid-edit in the scene without touching the world or its undo history. */
 function previewAmbience(settings: AmbienceSettings | undefined): void {
   scene?.sync({ ...model.data, ambience: settings }, model.selected);
+}
+/** Sets the world's own lighting (undefined: standard), with undo. */
+function commitLighting(settings: WorldLighting | undefined, message: string): void {
+  model.commitLighting(settings);
+  render();
+  status(message);
+}
+/** Shows lighting mid-edit in the scene without touching the world or its undo history. */
+function previewLighting(settings: WorldLighting | undefined): void {
+  scene?.sync({ ...model.data, lighting: settings }, model.selected);
 }
 /** Replaces the world's hazards (snakes, icicles, scarab nests; undefined: none), with undo. */
 function commitHazards(hazards: HazardDef[] | undefined): void {
@@ -666,6 +680,7 @@ hazardChoice = new HazardChoice(
   },
 );
 ambience = new AmbienceEditor(scene, () => model.data, commitAmbience, previewAmbience, status);
+lighting = new LightingEditor(scene, () => model.data, commitLighting, previewLighting, status);
 areas.onModeChange = () => {
   if (areas.mode === 'ball' || areas.mode === 'paddle') arenaMode = areas.mode;
   refreshLayers();
@@ -676,11 +691,16 @@ areas.onModeChange = () => {
 /**
  * What is being designed (the menu between the world and the level): its panel shows on the left, and the scene
  * takes the pointer for its layer. Level paints the level's bricks; Arena shapes the ball and paddle areas (the
- * last one used); Ambience draws the ambience's lines; Hazard sets what sets off the world's hazard and places it.
+ * last one used); Ambience draws the ambience's lines; Hazard sets what sets off the world's hazard and places it;
+ * Lighting places the world's lights and sets its mood, over the level's bricks as the game lights them.
  */
 function setIntent(intent: Intent): void {
   el<HTMLSelectElement>('intent').value = intent;
   document.body.dataset.intent = intent;
+  if (scene && scene.showBricks !== (intent === 'lighting')) {
+    scene.showBricks = intent === 'lighting';
+    scene.sync(model.data, model.selected);
+  }
   const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(model.data.hazard) : intent;
   areas?.setMode(mode);
   saveSession();
