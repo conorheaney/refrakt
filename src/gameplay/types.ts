@@ -1,9 +1,9 @@
 import type { Poolable } from '../engine/core/Pool';
 
 export enum BrickKind {
-  Normal = 0,
-  Tough = 1,
-  Armored = 2,
+  Glass = 0,
+  Ceramic = 1,
+  Armoured = 2,
   Steel = 3,
   Explosive = 4,
   Prism = 5,
@@ -40,6 +40,8 @@ export interface Brick {
   x: number;
   y: number;
   kind: BrickKind;
+  /** A glass brick's colour (index into GLASS_COLOURS); -1: by its row (glassColourByRow). */
+  color: number;
   hp: number;
   maxHp: number;
   alive: boolean;

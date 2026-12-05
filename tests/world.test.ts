@@ -575,8 +575,8 @@ describe('World', () => {
   });
 
   describe('refrakt', () => {
-    /** Clears the board but for an armored target with tough bricks either side, and the ball fired straight up at it. */
-    function setup(refrakt: boolean, targetKind = BrickKind.Armored) {
+    /** Clears the board but for an armoured target with ceramic bricks either side, and the ball fired straight up at it. */
+    function setup(refrakt: boolean, targetKind = BrickKind.Armoured) {
       const world = new World(CLASSIC);
       world.newGame(5);
       world.step(SIM.step, { targetX: null, axis: 0, action: true }); // launch
@@ -585,12 +585,12 @@ describe('World', () => {
       const col = Math.floor(GRID.cols / 2);
       const at = (c: number) => world.bricks[row * GRID.cols + c];
       const target = at(col);
-      const hp = targetKind === BrickKind.Armored ? 3 : 1;
+      const hp = targetKind === BrickKind.Armoured ? 3 : 1;
       Object.assign(target, { alive: true, solid: true, kind: targetKind, hp, maxHp: hp, fuse: 0 });
       for (const c of [col - 1, col + 1])
-        Object.assign(at(c), { alive: true, solid: true, kind: BrickKind.Tough, hp: 2, maxHp: 2, fuse: 0 });
+        Object.assign(at(c), { alive: true, solid: true, kind: BrickKind.Ceramic, hp: 2, maxHp: 2, fuse: 0 });
       // A far-off brick keeps the level from clearing.
-      Object.assign(world.bricks[0], { alive: true, solid: true, kind: BrickKind.Normal, hp: 1, maxHp: 1, fuse: 0 });
+      Object.assign(world.bricks[0], { alive: true, solid: true, kind: BrickKind.Glass, hp: 1, maxHp: 1, fuse: 0 });
       const ball = world.balls.items.find((b) => b.active)!;
       Object.assign(ball, {
         x: target.x,

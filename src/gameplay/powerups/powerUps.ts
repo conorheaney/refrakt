@@ -95,7 +95,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xff8a2b,
     duration: FIRE,
     weight: 10,
-    description: `The ball smashes straight through bricks (not gunmetal) for ${secs(FIRE)}.`,
+    description: `The ball smashes straight through bricks (not Steel) for ${secs(FIRE)}.`,
     modifiers: { pierce: true },
   },
   [PowerUpKind.Magnet]: {

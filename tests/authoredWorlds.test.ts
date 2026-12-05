@@ -50,7 +50,7 @@ describe('authored world files and persistence', () => {
     const data = createWorld('roundtrip');
     data.world = { ...data.world, name: 'My forest', music: 'forest' };
     data.levels = structuredClone(LEVELS.slice(10, 20));
-    data.levels[0] = { name: 'All kinds', rows: ['123SXPG......'] };
+    data.levels[0] = { name: 'All kinds', rows: ['123SXPGroygbi', 'v............'] };
     data.backgroundImage = 'data:image/jpeg;base64,YQ==';
     const builtin = JSON.stringify(LEVELS);
     saveWorld(storage, data);

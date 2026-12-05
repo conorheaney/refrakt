@@ -20,7 +20,7 @@ The editor shows the level in the real game scene (scenery, camera, bricks, ball
 6. Every save backs up the previous file with the current UTC date/time and a unique suffix in `world-backups/`. A first save backs up the newly created world. A matching index backup preserves its old game-list membership. Backups never appear in the editor's library or game's world picker and are not copied into production builds. If a backup fails, the save is aborted. Changes made by another editor or an external program cause a conflict instead of being overwritten: export your pending edits, refresh the list, and reload the world.
 7. **Export JSON** downloads a portable copy, including the uploaded image. **Import** validates and opens a new copy with a new key; save it to add a new world to the game folder. Loading an existing game world preserves its identity.
 
-`WorldDef`, `LevelDef` and the `.123SXPG` row alphabet are unchanged. The envelope
+`WorldDef` and `LevelDef` are unchanged; a level row is one character per brick: `.123SXPG`, plus `roygbiv` for glass in one colour of the rainbow (`1` is glass coloured by row). The envelope
 also carries the embedded background, the play areas, hazards and the ambience.
 Settings older files may still contain (a Space/Forest scene, its arena sizes, a
 campaign `replaces` slot, level hues, bosses) are dropped when a world is loaded.

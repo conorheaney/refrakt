@@ -359,7 +359,7 @@ export const PHASE_BRICK = {
 
 /**
  * Refrakt: breaking a Prism brick turns the ball into spinning prismatic light, which shatters any brick
- * (not gunmetal) in one hit and splashes onto the bricks beside it.
+ * (not steel) in one hit and splashes onto the bricks beside it.
  */
 export const REFRAKT = {
   /** Seconds it lasts. */
@@ -378,9 +378,9 @@ export const EXPLOSION = {
 } as const;
 
 export const BRICK_HP: Readonly<Record<BrickKind, number>> = {
-  [BrickKind.Normal]: 1,
-  [BrickKind.Tough]: 2,
-  [BrickKind.Armored]: 3,
+  [BrickKind.Glass]: 1,
+  [BrickKind.Ceramic]: 2,
+  [BrickKind.Armoured]: 3,
   [BrickKind.Steel]: 1,
   [BrickKind.Explosive]: 1,
   [BrickKind.Prism]: 1,
@@ -388,9 +388,9 @@ export const BRICK_HP: Readonly<Record<BrickKind, number>> = {
 };
 
 export const BRICK_POINTS: Readonly<Record<BrickKind, number>> = {
-  [BrickKind.Normal]: 50,
-  [BrickKind.Tough]: 100,
-  [BrickKind.Armored]: 160,
+  [BrickKind.Glass]: 50,
+  [BrickKind.Ceramic]: 100,
+  [BrickKind.Armoured]: 160,
   [BrickKind.Steel]: 200,
   [BrickKind.Explosive]: 80,
   [BrickKind.Prism]: 120,
@@ -407,5 +407,21 @@ export const POWERUP_SCORE = 250;
 /** Number of power-up kinds the player picks before each level; only those can drop that level. */
 export const LOADOUT_SIZE = 3;
 
-/** Glass tints for normal bricks, cycled by row (sRGB hex): amber, rose, sapphire. */
-export const ROW_PALETTE: readonly number[] = [0xff8424, 0xff4f9e, 0x2f84ff];
+/**
+ * The colours of glass bricks, the rainbow in order: each saved in a level's rows as its letter
+ * (content/levels.ts), `hex` in sRGB. A glass brick saved without a colour (`1`) takes them by row, top first.
+ */
+export const GLASS_COLOURS = [
+  { letter: 'r', name: 'Red', hex: 0xff2a3a },
+  { letter: 'o', name: 'Orange', hex: 0xff8424 },
+  { letter: 'y', name: 'Yellow', hex: 0xffd21f },
+  { letter: 'g', name: 'Green', hex: 0x2fd45a },
+  { letter: 'b', name: 'Blue', hex: 0x2f84ff },
+  { letter: 'i', name: 'Indigo', hex: 0x4b3cff },
+  { letter: 'v', name: 'Violet', hex: 0xb44cff },
+] as const;
+
+/** The colour (index into GLASS_COLOURS) of a glass brick in `row` saved without one: the rainbow, row by row. */
+export function glassColourByRow(row: number): number {
+  return row % GLASS_COLOURS.length;
+}

@@ -132,12 +132,12 @@ const TEMPLATE = /* html */ `
       <p>Every brick broken without touching the paddle builds your combo. Every ${PLAYER.comboStep} hits raises the multiplier, up to x${PLAYER.maxMultiplier}.</p>
       <h3>Bricks</h3>
       <ul class="legend">
-        <li><i style="--c:linear-gradient(135deg,#ffb36b,#ff4f9e 50%,#2f84ff)"></i>Glass &mdash; one hit</li>
-        <li><i style="--c:#25272d"></i>Charcoal glass &mdash; two hits, cracks first</li>
-        <li><i style="--c:#8a55ff" class="framed"></i>Framed veined glass &mdash; three hits</li>
-        <li><i style="--c:#4a525f"></i>Gunmetal &mdash; only explosions break it</li>
-        <li><i style="--c:#ff3a0c"></i>Volatile &mdash; chain explosions</li>
-        <li><i style="--c:#ffa51f"></i>Gold star &mdash; Refrakt: the ball shatters glass</li>
+        <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
+        <li><i style="--c:#c8693c"></i>Ceramic &mdash; two hits, cracks first</li>
+        <li><i style="--c:#dfe4ee" class="armoured"></i>Armoured &mdash; three hits</li>
+        <li><i style="--c:#4a525f"></i>Steel &mdash; only explosions break it</li>
+        <li><i style="--c:#ff3a0c"></i>Explosive &mdash; chain explosions</li>
+        <li><i style="--c:#ffa51f"></i>Prism &mdash; Refrakt: shatters all but Steel</li>
         <li><i style="--c:#a58cff;opacity:.6"></i>Phase &mdash; flickers in and out</li>
       </ul>
     </div>

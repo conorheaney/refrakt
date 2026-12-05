@@ -24,7 +24,8 @@ export class BrickField {
           row,
           x: (col - (GRID.cols - 1) / 2) * grid.cellW,
           y: grid.topY - row * grid.cellH,
-          kind: BrickKind.Normal,
+          kind: BrickKind.Glass,
+          color: -1,
           hp: 0,
           maxHp: 1,
           alive: false,
@@ -47,7 +48,7 @@ export class BrickField {
     this.remaining = 0;
     for (const cell of cells) {
       const brick = this.bricks[cell.row * GRID.cols + cell.col];
-      this.revive(brick, cell.kind, time + 0.15 + cell.row * 0.045 + cell.col * 0.02);
+      this.revive(brick, cell.kind, time + 0.15 + cell.row * 0.045 + cell.col * 0.02, cell.color ?? -1);
     }
     this.total = this.remaining;
   }
@@ -68,8 +69,10 @@ export class BrickField {
     return b;
   }
 
-  revive(brick: Brick, kind: BrickKind, spawnTime: number): void {
+  /** `color`: a glass brick's colour (index into GLASS_COLOURS; -1: by its row). */
+  revive(brick: Brick, kind: BrickKind, spawnTime: number, color = -1): void {
     brick.kind = kind;
+    brick.color = color;
     brick.hp = brick.maxHp = BRICK_HP[kind];
     brick.alive = true;
     brick.solid = true;

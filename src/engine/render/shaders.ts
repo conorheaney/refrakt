@@ -5,7 +5,7 @@ export interface SurfaceFx {
   glow: number;
   /** Fresnel rim gain applied to the instance colour ("bright glass edges"). */
   rim: number;
-  /** Face emblem: 0 none, 1 four-point star, 2 volatile burst, 3 rivets. */
+  /** Face emblem: 0 none, 1 four-point star, 2 explosive burst, 3 rivets. */
   emblem?: number;
   /** Whether per-instance crack / heat data (`aFx`) is read. */
   instanceFx?: boolean;

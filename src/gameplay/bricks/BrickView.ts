@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRID, PHASE_BRICK, ROW_PALETTE, WALL_Z } from '../config';
+import { GLASS_COLOURS, glassColourByRow, GRID, PHASE_BRICK, WALL_Z } from '../config';
 import { clamp, easeOutCubic } from '../../engine/core/math';
 import { BRICK_KIND_COUNT, BrickKind, type Brick } from '../types';
 import type { World } from '../World';
@@ -52,19 +52,22 @@ function phaseGhost(b: Brick, time: number): number {
   return smooth01(u / PHASE_FADE) * smooth01((ghostTime - u) / PHASE_FADE);
 }
 
-/** The framed bricks' violet glass, with one fine vein (shaders.ts STONE_GLSL). */
-function veinedGlass(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
+/** Armoured bricks' glass face, with one fine vein (shaders.ts STONE_GLSL), set in a metal frame. */
+function armouredGlass(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
   return glass(shape, { glow: 0.55, rim: 1.9, stone: true }, 0.94, time);
 }
 
-/** The two-hit bricks: smoky charcoal glass, dark and glossy, lit mostly by its reflections and rims. */
-function charcoalGlass(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
-  const m = glass(shape, { glow: 0.22, rim: 2.6 }, 0.97, time);
-  m.color.setHex(0x141518);
-  m.roughness = 0.04;
-  m.clearcoatRoughness = 0.02;
-  m.envMapIntensity = 1.35;
-  m.specularIntensity = 1;
+/**
+ * Ceramic bricks: glazed terracotta, opaque, a soft clay body under a glossy glaze that catches the light; it
+ * cracks as it is hit, like the others.
+ */
+function glazedCeramic(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
+  const m = glass(shape, { glow: 0.06, rim: 1.1 }, 1, time);
+  m.color.setHex(0xa8a8a8);
+  m.roughness = 0.5;
+  m.clearcoat = 1;
+  m.clearcoatRoughness = 0.06;
+  m.envMapIntensity = 0.75;
   return m;
 }
 
@@ -94,9 +97,9 @@ function metal(shape: BrickShape, color: number, roughness: number, emblem = 0):
  * wall). Instance matrices, colours and the `aFx` data (damage cracks, heat,
  * seed) are written straight into the GPU buffers each frame.
  *
- * Families: normal = tinted glass, tough = glossy charcoal glass,
- * armored = finely veined violet glass in a violet metal frame, steel = riveted gunmetal, explosive = hot glass with a burst
- * emblem, prism = gold glass with a star, phase = ghosted lavender glass.
+ * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed terracotta, armoured = finely veined silver glass
+ * in a silver metal frame, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
+ * with a star, phase = ghosted lavender glass.
  */
 export class BrickView {
   private readonly meshes: THREE.InstancedMesh[] = [];
@@ -107,30 +110,33 @@ export class BrickView {
   private readonly tmp = new THREE.Color();
   private readonly glowMesh: THREE.InstancedMesh;
   private readonly time = { value: 0 };
-  private readonly charcoalTint = new THREE.Color(0x5c6070);
-  /** Tints the framed brick's glass and (multiplying the frame metal's pale colour) its violet frame. */
-  private readonly armorTint = new THREE.Color(0x8a55ff);
+  private readonly ceramicTint = new THREE.Color(0xc8693c);
+  /**
+   * Tints an armoured brick's glass and (multiplying the frame metal's pale colour) its frame: a cool silver, so it
+   * reads as armour rather than one of the glass colours (GLASS_COLOURS, the rainbow, has a violet).
+   */
+  private readonly armouredTint = new THREE.Color(0xdfe4ee);
   private readonly hotTint = new THREE.Color(0xff3a0c);
   private readonly goldTint = new THREE.Color(0xffa51f);
-  private readonly ghostTint = new THREE.Color(0xa58cff);
+  private readonly phaseTint = new THREE.Color(0xa58cff);
 
   constructor(scene: THREE.Scene) {
     const { geometry, shape } = createBrickGeometry(GRID.halfW, GRID.halfH, GRID.depth);
     const capacity = GRID.cols * GRID.rows;
     const t = this.time;
 
-    const normal = glass(shape, { glow: 0.55, rim: 1.9 }, 0.88, t);
-    const tough = charcoalGlass(shape, t);
-    const armorFace = veinedGlass(shape, t);
-    // Pale metal under the violet instance tint gives a violet frame (white chrome read as a glaring rim).
+    const glassy = glass(shape, { glow: 0.55, rim: 1.9 }, 0.88, t);
+    const ceramic = glazedCeramic(shape, t);
+    const armouredFace = armouredGlass(shape, t);
+    // Pale metal under the silver instance tint gives a soft silver frame (white chrome read as a glaring rim).
     const chrome = metal(shape, 0xc4bed8, 0.3);
     const steel = metal(shape, 0x98a2b2, 0.36, 3);
     const explosive = glass(shape, { glow: 0.75, rim: 1.8, emblem: 2 }, 0.94, t);
     const prism = glass(shape, { glow: 0.8, rim: 2.2, emblem: 1 }, 0.95, t);
     const phase = glass(shape, { glow: 0.5, rim: 2.4 }, 0.5, t);
-    this.looks[BrickKind.Normal] = { materials: [normal, normal], wallGlow: 0.32 };
-    this.looks[BrickKind.Tough] = { materials: [tough, tough], wallGlow: 0.08 };
-    this.looks[BrickKind.Armored] = { materials: [armorFace, chrome], wallGlow: 0.18 };
+    this.looks[BrickKind.Glass] = { materials: [glassy, glassy], wallGlow: 0.32 };
+    this.looks[BrickKind.Ceramic] = { materials: [ceramic, ceramic], wallGlow: 0.08 };
+    this.looks[BrickKind.Armoured] = { materials: [armouredFace, chrome], wallGlow: 0.18 };
     this.looks[BrickKind.Steel] = { materials: [steel, steel], wallGlow: 0 };
     this.looks[BrickKind.Explosive] = { materials: [explosive, explosive], wallGlow: 0.5 };
     this.looks[BrickKind.Prism] = { materials: [prism, prism], wallGlow: 0.55 };
@@ -173,16 +179,16 @@ export class BrickView {
     this.glowMesh.renderOrder = -1;
     scene.add(this.glowMesh);
 
-    this.palette = ROW_PALETTE.map((hex) => new THREE.Color(hex));
+    this.palette = GLASS_COLOURS.map((c) => new THREE.Color(c.hex));
   }
 
   /** Base (unlit, un-flashed) tint of a brick in linear space; also used for shards and sparks. */
   colorOf(brick: Brick, out: THREE.Color): THREE.Color {
     switch (brick.kind) {
-      case BrickKind.Tough:
-        return out.copy(this.charcoalTint);
-      case BrickKind.Armored:
-        return out.copy(this.armorTint);
+      case BrickKind.Ceramic:
+        return out.copy(this.ceramicTint);
+      case BrickKind.Armoured:
+        return out.copy(this.armouredTint);
       case BrickKind.Steel:
         return out.setRGB(0.32, 0.36, 0.42);
       case BrickKind.Explosive:
@@ -190,11 +196,9 @@ export class BrickView {
       case BrickKind.Prism:
         return out.copy(this.goldTint);
       case BrickKind.Phase:
-        return out.copy(this.ghostTint);
+        return out.copy(this.phaseTint);
       default:
-        return out.copy(
-          this.palette[(brick.row + (Math.abs(brick.col - (GRID.cols - 1) / 2) > 3.5 ? 2 : 0)) % this.palette.length],
-        );
+        return out.copy(this.palette[brick.color >= 0 ? brick.color : glassColourByRow(brick.row)]);
     }
   }
 
@@ -234,7 +238,7 @@ export class BrickView {
       let ghost = 0;
 
       this.colorOf(b, tmp);
-      if (b.kind === BrickKind.Tough || b.kind === BrickKind.Armored) {
+      if (b.kind === BrickKind.Ceramic || b.kind === BrickKind.Armoured) {
         damage = 1 - b.hp / b.maxHp;
       } else if (b.kind === BrickKind.Explosive) {
         // Slow, shallow glow instead of a ~1 Hz full-range pulse.

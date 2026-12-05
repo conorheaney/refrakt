@@ -20,7 +20,7 @@ function harness() {
   return { audio, events, director, soundsFrom };
 }
 
-const brick = { kind: BrickKind.Normal, x: 0, y: 5, col: 6, row: 0, hp: 0, maxHp: 1 } as Brick;
+const brick = { kind: BrickKind.Glass, x: 0, y: 5, col: 6, row: 0, hp: 0, maxHp: 1 } as Brick;
 
 /** One of each kind of gameplay moment the player should hear. */
 const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [

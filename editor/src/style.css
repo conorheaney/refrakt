@@ -105,14 +105,11 @@ body:not([data-intent=level]) #level-tools,body:not([data-intent=hazard]) #hazar
 .cell { position: absolute; pointer-events: auto; padding: 0; border-radius: 2px; background: transparent; border: 1px solid #9cc8dd25; color: transparent; touch-action: none; user-select: none; }
 .cell:not([data-symbol='.']) { border-color: transparent; }
 /* Painted cells draw their brick at the game brick's size within its cell (GRID.halfW/halfH of cellW/cellH; the scene's 3D bricks are not shown). Glass
-   bricks take the game's tints (amber, rose, sapphire by row, shifted two along in the outer columns). */
+   bricks take the game's colours (GLASS_COLOURS: their own, or the rainbow by row), set on each cell by main.ts. */
 .cell:not([data-symbol='.'])::before { content: ''; position: absolute; inset: 3.2% 2%; border-radius: 4px; box-shadow: inset 0 2px 0 #ffffff59, inset 0 -3px 0 #00000038, 0 0 10px var(--glow, transparent); background: var(--brick); }
-.cell[data-symbol='1'][data-tint='0'] { --brick: linear-gradient(#ffb072, #ff8424 55%, #d8640e); --glow: #ff842455; }
-.cell[data-symbol='1'][data-tint='1'] { --brick: linear-gradient(#ff8fc0, #ff4f9e 55%, #d22f7c); --glow: #ff4f9e55; }
-.cell[data-symbol='1'][data-tint='2'] { --brick: linear-gradient(#7fb4ff, #2f84ff 55%, #1b63cf); --glow: #2f84ff55; }
-/* The other kinds take the game's tints (BrickView.colorOf): charcoal tough, violet armoured, slate steel. */
-.cell[data-symbol='2'] { --brick: linear-gradient(#8a8f9e, #5c6070 55%, #3c404c); }
-.cell[data-symbol='3'] { --brick: linear-gradient(#b08cff, #8a55ff 55%, #6233d6); --glow: #8a55ff55; }
+/* The other kinds take the game's tints (BrickView.colorOf): terracotta ceramic, silver armoured, slate steel. */
+.cell[data-symbol='2'] { --brick: linear-gradient(#e59a73, #c8693c 55%, #8f4422); }
+.cell[data-symbol='3'] { --brick: linear-gradient(#f4f6fa, #c9d0dc 55%, #8f98a8); --glow: #dfe4ee44; }
 .cell[data-symbol='3']::before { outline: 2px solid #d9d2ee99; outline-offset: -4px; }
 .cell[data-symbol='S'] { --brick: linear-gradient(#b7bfca, #8d96a3 60%, #5f6875); }
 .cell[data-symbol='X'] { --brick: linear-gradient(#ff7a50, #ff3a0c 55%, #b82400); --glow: #ff3a0c66; }
@@ -167,8 +164,11 @@ body.no-guides[data-tool=level] #areas { visibility: hidden; }
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
 .palette button { display: flex; align-items: center; gap: 10px; padding: 7px 10px; justify-content: flex-start; }
 .swatch { display: inline-block; width: 36px; height: 26px; border-radius: 4px; line-height: 26px; font-size: 18px; text-align: center; color: white; }
-.swatch[data-symbol='1'] { background: linear-gradient(130deg,#eea66e,#d25c95 50%,#487fb5); }
-.swatch[data-symbol='2'] { background: #c2c4ce; color: #263040; }
+.swatch[data-symbol='1'],.glass-colour[data-symbol='1'] { background: linear-gradient(130deg,#ff2a3a,#ff8424 17%,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#4b3cff 83%,#b44cff); }
+.glass-colours { display: flex; gap: 6px; margin: -2px 0 10px; }
+.glass-colour { flex: 1; height: 30px; min-width: 0; padding: 0; border-radius: 4px; border: 2px solid transparent; }
+.glass-colour[aria-pressed='true'] { border-color: #ffffff; box-shadow: 0 0 0 2px #a5e7de; }
+.swatch[data-symbol='2'] { background: #c8693c; }
 .swatch[data-symbol='3'] { background: #c2c4ce; box-shadow: inset 0 0 0 3px #586477; color: #263040; }
 .swatch[data-symbol='S'] { background: linear-gradient(#67768b,#323e50); }
 .swatch[data-symbol='X'] { background: #be482e; }

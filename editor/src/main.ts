@@ -8,7 +8,7 @@ import {
 } from '../../src/content/authoredWorlds';
 import { EditorModel } from './EditorModel';
 import { INTENTS, readSession, writeSession, type Intent } from './session';
-import { GRID, ROW_PALETTE } from '../../src/gameplay/config';
+import { GLASS_COLOURS, glassColourByRow, GRID } from '../../src/gameplay/config';
 import type { PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
@@ -31,10 +31,34 @@ function el<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 const symbols = ['.', '1', '2', '3', 'S', 'X', 'P', 'G'];
-const names = ['Eraser', 'Glass', 'Ceramic', 'Armored', 'Steel', 'Explosive', 'Prism', 'Phase'];
+const names = ['Eraser', 'Glass', 'Ceramic', 'Armoured', 'Steel', 'Explosive', 'Prism', 'Phase'];
 /** The world being edited, its selected level and its history (EditorModel); this module binds the page to it. */
 const model = new EditorModel(createWorld(crypto.randomUUID()));
 let brush = '1';
+/** What Glass paints: `1` (the rainbow by row) or a colour's letter (GLASS_COLOURS). */
+let glassBrush = '1';
+const isGlass = (symbol: string): boolean => symbol === '1' || GLASS_COLOURS.some((c) => c.letter === symbol);
+/** A glass brick's colour (index into GLASS_COLOURS) as the game shows it, in `row`. */
+const glassColour = (symbol: string, row: number): number =>
+  symbol === '1' ? glassColourByRow(row) : GLASS_COLOURS.findIndex((c) => c.letter === symbol);
+/** What a cell's brick is called, for screen readers. */
+function brickName(symbol: string, row: number): string {
+  if (!isGlass(symbol)) return names[symbols.indexOf(symbol)];
+  const colour = GLASS_COLOURS[glassColour(symbol, row)].name;
+  return symbol === '1' ? `Glass (${colour}, by row)` : `${colour} glass`;
+}
+const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
+/** Mixes sRGB `n` toward white (amount > 0) or black (amount < 0). */
+function shade(n: number, amount: number): string {
+  const to = amount > 0 ? 255 : 0;
+  const c = [16, 8, 0].map((s) => Math.round(((n >> s) & 255) + (to - ((n >> s) & 255)) * Math.abs(amount)));
+  return hex((c[0] << 16) | (c[1] << 8) | c[2]);
+}
+/** A glass brick's look in the grid, in colour `n` (as the other kinds' in style.css). */
+const glassLook = (n: number) => ({
+  brick: `linear-gradient(${shade(n, 0.38)}, ${hex(n)} 55%, ${shade(n, -0.18)})`,
+  glow: `${hex(n)}55`,
+});
 let fileLibrary: WorldFile[] = [];
 let saving = false;
 /** Where Save world writes, as the world files' server says (unknown until the list first loads). */
@@ -144,7 +168,11 @@ function renderGrid(): void {
     const symbol = level.rows[row]?.[col] ?? '.';
     cell.dataset.symbol = symbol;
     cell.textContent = symbol === '.' ? '' : symbol;
-    cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${names[symbols.indexOf(symbol)]}`);
+    cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${brickName(symbol, row)}`);
+    // Glass takes the game's colour (BrickView.colorOf): its own, or the rainbow by row.
+    const look = isGlass(symbol) ? glassLook(GLASS_COLOURS[glassColour(symbol, row)].hex) : null;
+    cell.style.setProperty('--brick', look?.brick ?? '');
+    cell.style.setProperty('--glow', look?.glow ?? '');
     if (symbol !== '.') count++;
   });
   el('count').textContent = `${count} bricks · ${GRID.cols} × ${GRID.rows}`;
@@ -173,8 +201,6 @@ function layoutGrid(): void {
     const right = scene.project({ x: x + cellW / 2, y }, BRICK_FACE_Z).x;
     const top = scene.project({ x, y: y + cellH / 2 }, BRICK_FACE_Z).y;
     const bottom = scene.project({ x, y: y - cellH / 2 }, BRICK_FACE_Z).y;
-    // The game's glass tint: by row, shifted two along in the outer columns (BrickView.colorOf).
-    cell.dataset.tint = String((row + (Math.abs(col - (cols - 1) / 2) > 3.5 ? 2 : 0)) % ROW_PALETTE.length);
     Object.assign(cell.style, {
       left: `${left}px`,
       top: `${top}px`,
@@ -310,14 +336,43 @@ symbols.forEach((symbol, i) => {
   swatch.dataset.symbol = symbol;
   swatch.textContent = symbol === '.' ? '×' : symbol;
   button.append(swatch, document.createTextNode(names[i]));
-  button.setAttribute('aria-pressed', String(symbol === brush));
-  button.addEventListener('click', () => {
-    brush = symbol;
-    paletteButtons.forEach((item, j) => item.setAttribute('aria-pressed', String(symbols[j] === brush)));
-  });
+  button.addEventListener('click', () => setBrush(symbol === '1' ? glassBrush : symbol));
   paletteButtons.push(button);
   el('palette').append(button);
 });
+// Glass's colours: the rainbow by row, or one colour.
+const glassButtons = [
+  { symbol: '1', label: 'Rainbow by row' },
+  ...GLASS_COLOURS.map((c) => ({ symbol: c.letter as string, label: c.name })),
+].map(({ symbol, label }) => {
+  const button = document.createElement('button');
+  button.className = 'glass-colour';
+  button.dataset.symbol = symbol;
+  button.title = label;
+  button.setAttribute('aria-label', `Glass: ${label}`);
+  const colour = GLASS_COLOURS.find((c) => c.letter === symbol);
+  if (colour) button.style.background = glassLook(colour.hex).brick;
+  button.addEventListener('click', () => {
+    glassBrush = symbol;
+    setBrush(symbol);
+  });
+  el('glass-colours').append(button);
+  return button;
+});
+/** Paints with `symbol` from now on, and shows it chosen. */
+function setBrush(symbol: string): void {
+  brush = symbol;
+  paletteButtons.forEach((item, j) =>
+    item.setAttribute('aria-pressed', String(symbols[j] === brush || (symbols[j] === '1' && isGlass(brush)))),
+  );
+  glassButtons.forEach((item) => item.setAttribute('aria-pressed', String(item.dataset.symbol === glassBrush)));
+  // Glass's swatch shows the colour it paints.
+  const swatch = paletteButtons[symbols.indexOf('1')].querySelector<HTMLElement>('.swatch')!;
+  const colour = GLASS_COLOURS.find((c) => c.letter === glassBrush);
+  swatch.style.background = colour ? glassLook(colour.hex).brick : '';
+  swatch.textContent = glassBrush;
+}
+setBrush(brush);
 el('level-select').addEventListener('change', () => selectLevel(Number(el<HTMLSelectElement>('level-select').value)));
 el('level-prev').addEventListener('click', () => selectLevel(model.selected - 1));
 el('level-next').addEventListener('click', () => selectLevel(model.selected + 1));

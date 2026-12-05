@@ -6,7 +6,7 @@ import type { World } from '../World';
 import type { BrickView } from './BrickView';
 
 /**
- * Bricks' effects: sparks and a soft glow on a hit (shards off tough ones), a shattering burst of shards in the
+ * Bricks' effects: sparks and a soft glow on a hit (shards off ceramic and armoured ones), a shattering burst of shards in the
  * brick's own colour when one breaks, a puff when one appears, and a ring and kick for an explosion. Deliberately
  * calm: few particles, low gain, soft glows and no full-screen effects.
  */
@@ -31,7 +31,7 @@ export class BrickFx {
       } else {
         fx.particles.sparks(x, y, nx, ny, this.spark, 4, 7);
         fx.flashes.spawn(x, y, 1.4, 0.3, 0.35);
-        if (brick.kind === BrickKind.Tough || brick.kind === BrickKind.Armored) {
+        if (brick.kind === BrickKind.Ceramic || brick.kind === BrickKind.Armoured) {
           fx.debris.spawn(x, y, bricks.colorOf(brick, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
         }
       }
