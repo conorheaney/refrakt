@@ -27,6 +27,8 @@ export interface GlowEffect {
   readonly rhythm: GlowRhythm;
   /** How bright at its brightest, 0-2 (1: standard). */
   readonly strength: number;
+  /** How fast its rhythm goes, 0.1-4 (absent: 1, standard). */
+  readonly speed?: number;
 }
 
 /** Little lights shed by the painted thing: pollen, embers, bubbles, fireflies. */
@@ -75,6 +77,18 @@ export const ACCENT_PRESETS = {
       { kind: 'glow', rhythm: 'flicker', strength: 1.3 },
       { kind: 'motes', motion: 'rise', color: '#ffc070', count: 10, speed: 1.8, size: 0.8 },
     ],
+  },
+  'power-core': {
+    label: 'Power core',
+    color: '#ff6a2a',
+    size: 0.08,
+    effects: [{ kind: 'glow', rhythm: 'breathe', strength: 1.1, speed: 1.6 }],
+  },
+  star: {
+    label: 'Star',
+    color: '#ffc46a',
+    size: 0.11,
+    effects: [{ kind: 'glow', rhythm: 'steady', strength: 1.2 }],
   },
   'signal-light': {
     label: 'Signal light',
@@ -136,6 +150,15 @@ export const MAX_ACCENTS = 8;
 
 /** Accents worlds have without placing them, by world key (until the editor places them; see the file comment). */
 export const BUILT_IN_ACCENTS: Readonly<Record<string, readonly BackdropAccent[]>> = {
+  // The two power cores in the frame's pillars; and the four lamps along its top bar.
+  'outer-space': [
+    { preset: 'power-core', x: 0.071, y: 0.422 },
+    { preset: 'power-core', x: 0.929, y: 0.422 },
+    { preset: 'signal-light', x: 0.175, y: 0.142 },
+    { preset: 'signal-light', x: 0.323, y: 0.142 },
+    { preset: 'signal-light', x: 0.676, y: 0.142 },
+    { preset: 'signal-light', x: 0.8375, y: 0.142 },
+  ],
   // Its four red bromeliads: two high in the corners, two low on the rocks either side.
   'jungle-ruins': [
     { preset: 'bloom', x: 0.086, y: 0.115 },

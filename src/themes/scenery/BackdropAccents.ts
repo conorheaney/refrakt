@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {
-  GLOW_RHYTHMS,
   MAX_ACCENTS,
   MOTE_MOTIONS,
   resolveAccent,
@@ -8,40 +7,61 @@ import {
   type GlowEffect,
   type MotesEffect,
 } from '../../content/backdropAccents';
+import { BACKDROP_LIGHT_GLSL, type BackdropLights } from '../../engine/render/BackdropLights';
 import { reducedMotion } from '../../engine/reducedMotion';
 
 /** Most motes one accent keeps in the air (a preset's count is up to this). */
 const MOTES_PER_ACCENT = 24;
 /** How long a mote takes to go and fade (s), shortest and longest. */
 const MOTE_LIFE: readonly [number, number] = [4.5, 8];
-/** A glow's brightness at strength 1, at the top of its rhythm. */
+/** How bright a glow is drawn over the painting at brightness 1 (the top of its rhythm, at strength 1). */
 const GLOW = 0.42;
-/** Seconds for one breath (each accent breathes on its own rhythm, a little off this). */
+/** Seconds for one breath at speed 1 (each accent breathes on its own rhythm, a little off this). */
 const BREATH = 4.2;
+/** A glow's light reaches this far as a share of its accent's size (its glow falls to a fifth at its size). */
+const REACH = 0.79;
 
-const rhythm = (name: string): string => GLOW_RHYTHMS.indexOf(name as never).toFixed(1);
+/** How bright a glow with `rhythm` is at time `t` (s), 0-1; `i`: which accent, for its own phase and pace. */
+export function glowLevel(rhythm: GlowEffect['rhythm'], t: number, i: number): number {
+  const ph = i * 1.73;
+  switch (rhythm) {
+    case 'steady':
+      return 1;
+    case 'breathe': {
+      const b = 0.5 + 0.5 * Math.sin(t * ((2 * Math.PI) / BREATH) * (0.85 + 0.1 * i) + ph);
+      return 1 - 0.55 * (1 - b * b);
+    }
+    case 'flicker':
+      return (
+        0.78 + 0.1 * Math.sin(t * 9.3 + ph) + 0.07 * Math.sin(t * 15.7 + 1.1 + ph) + 0.05 * Math.sin(t * 3.1 + 2 + ph)
+      );
+    case 'blink': {
+      const s = Math.sin(t * 2.4 + ph);
+      const k = Math.min(1, Math.max(0, (s + 0.2) / 0.4));
+      return 0.12 + 0.88 * k * k * (3 - 2 * k);
+    }
+    case 'twinkle':
+      // Mostly low, with now and then a sharp sparkle.
+      return 0.3 + 0.7 * Math.max(0, Math.sin(t * 3.7 + ph) * Math.sin(t * 1.3 + ph * 2)) ** 3;
+  }
+}
+
 const motion = (name: string): string => (MOTE_MOTIONS.indexOf(name as never) + 1).toFixed(1);
 
-/** Shared by both shaders: the accents, and a point on screen (0-1, y up) as a point on the painting (0-1, y down). */
+/** For the motes: the accents, and a point on the painting (0-1, y down) as a point on screen (0-1, y up). */
 const ACCENTS_GLSL = /* glsl */ `
 uniform vec2 uRepeat;
 uniform vec2 uOffset;
 uniform float uImageAspect;
 uniform float uTime;
 uniform int uCount;
-/** Each accent: x, y and size on the painting, and its glow's strength (0: no glow). */
+/** Each accent: x, y and size on the painting. */
 uniform vec4 uSpot[${MAX_ACCENTS}];
-/** Each accent's glow: colour (linear RGB) and rhythm (index into GLOW_RHYTHMS). */
-uniform vec4 uGlow[${MAX_ACCENTS}];
 /** Each accent's motes: colour (linear RGB) and motion (index into MOTE_MOTIONS, plus 1; 0: no motes). */
 uniform vec4 uMote[${MAX_ACCENTS}];
 /** Each accent's motes: how many, how far they go, how big. */
 uniform vec4 uMoteLook[${MAX_ACCENTS}];
 
-vec2 toArt(vec2 screen) {
-  vec2 uv = uOffset + screen * uRepeat;
-  return vec2(uv.x, 1.0 - uv.y);
-}
 vec2 toScreen(vec2 art) {
   return (vec2(art.x, 1.0 - art.y) - uOffset) / uRepeat;
 }
@@ -57,37 +77,10 @@ void main() {
 `;
 
 const GLOW_FRAGMENT = /* glsl */ `
-${ACCENTS_GLSL}
+${BACKDROP_LIGHT_GLSL}
 varying vec2 vScreen;
-
-/** How bright a glow is now, 0-1, by its rhythm; each accent on its own phase. */
-float level(float rhythm, float i) {
-  float t = uTime;
-  float ph = i * 1.73;
-  if (rhythm < ${rhythm('breathe')} - 0.5) return 1.0;
-  if (rhythm < ${rhythm('breathe')} + 0.5) {
-    float b = 0.5 + 0.5 * sin(t * ${((2 * Math.PI) / BREATH).toFixed(4)} * (0.85 + 0.1 * i) + ph);
-    return 1.0 - 0.55 * (1.0 - b * b);
-  }
-  if (rhythm < ${rhythm('flicker')} + 0.5)
-    return 0.78 + 0.1 * sin(t * 9.3 + ph) + 0.07 * sin(t * 15.7 + 1.1 + ph) + 0.05 * sin(t * 3.1 + 2.0 + ph);
-  if (rhythm < ${rhythm('blink')} + 0.5) return 0.12 + 0.88 * smoothstep(-0.2, 0.2, sin(t * 2.4 + ph));
-  // twinkle: mostly low, with now and then a sharp sparkle.
-  return 0.3 + 0.7 * pow(max(0.0, sin(t * 3.7 + ph) * sin(t * 1.3 + ph * 2.0)), 3.0);
-}
-
 void main() {
-  vec2 art = toArt(vScreen);
-  vec3 c = vec3(0.0);
-  for (int i = 0; i < ${MAX_ACCENTS}; i++) {
-    if (i >= uCount) break;
-    vec4 spot = uSpot[i];
-    if (spot.w <= 0.0) continue;
-    // Distance in heights of the painting, so the glow is round whatever its shape.
-    vec2 d = (art - spot.xy) * vec2(uImageAspect, 1.0) / spot.z;
-    c += uGlow[i].rgb * exp(-dot(d, d) * 1.6) * spot.w * level(uGlow[i].w, float(i));
-  }
-  gl_FragColor = vec4(c * ${GLOW.toFixed(2)}, 1.0);
+  gl_FragColor = vec4(backdropLight(vScreen, 1.0) * ${GLOW.toFixed(2)}, 1.0);
 }
 `;
 
@@ -164,7 +157,8 @@ const material = (uniforms: Record<string, THREE.IUniform>, vertexShader: string
 
 /**
  * Draws a world's backdrop accents (content/backdropAccents.ts) over its painting: each accent's preset's effects,
- * a glow with its rhythm and motes with their motion. Two draw calls (one screen-filling glow pass, one set of
+ * a glow with its rhythm and motes with their motion. The glows are the backdrop's light (BackdropLights): set here
+ * each frame and drawn from there, so whatever reads that light (an ambience's particles) sees just what is shown. Two draw calls (one screen-filling glow pass, one set of
  * points) whatever the number of accents, both pinned to the backdrop: they follow its crop as the stage changes
  * shape (`fit`, Environment's), so they stay on the painted things. Shown only over the world's own painting, not
  * while it loads. A preset has at most one effect of each kind (tests/backdropAccents.test.ts).
@@ -178,19 +172,33 @@ export class BackdropAccents {
     uTime: { value: 0 },
     uCount: { value: 0 },
     uSpot: { value: Array.from({ length: MAX_ACCENTS }, () => new THREE.Vector4()) },
-    uGlow: { value: Array.from({ length: MAX_ACCENTS }, () => new THREE.Vector4()) },
     uMote: { value: Array.from({ length: MAX_ACCENTS }, () => new THREE.Vector4()) },
     uMoteLook: { value: Array.from({ length: MAX_ACCENTS }, () => new THREE.Vector4()) },
     uScale: { value: 1000 },
   };
   private count = 0;
   private backdrop = false;
+  /** Each accent's glow (null: none), and its light as last set. */
+  private glows: { glow: GlowEffect; index: number }[] = [];
+  private readonly lit = Array.from({ length: MAX_ACCENTS }, () => ({
+    x: 0,
+    y: 0,
+    reach: 0,
+    brightness: 0,
+    color: new THREE.Color(),
+  }));
 
-  /** `fit`: the backdrop's crop (Environment.backdropFit), shared, so the accents follow it. */
-  constructor(fit: { readonly repeat: THREE.Vector2; readonly offset: THREE.Vector2 }) {
+  /**
+   * `fit`: the backdrop's crop (Environment.backdropFit), shared, so the accents follow it. `light`: the backdrop's
+   * light, which the glows are (made with the same fit).
+   */
+  constructor(
+    fit: { readonly repeat: THREE.Vector2; readonly offset: THREE.Vector2 },
+    private readonly light: BackdropLights,
+  ) {
     this.uniforms.uRepeat.value = fit.repeat;
     this.uniforms.uOffset.value = fit.offset;
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material(this.uniforms, GLOW_VERTEX, GLOW_FRAGMENT));
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material(light.uniforms, GLOW_VERTEX, GLOW_FRAGMENT));
     glow.frustumCulled = false;
     glow.renderOrder = -1;
 
@@ -220,14 +228,22 @@ export class BackdropAccents {
     const u = this.uniforms;
     u.uCount.value = this.count;
     u.uImageAspect.value = imageAspect;
+    this.light.imageAspect = imageAspect;
     const color = new THREE.Color();
+    this.glows = [];
     accents.slice(0, MAX_ACCENTS).forEach((placed, i) => {
       const accent = resolveAccent(placed);
       const glow = accent.effects.find((e): e is GlowEffect => e.kind === 'glow');
       const motes = reducedMotion() ? undefined : accent.effects.find((e): e is MotesEffect => e.kind === 'motes');
-      u.uSpot.value[i].set(accent.x, accent.y, accent.size, glow?.strength ?? 0);
-      color.set(accent.color);
-      u.uGlow.value[i].set(color.r, color.g, color.b, glow ? GLOW_RHYTHMS.indexOf(glow.rhythm) : 0);
+      u.uSpot.value[i].set(accent.x, accent.y, accent.size, 0);
+      if (glow) {
+        const lit = this.lit[this.glows.length];
+        lit.x = accent.x;
+        lit.y = accent.y;
+        lit.reach = accent.size * REACH;
+        lit.color.set(accent.color);
+        this.glows.push({ glow, index: i });
+      }
       color.set(motes?.color ?? accent.color);
       u.uMote.value[i].set(color.r, color.g, color.b, motes ? MOTE_MOTIONS.indexOf(motes.motion) + 1 : 0);
       u.uMoteLook.value[i].set(Math.min(motes?.count ?? 0, MOTES_PER_ACCENT), motes?.speed ?? 1, motes?.size ?? 1, 0);
@@ -250,10 +266,18 @@ export class BackdropAccents {
   update(realDt: number): void {
     if (!this.group.visible) return;
     // Calmer for players who ask for less motion: every rhythm slows right down.
-    this.uniforms.uTime.value = (this.uniforms.uTime.value + realDt * (reducedMotion() ? 0.25 : 1)) % 10000;
+    const t = (this.uniforms.uTime.value + realDt * (reducedMotion() ? 0.25 : 1)) % 10000;
+    this.uniforms.uTime.value = t;
+    // The glows, as the backdrop's light.
+    this.glows.forEach((g, k) => {
+      this.lit[k].brightness = g.glow.strength * glowLevel(g.glow.rhythm, t * (g.glow.speed ?? 1), g.index);
+    });
+    this.light.set(this.lit, this.glows.length);
   }
 
   private show(): void {
     this.group.visible = this.backdrop && this.count > 0;
+    // No light from a painting that is not showing.
+    if (!this.group.visible) this.light.clear();
   }
 }

@@ -4,6 +4,7 @@ import { Rain } from './rain/Rain';
 import { Snow } from './snow/Snow';
 import { Dust } from './dust/Dust';
 import { Fog } from './fog/Fog';
+import { Stardust } from './stardust/Stardust';
 
 /** A kind of ambience's class: what it does, and the recordings it plays (loaded only when it is used). */
 export interface AmbienceType {
@@ -17,4 +18,5 @@ export const AMBIENCE_TYPES = {
   snow: Snow,
   dust: Dust,
   fog: Fog,
+  stardust: Stardust,
 } as const satisfies Record<AmbienceKind, AmbienceType>;

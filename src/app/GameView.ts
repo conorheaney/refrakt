@@ -21,6 +21,7 @@ import {
 } from '../gameplay/entities/EntityViews';
 import { Environment } from '../themes/scenery/Environment';
 import { BackdropAccents } from '../themes/scenery/BackdropAccents';
+import { BackdropLights } from '../engine/render/BackdropLights';
 import { LIGHT_BUDGET } from '../gameplay/lighting';
 import { LightRig } from '../engine/render/LightRig';
 import { ParticleSystem } from '../engine/render/ParticleSystem';
@@ -109,12 +110,14 @@ export class GameView {
     // Every light in the scene, made once (gameplay/lighting.ts): the environment and ambiences claim from it.
     const lights = new LightRig(scene, LIGHT_BUDGET, options.debugLights);
     this.env = new Environment(scene, gl, lights);
-    this.accents = new BackdropAccents(this.env.backdropFit);
+    const backdropLights = new BackdropLights(this.env.backdropFit);
+    this.accents = new BackdropAccents(this.env.backdropFit, backdropLights);
     scene.add(this.accents.group);
     const ambienceSound = options.ambienceSound ?? (() => true);
     const context = {
       scene,
       lights,
+      backdropLights,
       camera: this.rig.camera,
       particles: this.particles,
       audio: options.audio,

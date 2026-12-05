@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import jungle from '../public/worlds/jungle-ruins.json';
 import { authoredEntry, createWorld, validateWorld } from '../src/content/authoredWorlds';
@@ -5,11 +6,14 @@ import {
   ACCENT_PRESETS,
   accentsFor,
   BUILT_IN_ACCENTS,
+  GLOW_RHYTHMS,
   MAX_ACCENTS,
   resolveAccent,
   validateAccents,
   type BackdropAccent,
 } from '../src/content/backdropAccents';
+import { BackdropLights } from '../src/engine/render/BackdropLights';
+import { BackdropAccents, glowLevel } from '../src/themes/scenery/BackdropAccents';
 
 describe('backdrop accents', () => {
   it('gives Jungle Ruins its four blooms, built in, and other worlds none', () => {
@@ -76,5 +80,39 @@ describe('backdrop accents', () => {
 
   it('keeps every built-in accent valid', () => {
     for (const accents of Object.values(BUILT_IN_ACCENTS)) expect(validateAccents(accents)).toEqual(accents);
+  });
+});
+
+describe('backdrop light', () => {
+  it('keeps every glow rhythm between 0 and 1', () => {
+    for (const rhythm of GLOW_RHYTHMS)
+      for (let t = 0; t < 30; t += 0.05) {
+        const level = glowLevel(rhythm, t, 3);
+        expect(level, rhythm).toBeGreaterThanOrEqual(0);
+        expect(level, rhythm).toBeLessThanOrEqual(1);
+      }
+  });
+
+  it("is the world's glows while its painting shows, and none while it does not", () => {
+    const fit = { repeat: new THREE.Vector2(1, 1), offset: new THREE.Vector2(0, 0) };
+    const light = new BackdropLights(fit);
+    const accents = new BackdropAccents(fit, light);
+    const space = BUILT_IN_ACCENTS['outer-space'];
+    accents.set(space, 16 / 9);
+    accents.overBackdrop = true;
+    accents.update(0.5);
+    // Every one of Outer Space's accents glows: each is a light, where it is.
+    expect(light.count).toBe(space.length);
+    space.forEach((a, i) => {
+      expect(light.light(i)).toMatchObject({ x: a.x, y: a.y });
+      expect(light.light(i).brightness).toBeGreaterThan(0);
+    });
+    accents.overBackdrop = false;
+    expect(light.count).toBe(0);
+    // A world whose accents do not glow gives off no light.
+    accents.set([{ preset: 'fireflies', x: 0.5, y: 0.5 }], 16 / 9);
+    accents.overBackdrop = true;
+    accents.update(0.5);
+    expect(light.count).toBe(0);
   });
 });

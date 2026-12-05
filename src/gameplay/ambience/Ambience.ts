@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import { roundedPath } from '../../engine/core/paths';
+import type { BackdropLights } from '../../engine/render/BackdropLights';
 import { LightLoan, type LightRig, type LightSpec } from '../../engine/render/LightRig';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { World } from '../World';
@@ -8,8 +9,8 @@ import type { AmbiencePath, AmbienceSettings } from './settings';
 import type { AmbienceInfo } from './ambiences';
 
 /**
- * Ambience is what fills the air of a world: snow, rain, dust, fog. Each kind is one class in this folder
- * (snow/Snow.ts, rain/Rain.ts, dust/Dust.ts, fog/Fog.ts), built on Ambience below, and does everything to do with it:
+ * Ambience is what fills the air of a world: snow, rain, dust, fog, stardust. Each kind is one class in
+ * this folder (snow/Snow.ts, rain/Rain.ts, dust/Dust.ts, fog/Fog.ts, stardust/Stardust.ts), built on Ambience below, and does everything to do with it:
  * what is drawn and lit, what is heard, how it reacts to the paddle and bricks, and what one of its pulses
  * looks and sounds like. It comes from the paths drawn for it in the editor (AmbienceSettings.paths). Beside each
  * class, a few lines say what it is (its AmbienceInfo: snow/snowInfo.ts and so on) without loading three.js.
@@ -27,6 +28,11 @@ export interface AmbienceContext {
   readonly scene: THREE.Scene;
   /** The scene's lights, which every ambience borrows from while it is the level's (Ambience.borrowLight). */
   readonly lights: LightRig;
+  /**
+   * The light the world's backdrop gives off (glows on things painted in it), for particles to glow where it reaches
+   * them (BACKDROP_LIGHT_GLSL): none where the painting has none.
+   */
+  readonly backdropLights: BackdropLights;
   /** The camera the scene is drawn with (particles are placed so they show on the paths from it). */
   readonly camera: THREE.Camera;
   /** The view's shared sparks, for splashes and spindrift. */

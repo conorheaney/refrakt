@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BackdropLights } from '../../src/engine/render/BackdropLights';
 import type { AudioEngine } from '../../src/engine/audio/AudioEngine';
 import { LightRig } from '../../src/engine/render/LightRig';
 import { ParticleSystem } from '../../src/engine/render/ParticleSystem';
@@ -26,9 +27,11 @@ export function ambienceHarness<K extends AmbienceKind>(kind: K) {
   const state = { soundOn: true };
   // Only the ambience's share of the scene's lights: an ambience that borrows more fails to start.
   const lights = new LightRig(scene, AMBIENCE_LIGHTS);
+  const backdropLights = new BackdropLights();
   const ctx: AmbienceContext = {
     scene,
     lights,
+    backdropLights,
     camera,
     particles: new ParticleSystem(5000),
     audio: audio as unknown as AudioEngine,
@@ -49,7 +52,7 @@ export function ambienceHarness<K extends AmbienceKind>(kind: K) {
       each();
     }
   };
-  return { ctx, scene, lights, camera, audio, shakes, state, ambience, world, frame, run };
+  return { ctx, scene, lights, backdropLights, camera, audio, shakes, state, ambience, world, frame, run };
 }
 
 /** Its usual settings, with these paths. */
