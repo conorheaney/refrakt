@@ -214,7 +214,7 @@ export function playProblems(data: AuthoredWorld): string {
 }
 
 export function unfinishedLevels(data: AuthoredWorld): number[] {
-  return data.levels.flatMap((level, i) => (level.rows.some((row) => /[123XPG]/.test(row)) ? [] : [i + 1]));
+  return data.levels.flatMap((level, i) => (level.rows.some((row) => /[^.S]/.test(row)) ? [] : [i + 1]));
 }
 
 export interface LibraryResult {

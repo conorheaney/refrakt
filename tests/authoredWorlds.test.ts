@@ -168,6 +168,14 @@ describe('authored world files and persistence', () => {
     expect(() => buildCampaign([data])).toThrow('No playable worlds');
   });
 
+  it('counts a level of coloured glass alone as finished', () => {
+    const data = createWorld('rainbow');
+    data.levels = data.levels.map((level) => ({ ...level, rows: ['roygbiv......'] }));
+    expect(unfinishedLevels(data)).toEqual([]);
+    data.levels[3] = { ...data.levels[3], rows: ['S.S.S.S......'] };
+    expect(unfinishedLevels(data)).toEqual([4]);
+  });
+
   it('starts new worlds with both areas, and only plays worlds that have both', () => {
     const data = createWorld('areas');
     expect(missingAreas(data)).toEqual([]);
