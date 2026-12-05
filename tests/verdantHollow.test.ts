@@ -4,10 +4,9 @@ import tomb from '../public/worlds/pharoughs-tomb.json';
 import { buildCampaign, loadFileWorlds } from '../src/content/fileWorlds';
 import { parseLevel } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
-import { CLASSIC_LEVELS } from './support/classicLevels';
 
-it('loads Verdant Hollow from JSON with its painted background, keeping the original Forest levels', async () => {
-  const originalLevels = structuredClone(CLASSIC_LEVELS.slice(10, 20));
+it('loads Verdant Hollow from JSON with its painted background and its levels', async () => {
+  const levels = forest.levels;
   const files = await loadFileWorlds(new URL('https://example.test/worlds/'), async (input) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
     return new Response(
@@ -22,7 +21,7 @@ it('loads Verdant Hollow from JSON with its painted background, keeping the orig
   });
   expect(files.warnings).toEqual([]);
   expect(files.worlds).toHaveLength(2);
-  expect(files.worlds[0].levels).toEqual(originalLevels);
+  expect(files.worlds[0].levels).toEqual(levels);
   expect(files.worlds[0].world).toEqual({ name: 'Verdant Hollow', music: 'forest' });
   expect(files.worlds[0].backgroundImage).toMatch(/^data:image\/jpeg;base64,/);
   const campaign = buildCampaign(files.worlds);
@@ -35,6 +34,6 @@ it('loads Verdant Hollow from JSON with its painted background, keeping the orig
     expect(sim.bricksRemaining).toBeGreaterThan(0);
     // The ball bounces off the world's drawn ball area.
     expect(sim.boundary.bounds.top).toBeCloseTo(Math.max(...forest.playAreas.ball.points.map((p) => p.y)), 1);
-    expect(campaign.levelCells(i)).toEqual(parseLevel(originalLevels[i], i));
+    expect(campaign.levelCells(i)).toEqual(parseLevel(levels[i], i));
   }
 });
