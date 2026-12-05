@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BackdropAccent } from '../content/backdropAccents';
 import { DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
@@ -19,6 +20,7 @@ import {
   ShockwavePool,
 } from '../gameplay/entities/EntityViews';
 import { Environment } from '../themes/scenery/Environment';
+import { BackdropAccents } from '../themes/scenery/BackdropAccents';
 import { LIGHT_BUDGET } from '../gameplay/lighting';
 import { LightRig } from '../engine/render/LightRig';
 import { ParticleSystem } from '../engine/render/ParticleSystem';
@@ -50,6 +52,9 @@ export class GameView {
   intensity = 1;
 
   private readonly env: Environment;
+  /** Living touches on things painted in the world's backdrop (content/backdropAccents.ts). */
+  private readonly accents: BackdropAccents;
+  private worldAccents: readonly BackdropAccent[] = [];
   private readonly bricks: BrickView;
   private backdropOutline: THREE.Group | null = null;
   private readonly balls: BallsView;
@@ -104,6 +109,8 @@ export class GameView {
     // Every light in the scene, made once (gameplay/lighting.ts): the environment and ambiences claim from it.
     const lights = new LightRig(scene, LIGHT_BUDGET, options.debugLights);
     this.env = new Environment(scene, gl, lights);
+    this.accents = new BackdropAccents(this.env.backdropFit);
+    scene.add(this.accents.group);
     const ambienceSound = options.ambienceSound ?? (() => true);
     const context = {
       scene,
@@ -186,6 +193,7 @@ export class GameView {
   resize(aspect: number, bufferHeight: number): void {
     this.rig.setAspect(aspect);
     this.env.resizeBackdrop(aspect);
+    this.accents.setViewport(bufferHeight);
     this.particles.setViewport(bufferHeight, this.rig.fov);
     this.dustPuffs.setViewport(bufferHeight, this.rig.fov);
     for (const ambience of this.ambiences.values()) ambience.setViewport(bufferHeight, this.rig.fov, aspect);
@@ -217,13 +225,21 @@ export class GameView {
     const request = ++this.backdropRequest;
     const backdrop = this.backdrops.get(worldIndex);
     if (!(backdrop instanceof Promise)) {
-      this.env.setBackdrop(backdrop);
+      this.setBackdrop(backdrop);
       return;
     }
     this.env.setBackdrop(this.loadingBackdrop);
+    this.accents.overBackdrop = false;
     void backdrop.then((texture) => {
-      if (request === this.backdropRequest) this.env.setBackdrop(texture);
+      if (request === this.backdropRequest) this.setBackdrop(texture);
     });
+  }
+
+  /** Shows the world's painting (null: the plain backdrop), with its accents over it. */
+  private setBackdrop(texture: THREE.Texture | null): void {
+    this.env.setBackdrop(texture);
+    this.accents.set(this.worldAccents, this.env.backdropFit.imageAspect);
+    this.accents.overBackdrop = texture !== null;
   }
 
   private bindEvents(): void {
@@ -235,6 +251,7 @@ export class GameView {
     ev.on('levelLoaded', ({ index }) => {
       this.refrakt.clear();
       const campaign = world.campaign;
+      this.worldAccents = campaign.worldAt(index).accents ?? [];
       this.showBackdrop(campaign.worldIndexOf(index));
       this.setAmbience(campaign.worldAt(index).ambience);
       this.env.setLighting(campaign.worldAt(index).lighting);
@@ -406,6 +423,7 @@ export class GameView {
     else light.color.copy(this.ballLightFire);
 
     this.env.update(realDt);
+    this.accents.update(realDt);
     if (this.ambience) {
       const frame = this.ambienceFrame;
       frame.realDt = realDt;

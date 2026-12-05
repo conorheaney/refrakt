@@ -59,6 +59,11 @@ export class Environment {
 
   private uploadedBackground: THREE.Texture | null = null;
   private backdropAspect = 16 / 9;
+  /**
+   * How the backdrop's painting is cropped to cover the stage (as its texture's repeat and offset), and its shape:
+   * shared, so what is drawn over the painting (BackdropAccents) stays on it.
+   */
+  readonly backdropFit = { repeat: new THREE.Vector2(1, 1), offset: new THREE.Vector2(0, 0), imageAspect: 16 / 9 };
   private readonly background = new THREE.Color(0x05070d);
   private readonly studio = new Map<StudioLightId, THREE.PointLight | THREE.DirectionalLight>();
   /** The world's placed lights, holding rig slots while it is the level's world. */
@@ -155,5 +160,8 @@ export class Environment {
     const y = Math.min(1, imageAspect / aspect);
     texture.repeat.set(x, y);
     texture.offset.set((1 - x) / 2, (1 - y) / 2);
+    this.backdropFit.repeat.copy(texture.repeat);
+    this.backdropFit.offset.copy(texture.offset);
+    this.backdropFit.imageAspect = imageAspect;
   }
 }

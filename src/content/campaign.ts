@@ -1,4 +1,5 @@
 import type { MusicTrackId } from './musicTracks';
+import type { BackdropAccent } from './backdropAccents';
 import type { WorldLighting } from './worldLighting';
 import type { BallArea, PolygonArea } from '../gameplay/arena/playAreas';
 import type { HazardCues, HazardDef } from '../gameplay/hazards/hazards';
@@ -31,6 +32,8 @@ export interface WorldEntry {
   readonly ambience?: AmbienceSettings;
   /** The world's own lighting (content/worldLighting.ts). Absent: the standard studio lights only. */
   readonly lighting?: WorldLighting;
+  /** Living touches on things painted in its backdrop (content/backdropAccents.ts). Absent: none. */
+  readonly accents?: readonly BackdropAccent[];
 }
 
 export interface WorldExtras {
@@ -39,6 +42,7 @@ export interface WorldExtras {
   readonly background?: string;
   readonly ambience?: AmbienceSettings;
   readonly lighting?: WorldLighting;
+  readonly accents?: readonly BackdropAccent[];
 }
 
 /**
@@ -66,6 +70,7 @@ export function worldEntry(
     ...(extras.background ? { background: extras.background } : {}),
     ...(extras.ambience ? { ambience: extras.ambience } : {}),
     ...(extras.lighting ? { lighting: extras.lighting } : {}),
+    ...(extras.accents?.length ? { accents: extras.accents } : {}),
   };
 }
 

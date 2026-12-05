@@ -1,4 +1,5 @@
 import { isMusicTrack } from './musicTracks';
+import { accentsFor, validateAccents, type BackdropAccent } from './backdropAccents';
 import { validateLighting, type WorldLighting } from './worldLighting';
 import { FIELD, GRID, PADDLE } from '../gameplay/config';
 import {
@@ -51,6 +52,11 @@ export interface AuthoredWorld {
   ambience?: AmbienceSettings;
   /** The world's own lighting (content/worldLighting.ts): its mood and placed lights. Absent: standard. */
   lighting?: WorldLighting;
+  /**
+   * Living touches on things painted in its backdrop (content/backdropAccents.ts). Absent: any built in for this
+   * world (BUILT_IN_ACCENTS), else none.
+   */
+  accents?: BackdropAccent[];
 }
 
 export const LIBRARY_KEY = 'refrakt.authored-worlds';
@@ -174,6 +180,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
     hazardCues: Object.keys(hazardCues).length ? hazardCues : undefined,
     ambience,
     lighting: validateLighting(data.lighting),
+    accents: validateAccents(data.accents),
   });
 }
 
@@ -262,6 +269,7 @@ export function authoredEntry(data: AuthoredWorld, firstLevel = 0): WorldEntry {
       background: data.backgroundImage,
       ambience: data.ambience,
       lighting: data.lighting,
+      accents: accentsFor(data.key, data.accents),
     },
     firstLevel,
   );
