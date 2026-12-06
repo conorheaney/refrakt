@@ -1,6 +1,7 @@
-"""Renders a code-review Markdown file (e.g. bobs-code-review-001.md) as a styled A4 PDF.
+"""Renders a review Markdown file (Bob's code reviews, Alice's design reviews) as a styled A4 PDF.
 
-    python tools/review_to_pdf.py bobs-code-review-001.md [--out bobs-code-review-001.pdf] [--html review.html]
+    python tools/review_to_pdf.py reviews/bobs-code-review-001.md [--out review.pdf] [--html review.html]
+    python tools/review_to_pdf.py reviews/alices-design-review-001.md
 
 Needs the `markdown` package (pip install markdown) and Chrome or Edge, which prints the page headlessly.
 The PDF goes next to the Markdown file unless --out is given; --html also keeps the intermediate page.
@@ -10,6 +11,10 @@ Expected Markdown shape (as in the review files):
   - An optional `## Contents` section (replaced by a generated contents list).
   - Finding headings like `### S1. Name — High, effort M–L` become severity and effort badges, and a trailing
     `*Confirmed.*` / `*Likely; verify in play.*` / `*Hardening.*` becomes a tag.
+  - Design-review findings, `#### F1. Name — High · S · Problem` (impact, effort, kind), get the same badges.
+  - A title with "Design" in it is labelled a design review on the cover; otherwise a code review.
+  - Screenshots: `<figure><img src="images/..."><figcaption>...</figcaption></figure>` (raw HTML, so it shows on
+    GitHub too); a run of them inside `<div class="gallery">` is laid out two to a row.
 """
 import argparse
 import os
@@ -45,8 +50,15 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-s
 .note { margin-top: 10px; font-size: 9pt; color: var(--muted); }
 .note p { margin: 0; }
 h2 { font-size: 15pt; color: var(--accent); margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); break-after: avoid; }
-h2#findings-structure, h2#prioritized-roadmap { break-before: page; }
+h2#findings-structure, h2#prioritized-roadmap, h2[id$="-findings"], h2[id$="-the-steam-plan"], h2[id*="-appendix"] { break-before: page; }
 h3 { font-size: 11pt; margin: 18px 0 6px; break-after: avoid; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+h4 { font-size: 10.5pt; margin: 16px 0 5px; break-after: avoid; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+figure { margin: 10px 0 14px; break-inside: avoid; }
+figure img { margin: 0; }
+figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 4px; }
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.gallery figure { margin: 0 0 6px; }
+.hero img { border: none; border-radius: 6px; }
 p, li { orphans: 3; widows: 3; }
 ul, ol { padding-left: 20px; margin: 6px 0; }
 li { margin: 2px 0; }
@@ -67,6 +79,9 @@ strong { font-weight: 600; }
 .sev-low { background:#e3f1e7; color:#21683a; }
 .eff { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
 .tag { background:#e8e6fb; color: var(--accent); }
+.kind-problem { background:#fde2e1; color:#a1231b; }
+.kind-opportunity { background:#dff0fb; color:#155a8a; }
+.kind-polish { background:#ece9fb; color:#4b3fd1; }
 .toc ul { list-style: none; padding-left: 0; columns: 2; }
 .toc a { color: var(--ink); text-decoration: none; }
 .toc li::before { content: "→ "; color: var(--accent); }
@@ -82,7 +97,7 @@ def inline(md_text: str) -> str:
 
 
 def badges(match: re.Match) -> str:
-    attrs, inner = match.group(1), match.group(2)
+    level, attrs, inner = match.group(1), match.group(2), match.group(3)
 
     def severity(label: str) -> str:
         key = label.split("–")[0].split(" ")[0].lower()
@@ -92,8 +107,33 @@ def badges(match: re.Match) -> str:
                    lambda m: f'{severity(m.group(1))}<span class="eff">Effort {m.group(2)}</span>', inner)
     inner = re.sub(r"<em>(Confirmed\.|Likely; verify in play\.|Hardening\.)</em>",
                    lambda m: f'<span class="tag">{m.group(1).rstrip(".")}</span>', inner)
+    inner = re.sub(r"— (Critical|High|Medium|Low) · ([SML](?:–[SML])?) · (Problem|Opportunity|Polish)",
+                   lambda m: f'{severity(m.group(1))}<span class="eff">Effort {m.group(2)}</span>'
+                   f'<span class="tag kind-{m.group(3).lower()}">{m.group(3)}</span>', inner)
     inner = inner.replace("</span>. <span", "</span><span")
-    return f"<h3{attrs}>{inner}</h3>"
+    return f"<h{level}{attrs}>{inner}</h{level}>"
+
+
+LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+\.) ")
+
+
+def normalise_lists(text: str) -> str:
+    """Python-Markdown wants a blank line before a list and 4-space nesting; GitHub needs neither. Accept both:
+    open a list that directly follows a line of text, and double 2-space indents (outside fenced code)."""
+    two_space = re.search(r"^  (?:[-*]|\d+\.) ", text, flags=re.M) is not None
+    out, fenced, prev = [], False, ""
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            if two_space and line.startswith("  "):
+                stripped = line.lstrip(" ")
+                line = " " * (2 * (len(line) - len(stripped))) + stripped
+            if LIST_ITEM.match(line) and prev.strip() and not LIST_ITEM.match(prev) and not prev.startswith((" ", "|")):
+                out.append("")
+        out.append(line)
+        prev = line
+    return "\n".join(out)
 
 
 def build_html(text: str, base: str = "") -> str:
@@ -120,15 +160,17 @@ def build_html(text: str, base: str = "") -> str:
                   lambda m: "\n\n```" + m.group(2) + "\n"
                   + re.sub(r"^" + m.group(1), "", m.group(3), flags=re.M) + "\n```",
                   rest, flags=re.S)
+    rest = normalise_lists(rest)
 
     md = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "sane_lists"],
                            extension_configs={"toc": {"toc_depth": "2-2"}})
     body = md.convert(rest)
     body = re.sub(r'<li><a href="#contents">Contents</a></li>\s*', "", body)
-    body = re.sub(r"<h3([^>]*)>(.*?)</h3>", badges, body)
+    body = re.sub(r"<h([34])([^>]*)>(.*?)</h\1>", badges, body)
 
     meta = "".join(f"<b>{k}</b><span>{v}</span>" for k, v in fields.items())
-    kicker = f"Code review · {project}" if project else "Code review"
+    kind = "Design review" if "design" in title.lower() else "Code review"
+    kicker = f"{kind} · {project}" if project else kind
     base_tag = f'<base href="{base}">' if base else ""
     return f"""<!doctype html><html><head><meta charset="utf-8">{base_tag}<title>{full_title}</title>
 <style>{CSS}</style></head><body>
