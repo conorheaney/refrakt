@@ -2,7 +2,8 @@
   "key": "verdant-hollow",
   "world": {
     "name": "Verdant Hollow",
-    "music": "forest"
+    "music": "forest",
+    "tier": 2
   },
   "levels": [
     {

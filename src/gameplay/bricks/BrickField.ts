@@ -118,10 +118,8 @@ export class BrickField {
     brick.fuse = 0;
     if (brick.kind !== BrickKind.Steel) this.remaining--;
 
-    world.setCombo(world.combo + 1);
-    const points = BRICK_POINTS[brick.kind] * world.multiplier;
-    world.score += points;
-    world.events.emit('brickDestroyed', { brick, cause, points, combo: world.combo });
+    const points = world.brickBroken(BRICK_POINTS[brick.kind], brick.x, brick.y);
+    world.events.emit('brickDestroyed', { brick, cause, points });
 
     if (brick.kind === BrickKind.Explosive) {
       this.explode(brick);

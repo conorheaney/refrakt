@@ -2,7 +2,8 @@
   "key": "frozen-sanctuary",
   "world": {
     "name": "Frozen Sanctuary",
-    "music": "crystal"
+    "music": "crystal",
+    "tier": 3
   },
   "levels": [
     {

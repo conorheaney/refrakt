@@ -112,7 +112,7 @@ export class PowerUpSystem {
     const def = POWERUPS[kind];
     if (def.duration > 0) this.effectTime[kind] = def.duration;
     def.onCollect?.(this.world, x, y);
-    this.world.score += POWERUP_SCORE;
+    this.world.addPickupPoints(POWERUP_SCORE);
     this.world.events.emit('powerUpCollected', { kind, x, y });
   }
 

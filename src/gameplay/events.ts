@@ -1,5 +1,6 @@
 import type { Brick, DamageCause, PowerUpKind } from './types';
 import type { AmbienceKind } from './ambience/ambiences';
+import type { ClearBonus, LevelTally } from './scoring';
 
 /** Everything the simulation announces. Views, audio and flow control subscribe; the sim never calls them. */
 export interface GameEvents {
@@ -10,7 +11,7 @@ export interface GameEvents {
   ballLost: { x: number; remaining: number };
   ballsSplit: { x: number; y: number };
   brickHit: { brick: Brick; x: number; y: number; nx: number; ny: number };
-  brickDestroyed: { brick: Brick; cause: DamageCause; points: number; combo: number };
+  brickDestroyed: { brick: Brick; cause: DamageCause; points: number };
   brickSpawned: { brick: Brick };
   explosion: { x: number; y: number };
   /** A Refrakt ball shattered a brick; its light splashes onto the neighbours. (x, y) is the brick, (dirX, dirY) the ball's travel as it hit. */
@@ -19,7 +20,17 @@ export interface GameEvents {
   refraktStarted: { x: number; y: number };
   /** Refrakt ran out (`cut` when a lost life or a level change ended it early, with no send-off). */
   refraktEnded: { cut: boolean };
-  comboChanged: { combo: number; multiplier: number };
+  /**
+   * COMBO.start bricks broken in a row: the combo started, its clock running; it will pay `multiplier` times its
+   * bricks' points. (x, y) is the brick that started it.
+   */
+  comboStarted: { multiplier: number; x: number; y: number };
+  /** A brick broken during the combo: the `bricks`-th it has broken; (x, y) is the brick. */
+  comboHit: { bricks: number; x: number; y: number };
+  /** The combo's clock ran out (or the level was cleared): it paid `bonus`, `multiplier` times its `bricks`' points. */
+  comboCompleted: { bonus: number; multiplier: number; bricks: number };
+  /** A ball was lost with the combo running: it ended with nothing, having broken `bricks`. */
+  comboEnded: { bricks: number };
   powerUpCollected: { kind: PowerUpKind; x: number; y: number };
   /** A timed power ran out; x is the paddle's position. */
   powerUpExpired: { kind: PowerUpKind; x: number };
@@ -30,7 +41,11 @@ export interface GameEvents {
   laserHit: { x: number; y: number };
   lifeLost: { lives: number };
   gameOver: { score: number };
-  levelCleared: { index: number; bonus: number };
+  /**
+   * Every brick is gone. `bonus` is the clear bonus, made of `parts` (gameplay/scoring.ts); `time` is the game
+   * seconds the level took.
+   */
+  levelCleared: { index: number; bonus: number; parts: ClearBonus; time: number; tally: LevelTally };
   /**
    * The world's ambience cycle (gameplay/ambience/AmbienceClock.ts): its warning (the foghorn; the action follows in
    * `warning` seconds), its action (a fog bank rolling in; the exit follows in `action` seconds) and its exit (the

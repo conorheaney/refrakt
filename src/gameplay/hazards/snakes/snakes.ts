@@ -197,9 +197,8 @@ export class SnakeSystem implements HazardSystem {
    * @param _balls Unused: snakes only bite the paddle (the parameter keeps the HazardSystem signature).
    * @param live true while the ball is in play: only then do waits count down and bites land. Strikes
    *             already under way still finish their animation otherwise.
-   * @returns 0: snakes never score.
    */
-  update(dt: number, paddle: Paddle, _balls: readonly Ball[], live: boolean): number {
+  update(dt: number, paddle: Paddle, _balls: readonly Ball[], live: boolean): void {
     if (paddle.shove === 0) this.biting = false;
     for (const h of this.items) {
       h.phx = h.headX;
@@ -237,7 +236,6 @@ export class SnakeSystem implements HazardSystem {
         }
       }
     }
-    return 0;
   }
 
   private tryStrike(h: Snake, paddle: Paddle): void {

@@ -102,8 +102,35 @@ export const PLAYER = {
   /** The most lives a player can hold; the HUD always shows this many slots. */
   maxLives: 5,
   respawnDelay: 1.0,
-  comboStep: 4,
-  maxMultiplier: 10,
+} as const;
+
+/**
+ * The combo (World): break `start` bricks in a row (by anything, every brick of a blast counting; a ball coming
+ * back to the paddle having broken none, or losing the last ball in play, sets the count back to 0) and it starts, with `seconds` on
+ * its clock. It runs until the clock runs out (or the level is cleared), then pays `payout` times the points of
+ * every brick broken during it, on top of what they scored, one more times for each combo already completed on
+ * the level (x1, x2, x3, ... with no limit). Losing the last ball in play ends it with nothing (spare balls from
+ * multiball can be lost freely). Once one pays out, the run towards
+ * the next starts only after a ball comes back to the paddle or is lost.
+ */
+export const COMBO = {
+  start: 5,
+  seconds: 10,
+  payout: 1,
+} as const;
+
+/**
+ * What clearing a level pays (gameplay/scoring.ts): per breakable brick, so it keeps pace with what they score, plus
+ * a time bonus for every second under a flat baseline. The same in every world.
+ */
+export const SCORING = {
+  clearPerBrick: 125,
+  /** Seconds every level's time bonus counts down from: a clear in this long or more earns none. */
+  timeBaseline: 120,
+  /** For each whole second a level is cleared under timeBaseline. */
+  perSecondUnder: 50,
+  /** For clearing a level without losing a ball, per brick. */
+  perfectPerBrick: 60,
 } as const;
 
 export const LASER = {
@@ -162,7 +189,6 @@ export const ICICLE = {
   tiltTime: 0.9,
   /** Half-width of an icicle's body, for the ball touching it (its root flares wider, in the lintel). */
   radius: 0.27,
-  score: 25,
 } as const;
 
 /**
@@ -205,7 +231,7 @@ export const SNAKE = {
  * kills one. On the floor they never let the paddle run into them: brought within `startle` of it, one springs
  * up onto it, or with no room on it scuttles off (`flee*`) or leaps over it; while it is full the rest wait
  * `holdOff` away. The ball coming within `scareReach` of where a stirring nest shows
- * scares the swarm back for `scared` seconds (scoring `scareScore`). Pairs are [first level of the world,
+ * scares the swarm back for `scared` seconds. Pairs are [first level of the world,
  * tenth level]. Timers only run while the ball is in play.
  */
 export const SCARAB = {
@@ -339,7 +365,6 @@ export const SCARAB = {
   /** Ball centre within this distance of where a stirring nest shows (its warning) scares the swarm back. */
   scareReach: 2.5,
   scared: [10, 6],
-  scareScore: 50,
   /** Wait before trying again when another nest is busy or too many scarabs are out. */
   retry: [0.8, 1.6],
 } as const;

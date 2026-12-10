@@ -56,20 +56,12 @@ function setup(): {
   return { sys, log };
 }
 
-/** Runs the system; `move` can steer the paddle each step. Returns points scored. */
-function run(
-  sys: IcicleSystem,
-  paddle: Paddle,
-  seconds: number,
-  balls: Ball[] = [],
-  move?: (p: Paddle) => void,
-): number {
-  let points = 0;
+/** Runs the system; `move` can steer the paddle each step. */
+function run(sys: IcicleSystem, paddle: Paddle, seconds: number, balls: Ball[] = [], move?: (p: Paddle) => void): void {
   for (let t = 0; t < seconds; t += SIM.step) {
     move?.(paddle);
-    points += sys.update(SIM.step, paddle, balls, true);
+    sys.update(SIM.step, paddle, balls, true);
   }
-  return points;
 }
 
 /** Seconds until the first drop can happen at the latest on a world's first level. */
@@ -118,11 +110,11 @@ describe('falling icicles', () => {
     const tip = 8.75 - 1.2;
     const ball = ballAt(0.1, tip - BALL.radius + 0.05);
     const target = sys.items[1];
-    expect(run(sys, paddle, SIM.step, [ball])).toBe(0);
+    run(sys, paddle, SIM.step, [ball]);
     expect(log.shatter).toHaveLength(0);
     expect(target.state).toBe('falling');
     // The ball that knocked it is still touching it: no instant shatter.
-    expect(run(sys, paddle, SIM.step, [ball])).toBe(0);
+    run(sys, paddle, SIM.step, [ball]);
     expect(target.state).toBe('falling');
     // It falls, misses the paddle (far away), smashes on the floor and grows back.
     run(sys, paddle, DROP);
@@ -142,11 +134,11 @@ describe('falling icicles', () => {
     // The ball moves away, then meets it again lower down.
     run(sys, paddle, 0.2, [ballAt(5, 0)]);
     const mid = (8.75 - target.drop + IcicleSystem.tipY(target)) / 2;
-    expect(run(sys, paddle, SIM.step, [ballAt(0, mid)])).toBe(ICICLE.score);
+    run(sys, paddle, SIM.step, [ballAt(0, mid)]);
     expect(log.shatter).toEqual([{ x: 0, byBall: true }]);
     expect(target.state).toBe('regrow');
     // A ball just clear of the next icicle does nothing.
-    expect(run(sys, paddle, SIM.step, [ballAt(-6, tip - BALL.radius - ICICLE.radius - 0.1)])).toBe(0);
+    run(sys, paddle, SIM.step, [ballAt(-6, tip - BALL.radius - ICICLE.radius - 0.1)]);
     expect(sys.items[0].state).toBe('hanging');
   });
 

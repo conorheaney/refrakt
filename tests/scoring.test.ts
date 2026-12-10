@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest';
+import { COMBO, SCORING } from '../src/gameplay/config';
+import { clearBonus } from '../src/gameplay/scoring';
+import { World } from '../src/gameplay/World';
+import type { GameEvents } from '../src/gameplay/events';
+import { CLASSIC } from './support/worlds';
+
+function playing(): World {
+  const world = new World(CLASSIC);
+  world.newGame(1);
+  world.demo = false;
+  return world;
+}
+
+describe('the combo', () => {
+  /** Lands `n` brick breaks worth `points` each. */
+  const breaks = (world: World, n: number, points = 50): void => {
+    for (let i = 0; i < n; i++) world.brickBroken(points, i, 5);
+  };
+  /** Runs the world in play for `seconds` (with no ball in it, so nothing else happens). */
+  const run = (world: World, seconds: number): void => {
+    world.phase = 'live';
+    for (const ball of world.balls.items) ball.active = false;
+    for (let t = 0; t < seconds; t += 1 / 60) world.step(1 / 60, { targetX: null, axis: 0, action: false });
+  };
+  const record = (world: World) => {
+    const seen: string[] = [];
+    world.events.on('comboStarted', ({ multiplier }) => seen.push(`started x${multiplier}`));
+    world.events.on('comboHit', ({ bricks }) => seen.push(`hit ${bricks}`));
+    world.events.on('comboCompleted', ({ bonus, multiplier, bricks }) =>
+      seen.push(`completed ${bricks} x${multiplier} +${bonus}`),
+    );
+    world.events.on('comboEnded', ({ bricks }) => seen.push(`lost ${bricks}`));
+    return seen;
+  };
+
+  it('starts on the fifth brick broken in a row, with ten seconds on its clock', () => {
+    expect(COMBO).toEqual({ start: 5, seconds: 10, payout: 1 });
+    const world = playing();
+    const seen = record(world);
+    breaks(world, 4);
+    expect(world.comboActive).toBe(false);
+    expect(world.combo).toBe(4);
+    breaks(world, 1);
+    expect(world.comboActive).toBe(true);
+    expect(world.comboTime).toBe(10);
+    expect(seen).toEqual(['started x1']);
+  });
+
+  it('runs until its time is up however many bricks break, then pays their points again', () => {
+    const world = playing();
+    const seen = record(world);
+    breaks(world, 5);
+    const points = [50, 100, 160, 80, 120, 50, 50, 70];
+    points.forEach((p, i) => world.brickBroken(p, i, 5));
+    expect(world.comboActive).toBe(true);
+    const sum = points.reduce((a, b) => a + b, 0);
+    const before = world.score;
+    run(world, 9.9);
+    expect(world.comboActive).toBe(true);
+    run(world, 0.2);
+    expect(world.comboActive).toBe(false);
+    expect(world.score - before).toBe(sum);
+    expect(world.tally.comboPoints).toBe(sum);
+    expect(world.combosDone).toBe(1);
+    expect(world.combosCompleted).toBe(1);
+    expect(seen.at(-1)).toBe(`completed 8 x1 +${sum}`);
+    expect(seen.filter((e) => e.startsWith('hit'))).toHaveLength(8);
+  });
+
+  it('pays one times more for each combo already done on the level, with no limit', () => {
+    const world = playing();
+    const seen = record(world);
+    for (let i = 0; i < 7; i++) {
+      breaks(world, 5);
+      breaks(world, 1, 100);
+      run(world, 10.1);
+      world.paddleReturn();
+    }
+    expect(seen.filter((e) => e.startsWith('completed'))).toEqual([
+      'completed 1 x1 +100',
+      'completed 1 x2 +200',
+      'completed 1 x3 +300',
+      'completed 1 x4 +400',
+      'completed 1 x5 +500',
+      'completed 1 x6 +600',
+      'completed 1 x7 +700',
+    ]);
+  });
+
+  it('after paying out, counts nothing towards the next until a ball comes back or is lost', () => {
+    const world = playing();
+    breaks(world, 5);
+    run(world, 10.1);
+    expect(world.combosDone).toBe(1);
+    breaks(world, 8);
+    expect(world.comboActive).toBe(false);
+    expect(world.combo).toBe(0);
+    world.paddleReturn();
+    breaks(world, 4);
+    expect(world.comboActive).toBe(false);
+    breaks(world, 1);
+    expect(world.comboActive).toBe(true);
+    run(world, 10.1);
+    breaks(world, 3);
+    expect(world.combo).toBe(0);
+    world.events.emit('ballLost', { x: 0, remaining: 0 });
+    breaks(world, 5);
+    expect(world.comboActive).toBe(true);
+  });
+
+  it('starts the count towards the next straight away after one lost with a ball', () => {
+    const world = playing();
+    breaks(world, 5 + 2);
+    world.events.emit('ballLost', { x: 0, remaining: 0 });
+    breaks(world, 5);
+    expect(world.comboActive).toBe(true);
+  });
+
+  it('counts every brick of a blast towards starting one', () => {
+    const world = playing();
+    world.step(1 / 60, { targetX: null, axis: 0, action: false });
+    breaks(world, 5); // all in one instant
+    expect(world.comboActive).toBe(true);
+  });
+
+  it('starts from x1 again on the next level', () => {
+    const world = playing();
+    for (let i = 0; i < 3; i++) {
+      breaks(world, 5);
+      run(world, 10.1);
+      world.paddleReturn();
+    }
+    expect(world.comboMultiplier).toBe(4);
+    world.loadLevel(1);
+    expect(world.combosDone).toBe(0);
+    breaks(world, 5);
+    expect(world.comboActive).toBe(true);
+    expect(world.comboMultiplier).toBe(1);
+  });
+
+  it('scores every brick at its own points as it breaks', () => {
+    const world = playing();
+    const before = world.score;
+    breaks(world, 8, 50);
+    expect(world.score - before).toBe(8 * 50);
+    expect(world.tally.brickPoints).toBe(8 * 50);
+  });
+
+  it('holds its clock while no ball is in play', () => {
+    const world = playing();
+    breaks(world, 5);
+    world.phase = 'respawn';
+    world.step(1, { targetX: null, axis: 0, action: false });
+    expect(world.comboTime).toBe(10);
+  });
+
+  it('carries on when a spare ball is lost with others still in play', () => {
+    const world = playing();
+    const seen = record(world);
+    breaks(world, 5 + 2);
+    world.events.emit('ballLost', { x: 0, remaining: 2 });
+    world.events.emit('ballLost', { x: 0, remaining: 1 });
+    expect(world.comboActive).toBe(true);
+    expect(seen).toEqual(['started x1', 'hit 1', 'hit 2']);
+    world.events.emit('ballLost', { x: 0, remaining: 0 });
+    expect(world.comboActive).toBe(false);
+  });
+
+  it('keeps the count towards one when a spare ball is lost', () => {
+    const world = playing();
+    breaks(world, 3);
+    world.events.emit('ballLost', { x: 0, remaining: 1 });
+    expect(world.combo).toBe(3);
+  });
+
+  it('pays nothing if the last ball is lost while it runs', () => {
+    const world = playing();
+    const seen = record(world);
+    breaks(world, 5 + 2);
+    const before = world.score;
+    world.events.emit('ballLost', { x: 0, remaining: 0 });
+    expect(world.comboActive).toBe(false);
+    expect(world.score).toBe(before);
+    expect(world.combosDone).toBe(0);
+    expect(seen).toEqual(['started x1', 'hit 1', 'hit 2', 'lost 2']);
+  });
+
+  it('is not ended by a return that broke nothing once running', () => {
+    const world = playing();
+    breaks(world, 5 + 1);
+    world.paddleReturn();
+    world.paddleReturn();
+    expect(world.comboActive).toBe(true);
+    expect(world.comboBricks).toBe(1);
+  });
+
+  it('builds up through returns that broke a brick, and starts over after one that broke none', () => {
+    const world = playing();
+    for (let i = 0; i < 3; i++) {
+      world.brickBroken(50, 0, 5);
+      world.paddleReturn();
+    }
+    expect(world.combo).toBe(3);
+    world.paddleReturn(); // broke nothing
+    expect(world.combo).toBe(0);
+    breaks(world, 3);
+    world.events.emit('ballLost', { x: 0, remaining: 0 });
+    expect(world.combo).toBe(0);
+  });
+
+  it('does not count a brick cracked but not broken', () => {
+    const world = playing();
+    const brick = world.bricks.find((b) => b.alive && b.hp > 1);
+    expect(brick).toBeDefined();
+    world.brickField.damage(brick!, 1, 'ball', brick!.x, brick!.y, 0, -1);
+    expect(brick!.alive).toBe(true);
+    expect(world.combo).toBe(0);
+  });
+
+  it('pays out when the level is cleared with it running', () => {
+    const world = playing();
+    breaks(world, 5 + 2, 100);
+    const paid: number[] = [];
+    world.events.on('comboCompleted', ({ bonus }) => paid.push(bonus));
+    for (const brick of world.bricks) if (brick.alive) world.brickField.destroy(brick, 'ball');
+    run(world, 0.05);
+    expect(world.phase).toBe('cleared');
+    expect(paid.length).toBe(1);
+    expect(world.comboActive).toBe(false);
+  });
+
+  it('clears quietly with a lost life or a new level', () => {
+    const world = playing();
+    const seen = record(world);
+    breaks(world, 5 + 1);
+    world.loseLife();
+    expect(world.comboActive).toBe(false);
+    breaks(world, 5);
+    world.loadLevel(1);
+    expect(world.comboActive).toBe(false);
+    expect(world.combo).toBe(0);
+    expect(seen).toEqual(['started x1', 'hit 1', 'started x1']);
+  });
+});
+
+describe('the clear bonus (design review 001, L1 and L2)', () => {
+  it('pays for the clear, each second under the two-minute baseline and a level without a ball lost', () => {
+    expect(SCORING.timeBaseline).toBe(120);
+    expect(SCORING.perSecondUnder).toBe(50);
+    const clear = 30 * SCORING.clearPerBrick;
+    const perfect = 30 * SCORING.perfectPerBrick;
+    // Cleared in 1:39.6: 20 whole seconds under 2:00.
+    expect(clearBonus(30, 99.6, false)).toEqual({ clear, time: 20 * 50, perfect, total: clear + 1000 + perfect });
+    expect(clearBonus(30, 150, true)).toEqual({ clear, time: 0, perfect: 0, total: clear });
+  });
+
+  it('pays by the level, not by where its world sits in the list', () => {
+    const bonusAt = (level: number, lose: boolean): GameEvents['levelCleared'] & { bricks: number } => {
+      const world = playing();
+      world.loadLevel(level);
+      if (lose) world.loseLife();
+      let cleared: GameEvents['levelCleared'] | null = null;
+      world.events.on('levelCleared', (e) => (cleared = e));
+      for (const brick of world.bricks) brick.alive = false;
+      world.brickField.remaining = 0;
+      world.step(1 / 120, { targetX: null, axis: 0, action: false });
+      return { ...cleared!, bricks: world.bricksTotal };
+    };
+    const first = bonusAt(0, false);
+    const later = bonusAt(CLASSIC.levelCount - 10, false);
+    for (const cleared of [first, later]) {
+      expect(cleared.parts.clear).toBe(SCORING.clearPerBrick * cleared.bricks);
+      expect(cleared.parts.perfect).toBe(SCORING.perfectPerBrick * cleared.bricks);
+    }
+    expect(first.bonus).toBe(first.parts.total);
+    expect(bonusAt(0, true).parts.perfect).toBe(0);
+  });
+});

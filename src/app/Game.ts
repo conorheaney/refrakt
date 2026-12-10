@@ -159,6 +159,7 @@ export class Game {
         music.mode = mode;
       },
       setMusicIntensity: (intensity) => music.setIntensity(intensity),
+      rewardCue: (cue) => director.rewardCue(cue),
     };
   }
 

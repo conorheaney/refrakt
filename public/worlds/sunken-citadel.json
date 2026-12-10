@@ -1,7 +1,8 @@
 {
   "key": "sunken-citadel",
   "world": {
-    "name": "Sunken Citadel"
+    "name": "Sunken Citadel",
+    "tier": 3
   },
   "levels": [
     {

@@ -1,6 +1,7 @@
-import { BALL, BITE, FIELD, type FieldDef, GRID, ICICLE, type GridDef, PADDLE, PLAYER } from './config';
+import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, ICICLE, type GridDef, PADDLE, PLAYER } from './config';
 import type { Campaign } from '../content/campaign';
-import { STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
+import { speedSteps, STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
+import { clearBonus, emptyTally, type LevelTally } from './scoring';
 import type { HazardSystem } from './hazards/hazards';
 import { SnakeSystem } from './hazards/snakes/snakes';
 import { IcicleSystem } from './hazards/icicles/icicles';
@@ -137,9 +138,28 @@ export class World implements WorldContext {
   }
   score = 0;
   lives: number = PLAYER.lives;
+  /** Bricks broken in a row towards starting the combo (0 while it runs). */
   combo = 0;
-  bestCombo = 0;
-  multiplier = 1;
+  /** The combo is running: its clock is ticking and every brick broken adds to what it will pay. */
+  comboActive = false;
+  /** Seconds left on the running combo's clock (COMBO.seconds when it starts). */
+  comboTime = 0;
+  /** Bricks the running combo has broken. */
+  comboBricks = 0;
+  /** A combo just paid out: no run towards the next one until a ball comes back to the paddle or the last is lost. */
+  comboWait = false;
+  /** Combos completed on this level: each one after the first pays one times more. */
+  combosDone = 0;
+  /** Combos completed this game (the results screen shows it). */
+  combosCompleted = 0;
+  /** The points of the bricks the running combo has broken: it pays comboMultiplier times this. */
+  private comboPot = 0;
+  /** Bricks broken since a ball last came off the paddle (or since the serve). */
+  private returnHits = 0;
+  /** A ball was lost on this level: no perfect bonus for it. */
+  private ballLostThisLevel = false;
+  /** Where the current level's points came from so far (the rewards screen shows it once it is cleared). */
+  readonly tally: LevelTally = emptyTally();
   levelIndex = 0;
   time = 0;
   /** Game seconds spent on the current level (shown in the HUD); stops once it is cleared or the game is over. */
@@ -172,6 +192,11 @@ export class World implements WorldContext {
     this.worldDefValue = campaign.worldDefAt(0);
     this.boundaryArea = campaign.worlds[0].playAreas.ball;
     this.boundary = new PolygonBoundary(this.boundaryArea);
+    // Any ball that is not returned loses the combo, even with others still in play.
+    // Only the last ball in play counts for the combo: spare balls (multiball) can be lost freely.
+    this.events.on('ballLost', ({ remaining }) => {
+      if (remaining === 0) this.loseCombo();
+    });
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -239,7 +264,7 @@ export class World implements WorldContext {
     this.score = 0;
     this.lives = PLAYER.lives;
     this.time = 0;
-    this.bestCombo = 0;
+    this.combosCompleted = 0;
     this.paddle.x = 0;
     this.paddle.px = 0;
     this.paddle.width = PADDLE.width;
@@ -254,6 +279,9 @@ export class World implements WorldContext {
     const entry = campaign.worldAt(levelIndex);
     this.levelIndex = levelIndex;
     this.levelTime = 0;
+    this.ballLostThisLevel = false;
+    Object.assign(this.tally, emptyTally());
+    this.combosDone = 0;
     this.worldDefValue = entry.def;
     const areas = entry.playAreas;
     if (areas.ball !== this.boundaryArea) {
@@ -278,7 +306,7 @@ export class World implements WorldContext {
       system.load(entry.hazards, difficulty, this.boundary.bounds, this.boundary);
     this.powerUps.startLevel();
     this.brickField.load(campaign.levelCells(levelIndex), this.time);
-    this.ballPhysics.startLevel(levelIndex);
+    this.ballPhysics.startLevel(speedSteps(levelIndex % STAGES_PER_WORLD, entry.def.tier));
     this.phase = 'serve';
     this.ballPhysics.serve();
     this.events.emit('levelLoaded', { index: levelIndex, name: def.name });
@@ -291,6 +319,7 @@ export class World implements WorldContext {
     this.time += dt;
     if (this.phase !== 'cleared') this.levelTime += dt;
     this.updateRefrakt(dt);
+    this.updateCombo(dt);
     this.powerUps.updateEffects(dt);
     this.updatePaddle(dt, input);
 
@@ -309,7 +338,9 @@ export class World implements WorldContext {
     this.powerUps.updateDrops(dt);
     const live = this.phase === 'live';
     this.ambience.update(dt, live);
-    for (const system of this.hazardSystems) this.score += system.update(dt, this.paddle, this.balls.items, live);
+    for (const system of this.hazardSystems) {
+      system.update(dt, this.paddle, this.balls.items, live);
+    }
     this.checkCleared();
   }
 
@@ -375,7 +406,8 @@ export class World implements WorldContext {
   // ------------------------------------------------------------ lives, score
 
   loseLife(): void {
-    this.setCombo(0);
+    this.resetCombo();
+    this.ballLostThisLevel = true;
     this.clearTransient();
     this.ambience.reset();
     if (!this.demo) this.lives--;
@@ -407,16 +439,91 @@ export class World implements WorldContext {
     this.paddle.lean = 0;
     this.paddle.hitTime = -10;
     if (resetHazards) for (const system of this.hazardSystems) system.reset();
-    this.combo = 0;
-    this.multiplier = 1;
+    this.resetCombo();
+    this.returnHits = 0;
   }
 
-  setCombo(combo: number): void {
-    if (combo === this.combo) return;
-    this.combo = combo;
-    if (combo > this.bestCombo) this.bestCombo = combo;
-    this.multiplier = Math.min(PLAYER.maxMultiplier, 1 + Math.floor(combo / PLAYER.comboStep));
-    this.events.emit('comboChanged', { combo, multiplier: this.multiplier });
+  /** What the next (or running) combo pays its bricks' points times: COMBO.payout, one more per combo done here. */
+  get comboMultiplier(): number {
+    return COMBO.payout + this.combosDone;
+  }
+
+  /** Clears the combo without a word: its run of breaks, and the combo itself if one was running. */
+  private resetCombo(): void {
+    this.combo = 0;
+    this.comboWait = false;
+    this.comboActive = false;
+    this.comboTime = 0;
+    this.comboBricks = 0;
+    this.comboPot = 0;
+  }
+
+  /**
+   * Losing the last ball in play ends the running combo with nothing, and starts the run towards the next one
+   * again (a combo that paid out waits for a return or a lost ball before that run can begin).
+   */
+  private loseCombo(): void {
+    const bricks = this.comboBricks;
+    const active = this.comboActive;
+    this.resetCombo();
+    if (active) this.events.emit('comboEnded', { bricks });
+  }
+
+  /** The running combo reached its end: it pays, and fills one of the level's slots. */
+  private completeCombo(): void {
+    const multiplier = this.comboMultiplier;
+    const bricks = this.comboBricks;
+    const bonus = multiplier * this.comboPot;
+    this.score += bonus;
+    this.tally.comboPoints += bonus;
+    this.combosDone++;
+    this.combosCompleted++;
+    this.resetCombo();
+    this.comboWait = true;
+    this.events.emit('comboCompleted', { bonus, multiplier, bricks });
+  }
+
+  /** Runs the combo's clock (only in play: it waits through a respawn) and pays the combo when it runs out. */
+  private updateCombo(dt: number): void {
+    if (!this.comboActive || this.phase !== 'live') return;
+    this.comboTime = Math.max(0, this.comboTime - dt);
+    if (this.comboTime === 0) this.completeCombo();
+  }
+
+  /**
+   * A brick worth `base` points broke at (x, y), by anything: it scores, and adds to the running combo or counts
+   * towards starting one.
+   */
+  brickBroken(base: number, x: number, y: number): number {
+    this.score += base;
+    this.tally.bricks++;
+    this.tally.brickPoints += base;
+    this.returnHits++;
+    if (this.comboActive) {
+      this.comboBricks++;
+      this.comboPot += base;
+      this.events.emit('comboHit', { bricks: this.comboBricks, x, y });
+    } else if (!this.comboWait && ++this.combo >= COMBO.start) {
+      this.combo = 0;
+      this.comboActive = true;
+      this.comboTime = COMBO.seconds;
+      this.comboBricks = 0;
+      this.comboPot = 0;
+      this.events.emit('comboStarted', { multiplier: this.comboMultiplier, x, y });
+    }
+    return base;
+  }
+
+  addPickupPoints(points: number): void {
+    this.score += points;
+    this.tally.pickups += points;
+  }
+
+  /** A ball came back off the paddle: an empty return (no brick broken since the last) loses the run towards a combo. */
+  paddleReturn(): void {
+    if (this.returnHits === 0 && !this.comboActive) this.combo = 0;
+    this.comboWait = false;
+    this.returnHits = 0;
   }
 
   // ------------------------------------------------------------------ outcome
@@ -424,9 +531,18 @@ export class World implements WorldContext {
   private checkCleared(): void {
     if (this.phase === 'cleared' || this.phase === 'over') return;
     if (this.bricksRemaining > 0) return;
+    // Clearing the level is the running combo's end too: it pays before the clear bonus.
+    if (this.comboActive) this.completeCombo();
     this.phase = 'cleared';
-    const bonus = this.demo ? 0 : 1000 * (this.levelIndex + 1) + this.lives * 250;
+    const parts = clearBonus(this.brickField.total, this.levelTime, this.ballLostThisLevel);
+    const bonus = this.demo ? 0 : parts.total;
     this.score += bonus;
-    this.events.emit('levelCleared', { index: this.levelIndex, bonus });
+    this.events.emit('levelCleared', {
+      index: this.levelIndex,
+      bonus,
+      parts,
+      time: this.levelTime,
+      tally: { ...this.tally },
+    });
   }
 }

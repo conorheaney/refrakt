@@ -22,7 +22,7 @@ it('loads Verdant Hollow from JSON with its painted background and its levels', 
   expect(files.warnings).toEqual([]);
   expect(files.worlds).toHaveLength(2);
   expect(files.worlds[0].levels).toEqual(levels);
-  expect(files.worlds[0].world).toEqual({ name: 'Verdant Hollow', music: 'forest' });
+  expect(files.worlds[0].world).toEqual({ name: 'Verdant Hollow', music: 'forest', tier: 2 });
   expect(files.worlds[0].backgroundImage).toMatch(/^data:image\/jpeg;base64,/);
   const campaign = buildCampaign(files.worlds);
   expect(campaign.worlds.map((world) => world.def.name)).toEqual(['Verdant Hollow', 'Pharoughs Tomb']);

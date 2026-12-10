@@ -283,11 +283,9 @@ export class ScarabSystem implements HazardSystem {
   /**
    * @param live true while the ball is in play: only then do nests count down, scarabs move and the ball
    *             scare a swarm. Crushed scarabs still finish their animation otherwise.
-   * @returns points scored for swarms the ball scared back this step.
    */
-  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number {
-    if (this.nests.length === 0) return 0;
-    let points = 0;
+  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): void {
+    if (this.nests.length === 0) return;
     // Between swarms every nest is quiet; the next swarm comes when its wait is up.
     const swarming = this.nests.some((n) => n.state !== 'idle');
     if (!swarming && live && !this.cuedToSwarm) {
@@ -302,7 +300,6 @@ export class ScarabSystem implements HazardSystem {
         if (ball) {
           n.pending = 0;
           this.enter(n, 'scared', this.scaled(SCARAB.scared));
-          points += SCARAB.scareScore;
           this.events.emit('scarabScared', { x: ball.x, y: ball.y });
           continue;
         }
@@ -334,7 +331,6 @@ export class ScarabSystem implements HazardSystem {
     } else this.teeter = 0;
     // The paddle settles towards the lean its riders' weight gives it.
     paddle.lean += (this.leanGoalFor(paddle) - paddle.lean) * Math.min(1, dt * SCARAB.leanRate);
-    return points;
   }
 
   /**

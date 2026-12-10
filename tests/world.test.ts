@@ -11,7 +11,7 @@ import {
   SHIELD_PICKUP,
   SIM,
 } from '../src/gameplay/config';
-import { STAGES_PER_WORLD, speedSteps } from '../src/content/worlds';
+import { STAGES_PER_WORLD, speedSteps, WORLD_TIERS, type WorldTier } from '../src/content/worlds';
 import { Pool } from '../src/engine/core/Pool';
 import { Random } from '../src/engine/core/Random';
 import { FixedStepper } from '../src/engine/core/Time';
@@ -301,13 +301,22 @@ describe('levels', () => {
     expect(FIELD.floorY).toBeCloseTo(PADDLE.y - PADDLE.halfH, 6);
   });
 
-  it('open each later world slower than the level that ended the previous one', () => {
-    for (let w = 1; w < WORLDS.length; w++) {
-      const first = w * STAGES_PER_WORLD;
-      expect(speedSteps(first)).toBeLessThan(speedSteps(first - 1));
-      expect(speedSteps(first + STAGES_PER_WORLD - 1)).toBeGreaterThan(speedSteps(first - 1));
+  it('open each harder tier slower than the tier below it ends, and finish faster', () => {
+    const last = STAGES_PER_WORLD - 1;
+    for (const tier of [2, 3, 4] as const) {
+      const below = (tier - 1) as WorldTier;
+      expect(speedSteps(0, tier)).toBeLessThan(speedSteps(last, below));
+      expect(speedSteps(last, tier)).toBeGreaterThan(speedSteps(last, below));
     }
-    for (let i = 1; i < STAGES_PER_WORLD; i++) expect(speedSteps(i)).toBeGreaterThan(speedSteps(i - 1));
+    for (const { tier } of WORLD_TIERS)
+      for (let i = 1; i < STAGES_PER_WORLD; i++) expect(speedSteps(i, tier)).toBeGreaterThan(speedSteps(i - 1, tier));
+  });
+
+  it("sets a level's ball speed from its world's tier, wherever the world sits in the list", () => {
+    const world = new World(CLASSIC);
+    world.newGame(1, STAGES_PER_WORLD + 3);
+    const tier = CLASSIC.worldDefAt(STAGES_PER_WORLD).tier;
+    expect(world.ballSpeed).toBeCloseTo(BALL.baseSpeed + speedSteps(3, tier) * BALL.speedPerLevel, 9);
   });
 });
 

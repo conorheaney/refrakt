@@ -1,15 +1,16 @@
-import { LOADOUT_SIZE, PLAYER } from '../gameplay/config';
+import { COMBO, LOADOUT_SIZE, PLAYER } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { levelNumber } from '../content/worlds';
 import { clock } from './clock';
+import type { RewardSource, RewardSummary, RewardView } from './rewards';
 import type { Campaign } from '../content/campaign';
 import type { Quality, Settings } from './Storage';
 import { POWERUP_KIND_COUNT, PowerUpKind } from '../gameplay/types';
 import type { World } from '../gameplay/World';
 import { iconSvg } from '../gameplay/powerups/icons';
 
-export type ScreenId = 'menu' | 'howto' | 'settings' | 'pause' | 'gameover' | 'victory' | 'loadout';
-export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause';
+export type ScreenId = 'menu' | 'howto' | 'settings' | 'pause' | 'gameover' | 'victory' | 'loadout' | 'rewards';
+export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue';
 
 export interface UiCallbacks {
   onAction(action: UiAction): void;
@@ -29,7 +30,8 @@ export interface ResultSummary {
   best: number;
   newBest: boolean;
   level: number;
-  bestCombo: number;
+  /** Combos completed this game. */
+  combos: number;
 }
 
 const fmt = new Intl.NumberFormat('en-US');
@@ -93,7 +95,7 @@ const TEMPLATE = /* html */ `
     </div>
     <div class="readout score"><label>Score</label><b data-ref="score">0</b></div>
     <div class="bay right">
-      <div class="readout combo idle" data-ref="combo"><label>Multiplier</label><b data-ref="mult">x1</b></div>
+      <div class="readout combo" data-ref="combo"><label>Combo</label><span class="pips combo-pips" data-ref="comboPips"></span></div>
       <i class="divider"></i>
       <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
       <i class="divider"></i>
@@ -102,6 +104,17 @@ const TEMPLATE = /* html */ `
   </div>
 </div>
 <div class="popups" data-ref="popups"></div>
+<!-- The combo starting (COMBO x1), paying out (COMBO x1 and what it paid) and lost (it shatters): styles.css, combo callouts. -->
+<div class="combo-call" data-ref="comboCall" aria-hidden="true">
+  <i class="cc-rays"></i><i class="cc-ring"></i><i class="cc-streak"></i>
+  <span class="cc-word" data-ref="comboCallWord">Combo</span>
+  <b class="cc-mult" data-ref="comboCallMult">x3</b>
+</div>
+<div class="combo-break" data-ref="comboBreak" aria-hidden="true">
+  <span class="cb-shards" data-ref="comboShards"></span>
+  <span class="cb-word">Combo</span>
+  <span class="cb-bonus" data-ref="comboBonus"></span>
+</div>
 <div class="banner" data-ref="banner"><h2 data-ref="bannerTitle"></h2><p data-ref="bannerSub"></p></div>
 
 <section class="screen menu" data-screen="menu">
@@ -129,7 +142,7 @@ const TEMPLATE = /* html */ `
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
       </ul>
       <h3>Scoring</h3>
-      <p>Every brick broken without touching the paddle builds your combo. Every ${PLAYER.comboStep} hits raises the multiplier, up to x${PLAYER.maxMultiplier}.</p>
+      <p>Break ${COMBO.start} bricks in a row to start a combo (a return that breaks nothing, or a lost ball, starts the count again). It runs for ${COMBO.seconds} seconds, shown by the ring round the ball: when its time is up it pays a bonus of the points of every brick you broke in it (x1), and each combo after that on the level pays one times more (x2, x3, and on). Lose your last ball while it runs and it pays nothing (spare multiballs can go freely). After a combo, the count for the next starts once the ball comes back to the paddle. Clears pay more for every second under two minutes, and with no ball lost.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -188,6 +201,28 @@ const TEMPLATE = /* html */ `
   </nav>
 </section>
 
+<section class="screen rewards" data-screen="rewards" aria-labelledby="rewardsTitle">
+  <!--
+    A console panel in the HUD's language: chamfered smoked glass with a lit cyan edge (its bloom, and a glint that
+    runs along it), and a raised bay at the foot where the total sits, as the score does in the top bar.
+  -->
+  <div class="rw-card" data-ref="rwCard">
+    <div class="rw-glass" data-ref="rwGlass" aria-hidden="true">
+    </div>
+    <svg class="rw-art" data-ref="rwArt" aria-hidden="true"></svg>
+    <h2 class="rw-title" id="rewardsTitle">Level clear</h2>
+    <ol class="rw-rows" data-ref="rwRows"></ol>
+    <div class="rw-total" data-ref="rwTotalBox">
+      <i class="rw-burst" aria-hidden="true"></i>
+      <span class="rw-sparks" data-ref="rwSparks" aria-hidden="true"></span>
+      <label>Total</label>
+      <b data-ref="rwTotal">0</b>
+      <em class="rw-stamp" data-ref="rwBest">Best time</em>
+    </div>
+  </div>
+  <button class="btn primary rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
+</section>
+
 <section class="screen panel" data-screen="gameover">
   <h2 class="bad">Signal lost</h2>
   <div class="result" data-ref="resultOver"></div>
@@ -211,12 +246,160 @@ const TEMPLATE = /* html */ `
 `;
 
 const POPUP_COUNT = 10;
+/**
+ * The pieces a failed combo shatters into: a fan of triangles about an off-centre point, each a clipped
+ * copy of the number, thrown outward along its own direction with a spin (styles.css: cb-shard).
+ */
+const COMBO_SHARDS: readonly { clip: string; dx: number; dy: number; r: number }[] = (() => {
+  const rim = [
+    [0, 0],
+    [38, 0],
+    [72, 0],
+    [100, 0],
+    [100, 46],
+    [100, 100],
+    [64, 100],
+    [30, 100],
+    [0, 100],
+    [0, 52],
+  ];
+  const [cx, cy] = [47, 55];
+  return rim.map(([ax, ay], i) => {
+    const [bx, by] = rim[(i + 1) % rim.length];
+    const mx = (ax + bx + cx) / 3 - cx;
+    const my = (ay + by + cy) / 3 - cy;
+    const len = Math.hypot(mx, my) || 1;
+    return {
+      clip: `polygon(${cx}% ${cy}%, ${ax}% ${ay}%, ${bx}% ${by}%)`,
+      dx: (mx / len) * (90 + ((i * 37) % 70)),
+      dy: (my / len) * (70 + ((i * 53) % 60)),
+      r: (i % 2 === 0 ? 1 : -1) * (25 + ((i * 41) % 60)),
+    };
+  });
+})();
+
+/** Each source of points has its colour on the rewards screen: its gem, its number and its share of the bar. */
+/** The rows run down the rainbow, red to indigo; the total, last, is violet (styles.css). */
+const REWARD_COLOURS: Readonly<Record<RewardSource, string>> = {
+  bricks: '#ff4f5e',
+  combo: '#ff9a3c',
+  pickups: '#ffd93b',
+  clear: '#4fe07a',
+  time: '#3fa9ff',
+  perfect: '#7f74ff',
+};
+/**
+ * The top bar's glint (styles.css: hud-glint, hud-glint-fade), in pixels and milliseconds, for the rewards panel's
+ * to match: its lit edge is 1943 px long (the path in the HUD template); the glint, 60 of its 1000 path units, crosses
+ * 1060 of them in the first 45% of each 8 s cycle, fading in over the first 5% and out from 38%.
+ */
+const HUD_EDGE = 1943;
+const HUD_GLINT = {
+  dash: Math.round((HUD_EDGE * 60) / 1000),
+  /** Pixels a second. */
+  speed: (HUD_EDGE * 1.06) / (0.45 * 8),
+  period: 8000,
+  fadeIn: 0.05 * 8000,
+  fadeOut: (0.45 - 0.38) * 8000,
+} as const;
+/** How long after the count is done the rewards panel's first glint runs. */
+const REWARD_GLINT_DELAY = 3000;
+
+/** The length of a closed outline, in its own units. */
+function perimeter(points: readonly [number, number][]): number {
+  let length = 0;
+  points.forEach(([x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length];
+    length += Math.hypot(nx - x, ny - y);
+  });
+  return length;
+}
+
+/**
+ * The rewards panel's outline, as points from its top-left: chamfered corners, and a bay at the foot (as the HUD's
+ * score sits in its raised centre bay) that steps down at an angle on each side.
+ */
+function rewardOutline(w: number, h: number): [number, number][] {
+  const c = 22;
+  const bay = 180;
+  const step = 18;
+  const run = 22;
+  const body = h - step;
+  return [
+    [c, 0],
+    [w - c, 0],
+    [w, c],
+    [w, body - c],
+    [w - c, body],
+    [w / 2 + bay + run, body],
+    [w / 2 + bay, h],
+    [w / 2 - bay, h],
+    [w / 2 - bay - run, body],
+    [c, body],
+    [0, body - c],
+    [0, c],
+  ];
+}
+
+/**
+ * The panel's art at `w` x `h`, in the top bar's language (.topbar-art): a dark tint and sheen over the blurred glass,
+ * a lit cyan edge with its bloom and a glint that runs along it, and a glowing sill under the bay.
+ */
+function rewardArt(w: number, h: number): string {
+  const outline = rewardOutline(w, h);
+  const d = `M${outline.map(([x, y]) => `${x} ${y}`).join(' L')} Z`;
+  const sill = `M${w / 2 - 160} ${h} H${w / 2 + 160}`;
+  return `
+    <defs>
+      <linearGradient id="rwPanel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#04070e" stop-opacity="0.66"/>
+        <stop offset="1" stop-color="#08111f" stop-opacity="0.6"/>
+      </linearGradient>
+      <linearGradient id="rwSheen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#bfe9ff" stop-opacity="0.08"/>
+        <stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/>
+        <stop offset="1" stop-color="#bfe9ff" stop-opacity="0.05"/>
+      </linearGradient>
+      <linearGradient id="rwEdge" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#9fe2ff" stop-opacity="0.75"/>
+        <stop offset="0.5" stop-color="#6fd0ff" stop-opacity="0.35"/>
+        <stop offset="1" stop-color="#9fe2ff" stop-opacity="0.75"/>
+      </linearGradient>
+      <linearGradient id="rwSill" gradientUnits="userSpaceOnUse" x1="${w / 2 - 160}" y1="0" x2="${w / 2 + 160}" y2="0">
+        <stop offset="0" stop-color="#6fd0ff" stop-opacity="0.15"/>
+        <stop offset="0.5" stop-color="#d4f3ff" stop-opacity="1"/>
+        <stop offset="1" stop-color="#6fd0ff" stop-opacity="0.15"/>
+      </linearGradient>
+      <filter id="rwBloom" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${w + 120}" height="${h + 120}"><feGaussianBlur stdDeviation="4"/></filter>
+      <filter id="rwGlintBloom" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${w + 120}" height="${h + 120}"><feGaussianBlur stdDeviation="3"/></filter>
+    </defs>
+    <path d="${d}" fill="url(#rwPanel)"/>
+    <path d="${d}" fill="url(#rwSheen)"/>
+    <g class="rw-edge">
+      <path d="${d}" pathLength="1000" fill="none" stroke="url(#rwEdge)" stroke-width="5" filter="url(#rwBloom)"/>
+      <path d="${d}" pathLength="1000" fill="none" stroke="url(#rwEdge)" stroke-width="1.5"/>
+    </g>
+    <g class="rw-glint" fill="none" stroke-linecap="round" opacity="0">
+      <path d="${d}" stroke="#9fe2ff" stroke-width="8" filter="url(#rwGlintBloom)" stroke-dasharray="${HUD_GLINT.dash} 100000" stroke-dashoffset="${HUD_GLINT.dash}"/>
+      <path d="${d}" stroke="#ffffff" stroke-width="2" stroke-dasharray="${HUD_GLINT.dash} 100000" stroke-dashoffset="${HUD_GLINT.dash}"/>
+    </g>
+    <g class="rw-sill">
+      <path d="${sill}" stroke="url(#rwSill)" stroke-width="10" filter="url(#rwBloom)"/>
+      <path d="${sill}" stroke="url(#rwSill)" stroke-width="2.5"/>
+    </g>`;
+}
+
+/** Sparks thrown out when the level total slams in. */
+const REWARD_SPARKS = 18;
 
 function hexCss(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
 }
 
 /** DOM overlay: menus, HUD, banners and floating popups. Only touches the DOM when a value changes. */
+/** How long a combo payout's callout holds the screen before a new combo's start callout may replace it. */
+const COMBO_PAYOUT_HOLD_MS = 1400;
+
 export class UI {
   private readonly refs = new Map<string, HTMLElement>();
   private readonly screens = new Map<ScreenId, HTMLElement>();
@@ -225,6 +408,83 @@ export class UI {
   private current: ScreenId | null = null;
   private navReturn: ScreenId = 'menu';
   private bannerTimer = 0;
+  /** The rewards screen's rows (their item, number and share of the bar) and what was last drawn of its count. */
+  private rewardRows: { li: HTMLElement; value: HTMLElement }[] = [];
+  /** The rewards panel's glint, running round its edge (once the count is done) as the top bar's does along its own. */
+  private rewardGlint: Animation[] = [];
+  /** Redraws the rewards panel's art if the card's size settles after it opens. */
+  private rewardResize: ResizeObserver | null = null;
+  /** The size the rewards panel's art was last drawn at, as "w x h". */
+  private rewardArtSize = '';
+
+  /**
+   * Runs the glint round the rewards panel's edge at the top bar's pace: the same speed and length, once every
+   * 8 s, the first a few seconds after the count is done.
+   */
+  private startRewardGlint(): void {
+    this.stopRewardGlint();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const glint = this.ref('rwArt').querySelector<SVGGElement>('.rw-glint');
+    if (!glint) return;
+    const card = this.ref('rwCard');
+    const length = perimeter(rewardOutline(card.offsetWidth, card.offsetHeight));
+    const { dash, speed, period, fadeIn, fadeOut } = HUD_GLINT;
+    const travel = Math.min(period, ((length + dash) / speed) * 1000);
+    const at = (ms: number): number => Math.min(1, ms / period);
+    const timing = { duration: period, delay: REWARD_GLINT_DELAY, iterations: Infinity, fill: 'backwards' as const };
+    this.rewardGlint = [
+      glint.animate(
+        [
+          { offset: 0, opacity: 0 },
+          { offset: at(fadeIn), opacity: 0.9 },
+          { offset: at(travel - fadeOut), opacity: 0.9 },
+          { offset: at(travel), opacity: 0 },
+          { offset: 1, opacity: 0 },
+        ],
+        timing,
+      ),
+      ...[...glint.querySelectorAll('path')].map((path) =>
+        path.animate(
+          [
+            { offset: 0, strokeDashoffset: `${dash}`, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' },
+            { offset: at(travel), strokeDashoffset: `${-length}` },
+            { offset: 1, strokeDashoffset: `${-length}` },
+          ],
+          timing,
+        ),
+      ),
+    ];
+  }
+
+  private stopRewardGlint(): void {
+    for (const animation of this.rewardGlint) animation.cancel();
+    this.rewardGlint = [];
+  }
+
+  /** Draws the rewards panel's outline, edge and glass clip to the card's current size. */
+  private fitRewardArt(): void {
+    const card = this.ref('rwCard');
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    if (w === 0 || h === 0 || `${w}x${h}` === this.rewardArtSize) return;
+    this.rewardArtSize = `${w}x${h}`;
+    const art = this.ref('rwArt');
+    art.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    art.innerHTML = rewardArt(w, h);
+    // A redrawn edge needs its glint started again.
+    if (this.rewardGlint.length) this.startRewardGlint();
+    this.ref('rwGlass').style.clipPath = `polygon(${rewardOutline(w, h)
+      .map(([x, y]) => `${x}px ${y}px`)
+      .join(', ')})`;
+  }
+
+  private rewardShown: {
+    rows: { shown: boolean; value: number; done: boolean }[];
+    total: number;
+    totalShown: boolean;
+    best: boolean;
+    finished: boolean;
+  } = { rows: [], total: -1, totalShown: false, best: false, finished: false };
   /** Loadout picker: one card per power-up kind (index = PowerUpKind) and the picks so far, in order. */
   private readonly pickCards: HTMLButtonElement[] = [];
   private picks: PowerUpKind[] = [];
@@ -233,7 +493,10 @@ export class UI {
   private loadoutKeyTime = -1e9;
 
   // Last rendered HUD values, to avoid redundant DOM writes.
-  private shown = { score: -1, best: -1, lives: -1, slots: -1, mult: -1, seconds: -1 };
+  private shown = { score: -1, best: -1, lives: -1, slots: -1, seconds: -1, comboLit: -1, combosPaid: -1 };
+  /** When the last combo payout's callout went up (performance.now()), and a start callout waiting for it. */
+  private comboPaidAt = -Infinity;
+  private comboStartTimer: number | undefined;
   /** The score as the HUD shows it, rolling up to the real one (never down: a new game snaps it back). */
   private rolled = 0;
 
@@ -255,6 +518,17 @@ export class UI {
       popupLayer.appendChild(el);
       this.popups.push(el);
     }
+    this.ref('comboShards').replaceChildren(
+      ...COMBO_SHARDS.map((shard) => {
+        const el = document.createElement('b');
+        el.className = 'cb-shard';
+        el.style.clipPath = shard.clip;
+        el.style.setProperty('--dx', `${shard.dx.toFixed(0)}px`);
+        el.style.setProperty('--dy', `${shard.dy.toFixed(0)}px`);
+        el.style.setProperty('--r', `${shard.r}deg`);
+        return el;
+      }),
+    );
 
     this.ref('powerLegend').innerHTML = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => {
       const info = POWERUPS[k as PowerUpKind];
@@ -420,6 +694,12 @@ export class UI {
   private bindButtons(): void {
     this.root.addEventListener('click', (e) => {
       const target = (e.target as HTMLElement).closest<HTMLElement>('button');
+      // Anywhere on the rewards screen skips its count, then continues (as its button does).
+      if (!target && this.current === 'rewards') {
+        this.callbacks.onClick();
+        this.callbacks.onAction('continue');
+        return;
+      }
       if (!target) return;
       // Enter/Space on a picker button are handled in onLoadoutKey; the browser's follow-up synthetic click
       // (detail 0, right after that key) is ignored so a key press never acts twice.
@@ -514,7 +794,91 @@ export class UI {
       ${r.newBest ? '<div class="newbest">New best score</div>' : `<div class="sub">Best ${fmt.format(r.best)}</div>`}
       <div class="sub" data-result-stage></div>`;
     this.ref(screen === 'gameover' ? 'resultOver' : 'resultWin').querySelector('[data-result-stage]')!.textContent =
-      `Reached ${this.campaign.stageLabel(r.level - 1)} · Longest combo ${r.bestCombo}`;
+      `Reached ${this.campaign.stageLabel(r.level - 1)} · Combos ${r.combos}`;
+  }
+
+  // -------------------------------------------------------------- rewards
+
+  /** Opens the rewards screen on a cleared level's summary, every row hidden until the count reaches it. */
+  showRewards(summary: RewardSummary): void {
+    this.rewardShown = { rows: [], total: -1, totalShown: false, best: false, finished: false };
+    const rows = this.ref('rwRows');
+    rows.replaceChildren();
+    this.rewardRows = summary.rows.map((row) => {
+      const li = document.createElement('li');
+      li.className = `rw-row ${row.source}`;
+      li.style.setProperty('--c', REWARD_COLOURS[row.source]);
+      li.innerHTML = '<i class="rw-gem"></i><span class="rw-label"></span><b class="rw-value"></b>';
+      li.querySelector('.rw-label')!.textContent = row.label;
+      rows.appendChild(li);
+      return { li, value: li.querySelector<HTMLElement>('.rw-value')! };
+    });
+    this.ref('rwTotal').textContent = '0';
+    const sparks = this.ref('rwSparks');
+    if (!sparks.childElementCount) {
+      for (let i = 0; i < REWARD_SPARKS; i++) {
+        const spark = document.createElement('i');
+        const angle = (i / REWARD_SPARKS) * 360 + (i % 3) * 9;
+        spark.style.setProperty('--a', `${angle}deg`);
+        spark.style.setProperty('--d', `${150 + ((i * 53) % 120)}px`);
+        spark.style.setProperty('--s', `${0.55 + ((i * 29) % 50) / 100}`);
+        sparks.appendChild(spark);
+      }
+    }
+    for (const name of ['rwTotalBox', 'rwBest'] as const) this.ref(name).classList.remove('on');
+    this.ref('rwContinue').textContent = 'Skip';
+    this.ref('rwContinue').classList.remove('ready');
+    // The panel's art is drawn to the card's size, and redrawn if that settles late (its web fonts loading).
+    const card = this.ref('rwCard');
+    this.fitRewardArt();
+    this.rewardResize ??= new ResizeObserver(() => this.fitRewardArt());
+    this.rewardResize.observe(card);
+    // Restart the card's entrance.
+    this.stopRewardGlint();
+    card.classList.remove('open', 'finished', 'slammed');
+    void card.offsetWidth;
+    card.classList.add('open');
+    this.showScreen('rewards');
+  }
+
+  /** Draws how far the rewards count has got (only what changed). */
+  renderRewards(view: RewardView): void {
+    const shown = this.rewardShown;
+    view.rows.forEach((row, i) => {
+      const el = this.rewardRows[i];
+      if (!el) return;
+      const last = shown.rows[i];
+      if (!last || last.shown !== row.shown) el.li.classList.toggle('shown', row.shown);
+      if (!last || last.done !== row.done) {
+        el.li.classList.toggle('done', row.done);
+        el.li.classList.toggle('zero', row.done && row.value === 0);
+      }
+      if (!last || last.value !== row.value || last.done !== row.done) {
+        el.value.textContent = row.value > 0 ? `+${fmt.format(row.value)}` : '0';
+      }
+      shown.rows[i] = { ...row };
+    });
+    if (view.total !== shown.total) {
+      shown.total = view.total;
+      this.ref('rwTotal').textContent = fmt.format(view.total);
+    }
+    if (view.totalShown !== shown.totalShown) {
+      shown.totalShown = view.totalShown;
+      this.ref('rwTotalBox').classList.toggle('on', view.totalShown);
+      this.ref('rwCard').classList.toggle('slammed', view.totalShown);
+    }
+    if (view.best !== shown.best) {
+      shown.best = view.best;
+      this.ref('rwBest').classList.toggle('on', view.best);
+    }
+    if (view.finished !== shown.finished) {
+      shown.finished = view.finished;
+      this.ref('rwContinue').textContent = view.finished ? 'Continue' : 'Skip';
+      this.ref('rwContinue').classList.toggle('ready', view.finished);
+      this.ref('rwCard').classList.toggle('finished', view.finished);
+      if (view.finished) this.startRewardGlint();
+      else this.stopRewardGlint();
+    }
   }
 
   banner(title: string, subtitle = '', seconds = 1.8): void {
@@ -536,6 +900,57 @@ export class UI {
     el.style.left = `${(ndcX * 0.5 + 0.5) * 100}%`;
     el.style.top = `${(-ndcY * 0.5 + 0.5) * 100}%`;
     el.style.color = hexCss(color);
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+
+  /** The combo started: COMBO and the multiplier it will pay at (x1, x2, ...) slam in at (ndcX, ndcY). */
+  comboStarted(multiplier: number, ndcX: number, ndcY: number): void {
+    this.cancelComboStart();
+    const show = (): void => {
+      this.comboStartTimer = undefined;
+      this.ref('comboCallWord').textContent = 'Combo';
+      this.ref('comboCallMult').textContent = `x${multiplier}`;
+      this.ref('comboCall').classList.remove('solo');
+      this.ref('comboBreak').classList.remove('show');
+      this.replay(this.ref('comboCall'), ndcX, ndcY);
+    };
+    // A combo can start straight after one pays: its callout waits for the payout's to be read.
+    const wait = COMBO_PAYOUT_HOLD_MS - (performance.now() - this.comboPaidAt);
+    if (wait > 0) this.comboStartTimer = window.setTimeout(show, wait);
+    else show();
+  }
+
+  private cancelComboStart(): void {
+    if (this.comboStartTimer !== undefined) window.clearTimeout(this.comboStartTimer);
+    this.comboStartTimer = undefined;
+  }
+
+  /** The combo's time is up and it paid: COMBO, its multiplier and what it paid slam in at (ndcX, ndcY). */
+  comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void {
+    this.cancelComboStart();
+    this.comboPaidAt = performance.now();
+    this.ref('comboCallWord').textContent = `Combo x${multiplier}`;
+    this.ref('comboCallMult').textContent = `+${fmt.format(bonus)}`;
+    this.ref('comboCall').classList.remove('solo');
+    this.ref('comboBreak').classList.remove('show');
+    this.replay(this.ref('comboCall'), ndcX, ndcY);
+  }
+
+  /** A ball was lost with the combo running: COMBO LOST, LOST shattering, at (ndcX, ndcY); it pays nothing. */
+  comboEnded(ndcX: number, ndcY: number): void {
+    this.cancelComboStart();
+    for (const shard of this.ref('comboShards').children) shard.textContent = 'LOST';
+    this.ref('comboBonus').textContent = '';
+    this.ref('comboCall').classList.remove('show');
+    this.replay(this.ref('comboBreak'), ndcX, ndcY);
+  }
+
+  /** Places an overlay at a screen point and restarts its CSS animation. */
+  private replay(el: HTMLElement, ndcX: number, ndcY: number): void {
+    el.style.left = `${(ndcX * 0.5 + 0.5) * 100}%`;
+    el.style.top = `${(-ndcY * 0.5 + 0.5) * 100}%`;
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');
@@ -630,17 +1045,31 @@ export class UI {
       s.seconds = seconds;
       this.ref('levelTime').textContent = clock(seconds);
     }
-    if (world.multiplier !== s.mult) {
-      const el = this.ref('mult');
-      el.textContent = `x${world.multiplier}`;
-      const combo = this.ref('combo');
-      if (world.multiplier > s.mult && s.mult > 0) {
-        combo.classList.remove('pop');
-        void combo.offsetWidth;
-        combo.classList.add('pop');
+    // The combo's slots: one lights with each brick towards starting it, all lit while it runs (its label glowing
+    // too). They clear when it ends, flashing gold as it pays or red as the count is lost, and count up again.
+    const lit = world.comboActive ? COMBO.start : Math.min(world.combo, COMBO.start);
+    if (lit !== s.comboLit) {
+      const before = s.comboLit;
+      const paid = world.combosCompleted !== s.combosPaid && s.combosPaid >= 0;
+      let html = '';
+      for (let i = 0; i < COMBO.start; i++) {
+        const full = i < lit;
+        const moment =
+          before < 0
+            ? ''
+            : full && i >= before
+              ? ' gained'
+              : !full && i < before
+                ? paid
+                  ? ' cashed'
+                  : ' drained'
+                : '';
+        html += `<i class="${full ? 'full' : ''}${moment}"></i>`;
       }
-      s.mult = world.multiplier;
-      combo.classList.toggle('idle', world.multiplier <= 1);
+      this.ref('comboPips').innerHTML = html;
+      this.ref('combo').classList.toggle('live', world.comboActive);
+      s.comboLit = lit;
     }
+    s.combosPaid = world.combosCompleted;
   }
 }

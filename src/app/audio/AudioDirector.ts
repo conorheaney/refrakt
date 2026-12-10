@@ -5,16 +5,25 @@ import { BrickKind } from '../../gameplay/types';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import type { World } from '../../gameplay/World';
 import { HAZARD_SOUNDS, type HazardSound, type SoundKit } from '../../gameplay/hazards/hazardSounds';
+import type { RewardCue } from '../rewards';
 
 /** Share of the ambience volume that plays while the game is paused, so the pause screen is calm. */
 const PAUSE_AMBIENCE = 0.3;
 
-/** A minor pentatonic, so rising combo pitches always sit inside the soundtrack's key. */
+/** A minor pentatonic, so brick notes always sit inside the soundtrack's key. */
 const PENTATONIC: readonly number[] = [0, 3, 5, 7, 10];
 /** Refrakt's brighter colour: the major pentatonic, for its sparkles and its climbing shatter chimes. */
 const MAJOR_PENTATONIC: readonly number[] = [0, 2, 4, 7, 9];
 /** The chord that blooms when a prism breaks: A major add 9, spread over three octaves. */
 const REFRAKT_CHORD: readonly number[] = [110, 164.8, 220, 277.2, 329.6, 493.9, 659.3];
+/**
+ * Semitones above G of the rewards glass ping for row `index`: up the C major pentatonic from G (G A C D E, then
+ * G an octave up). The recording rings at G7, so rewardCue plays it from an octave down (G6) to as recorded.
+ */
+const REWARD_PING_SEMIS = (index: number): number => [0, 2, 5, 7, 9][index % 5] + 12 * Math.floor(index / 5);
+/** Step `step` of the major pentatonic up from `base` Hz (5 steps an octave). */
+const majorNote = (step: number, base: number): number =>
+  base * Math.pow(2, (MAJOR_PENTATONIC[step % 5] + 12 * Math.floor(step / 5)) / 12);
 /** Level of the crystal hum under an active Refrakt. */
 const REFRAKT_HUM = 0.32;
 /** Stereo position of a playfield x: +/-0.6 at the arena's walls (wider drawn areas are clamped to that). */
@@ -104,15 +113,120 @@ export class AudioDirector {
       }
     });
 
-    events.on('brickDestroyed', ({ brick, combo }) => {
+    // The note is the brick's column on the pentatonic, so a row breaking plays a little run; the combo does not
+    // touch it (it has its own sounds, comboStarted to comboEnded below).
+    events.on('brickDestroyed', ({ brick }) => {
       if (!this.gate('break', 0.025)) return;
-      const n = Math.min(combo, 24);
-      const semis = PENTATONIC[n % 5] + 12 * Math.floor(n / 5);
+      const semis = PENTATONIC[brick.col % 5];
       const freq = 330 * Math.pow(2, semis / 12);
       const pan = panOf(brick.x);
       audio.tone({ freq, dur: 0.16, vol: 0.2, type: 'triangle', pan });
       audio.tone({ freq: freq * 2, dur: 0.09, vol: 0.07, type: 'sine', pan });
       audio.noise({ dur: 0.07, vol: 0.12, filterType: 'highpass', filter: 3500, pan });
+    });
+
+    // The combo starting: a sub drop and a crack, a bright detuned brass stab that blooms open, and a quick
+    // sparkle run up two octaves. Big, but over in under a second, so play is never waiting on it.
+    events.on('comboStarted', ({ x }) => {
+      if (!this.enabled) return;
+      const pan = panOf(x) * 0.5;
+      const t = audio.context?.currentTime ?? 0;
+      audio.tone({ freq: 160, endFreq: 42, dur: 0.45, vol: 0.5 });
+      audio.noise({ dur: 0.16, vol: 0.22, filterType: 'highpass', filter: 1800, endFilter: 9000, pan });
+      audio.noise({ dur: 0.35, vol: 0.12, filterType: 'bandpass', filter: 700, endFilter: 5000 });
+      // D major with the 9th, an octave stack, two saws a voice spread across the field.
+      [146.8, 220, 293.7, 370, 440, 659.3].forEach((f, i) => {
+        for (const detune of [0.995, 1.005]) {
+          audio.swell({
+            source: 'sawtooth',
+            freq: f * detune,
+            filter: 500,
+            endFilter: 6500,
+            q: 2,
+            vol: 0.03,
+            attack: 0.015,
+            hold: 0.16,
+            release: 0.75,
+            pan: (i % 2 === 0 ? -0.5 : 0.5) * (detune < 1 ? 1 : 0.4),
+          });
+        }
+      });
+      for (let i = 0; i < 9; i++) {
+        const freq = 880 * Math.pow(2, (MAJOR_PENTATONIC[i % 5] + 2 + 12 * Math.floor(i / 5)) / 12);
+        audio.tone({ freq, dur: 0.32, vol: 0.05, when: t + 0.05 + i * 0.03, pan: -0.5 + i / 8 });
+      }
+    });
+
+    // Each brick broken during it: a coin (the rewards screen's), a step up the C major pentatonic with each brick,
+    // C6 to E7 and round again, so a busy combo plays rising runs. Gated, so an explosion chain is not a buzz.
+    events.on('comboHit', ({ bricks, x }) => {
+      if (!this.gate('comboHit', 0.03)) return;
+      const rate = majorNote((bricks - 1) % 8, 1);
+      if (!audio.sample('rewardTick', { vol: 0.42, rate, pan: panOf(x) * 0.5 })) {
+        audio.tone({ freq: 1046.5 * rate, dur: 0.18, vol: 0.12, pan: panOf(x) * 0.5 });
+      }
+    });
+
+    // Its time up, the payout: a run of coins up the pentatonic, C6 to G7, over a burst of sleigh bells, landing on
+    // the rewards screen's glass ping (G7) and thud.
+    events.on('comboCompleted', () => {
+      if (!this.enabled) return;
+      const t = audio.context?.currentTime ?? 0;
+      let recorded = true;
+      for (let i = 0; i < 9; i++) {
+        recorded &&= audio.sample('rewardTick', {
+          vol: 0.3,
+          rate: majorNote(i, 1),
+          when: t + i * 0.035,
+          pan: -0.3 + i * 0.075,
+        });
+      }
+      if (!recorded) {
+        for (let i = 0; i < 9; i++)
+          audio.tone({ freq: majorNote(i, 1046.5), dur: 0.2, vol: 0.06, when: t + i * 0.035 });
+        return;
+      }
+      audio.sample('rewardJingle', { vol: 0.4, dur: 0.8, offset: 0.4, fadeIn: 0.03, fadeOut: 0.35 });
+      audio.sample('rewardPing', { vol: 0.5, when: t + 0.32 });
+      audio.sample('rewardThud', { vol: 0.35, when: t + 0.32 });
+    });
+
+    // ...and lost with a ball: glass shattering (the Refrakt shatter, slowed and darkened), the stab's chord
+    // sliding down through a closing filter, and a hollow thud. The more bricks it had broken, the further it falls.
+    events.on('comboEnded', ({ bricks }) => {
+      if (!this.enabled) return;
+      const t = audio.context?.currentTime ?? 0;
+      const weight = Math.min(1, bricks / 12);
+      if (!audio.sample('refraktShatter', { vol: 0.75, rate: 0.62, filter: 5200 })) {
+        audio.noise({ dur: 0.4, vol: 0.2, filterType: 'highpass', filter: 3000, endFilter: 900 });
+      }
+      audio.tone({ freq: 120, endFreq: 38, dur: 0.6, vol: 0.4 });
+      audio.noise({ dur: 0.5, vol: 0.14, filter: 2600, endFilter: 160 });
+      [293.7, 349.2, 440, 587.3].forEach((f, i) =>
+        audio.swell({
+          source: 'sawtooth',
+          freq: f,
+          endFreq: f * (0.5 - 0.15 * weight),
+          filter: 4200,
+          endFilter: 260,
+          q: 3,
+          vol: 0.03,
+          attack: 0.01,
+          hold: 0.12,
+          release: 0.7 + 0.4 * weight,
+          pan: i % 2 === 0 ? -0.35 : 0.35,
+          when: t + 0.03,
+        }),
+      );
+      [7, 3, 0].forEach((s, i) =>
+        audio.tone({
+          freq: 587.3 * Math.pow(2, s / 12),
+          dur: 0.28,
+          vol: 0.05,
+          type: 'triangle',
+          when: t + 0.12 + i * 0.09,
+        }),
+      );
     });
 
     events.on('explosion', ({ x }) => {
@@ -314,6 +428,147 @@ export class AudioDirector {
       scarabs: new HAZARD_SOUNDS.scarabs(kit, events),
       wisps: new HAZARD_SOUNDS.wisps(kit),
     };
+  }
+
+  /**
+   * The rewards screen's count, recorded (src/app/audio/sfx; credits in SOUND_CREDITS.md): an airy whoosh as the
+   * panel opens, a micro swish as each row's turn comes, a run of coins up the scale over a sleigh-bell shimmer
+   * as its number counts, a glass ping on a low thud as it lands (the ping climbing the C major pentatonic row by row, G6 up to G7; the
+   * thud alone, muffled, for a row that earned nothing), a trailer boom under a C major reward chord for the total,
+   * and a stamp ringing into a glass ping for a new best time. Until a clip has loaded, rewardCueSynth stands in.
+   */
+  rewardCue(cue: RewardCue): void {
+    if (!this.on) return;
+    const audio = this.audio;
+    const t = audio.context?.currentTime ?? 0;
+    let played: boolean;
+    switch (cue.kind) {
+      case 'open':
+        played = audio.sample('rewardOpen', { vol: 0.45 });
+        break;
+      case 'row':
+        played = audio.sample('rewardRow', {
+          vol: 0.3,
+          rate: 1 + cue.index * 0.04,
+          pan: cue.index % 2 === 0 ? -0.25 : 0.25,
+        });
+        // Sleigh bells shimmer under the count, from its first tick until the row lands; each row from a different
+        // stretch of the shake so no two sound the same.
+        if (cue.countFor > 0)
+          audio.sample('rewardJingle', {
+            vol: 0.26,
+            when: t + cue.countIn,
+            dur: cue.countFor + 0.08,
+            offset: (cue.index * 0.47) % 2.4,
+            fadeIn: 0.05,
+            fadeOut: 0.12,
+          });
+        break;
+      case 'tick':
+        // A coin on every tick of the count (40 a second), each a note up the C major pentatonic from C6 to E7 as
+        // the number climbs: a quick run of coins, ringing into each other, that the row's ping then lands.
+        if (!this.gate('rewardTick', 0.02)) return;
+        played = audio.sample('rewardTick', {
+          vol: 0.12,
+          rate: majorNote(Math.min(7, Math.floor(cue.progress * 8)), 1),
+          pan: (cue.progress - 0.5) * 0.5,
+        });
+        break;
+      case 'rowDone':
+        if (cue.points <= 0) {
+          played = audio.sample('rewardThud', { vol: 0.28, rate: 0.8, filter: 900 });
+          break;
+        }
+        played = audio.sample('rewardPing', { vol: 0.45, rate: Math.pow(2, (REWARD_PING_SEMIS(cue.index) - 12) / 12) });
+        audio.sample('rewardThud', { vol: 0.3 });
+        break;
+      case 'total':
+        played = audio.sample('rewardTotal', { vol: 0.85 });
+        // A glitter of sine notes up the same C major over the recorded chord.
+        if (played) {
+          for (let i = 0; i < 10; i++)
+            audio.tone({
+              freq: majorNote(i + 5, 440),
+              dur: 0.45,
+              vol: 0.025,
+              when: t + 0.1 + i * 0.035,
+              pan: -0.5 + i / 9,
+            });
+        }
+        break;
+      case 'stamp':
+        played = audio.sample('rewardStamp', { vol: 0.75 });
+        break;
+    }
+    if (!played) this.rewardCueSynth(cue);
+  }
+
+  /** The rewards count synthesised: rewardCue's stand-in while its recordings load (or if one fails to). */
+  private rewardCueSynth(cue: RewardCue): void {
+    const audio = this.audio;
+    const t = audio.context?.currentTime ?? 0;
+    const note = majorNote;
+    switch (cue.kind) {
+      case 'open':
+        audio.noise({ dur: 0.6, vol: 0.1, filterType: 'bandpass', filter: 500, endFilter: 4200 });
+        audio.tone({ freq: 55, endFreq: 82, dur: 0.7, vol: 0.18 });
+        audio.tone({ freq: note(0, 440), dur: 0.9, vol: 0.035, when: t + 0.18 });
+        audio.tone({ freq: note(2, 440), dur: 0.9, vol: 0.03, when: t + 0.26 });
+        break;
+      case 'row':
+        audio.noise({ dur: 0.16, vol: 0.045, filterType: 'highpass', filter: 2400, endFilter: 7000, pan: -0.3 });
+        break;
+      case 'tick':
+        audio.tone({
+          freq: note(cue.index, 880) * Math.pow(2, (cue.progress * 7) / 12),
+          dur: 0.04,
+          vol: 0.035,
+          type: 'triangle',
+        });
+        break;
+      case 'rowDone': {
+        if (cue.points <= 0) {
+          audio.tone({ freq: 240, endFreq: 180, dur: 0.09, vol: 0.08, type: 'triangle' });
+          break;
+        }
+        const f = note(cue.index + 2, 523.25);
+        audio.tone({ freq: 150, endFreq: 70, dur: 0.14, vol: 0.16 });
+        audio.tone({ freq: f, dur: 0.75, vol: 0.12 });
+        audio.tone({ freq: f * 2, dur: 0.4, vol: 0.045, when: t + 0.02 });
+        audio.tone({ freq: f * 1.5, dur: 0.5, vol: 0.03, when: t + 0.04 });
+        audio.noise({ dur: 0.12, vol: 0.035, filterType: 'highpass', filter: 6500 });
+        break;
+      }
+      case 'total':
+        audio.tone({ freq: 98, endFreq: 34, dur: 1, vol: 0.5 });
+        audio.noise({ dur: 0.7, vol: 0.32, filter: 2200, endFilter: 140 });
+        REFRAKT_CHORD.slice(1, 6).forEach((f, i) =>
+          audio.swell({
+            source: 'sawtooth',
+            freq: f * 2,
+            filter: 600,
+            endFilter: 6000,
+            q: 1.2,
+            vol: 0.022,
+            attack: 0.05,
+            hold: 0.35,
+            release: 1.8,
+            pan: i % 2 === 0 ? -0.4 : 0.4,
+          }),
+        );
+        for (let i = 0; i < 10; i++)
+          audio.tone({ freq: note(i + 5, 440), dur: 0.45, vol: 0.05, when: t + 0.08 + i * 0.035, pan: -0.5 + i / 9 });
+        break;
+      case 'stamp': {
+        const base = 1318.5;
+        audio.tone({ freq: 320, endFreq: 140, dur: 0.12, vol: 0.14, type: 'square', filter: 1800 });
+        audio.noise({ dur: 0.1, vol: 0.12, filter: 1600 });
+        [1, 1.25, 1.5, 2].forEach((m, i) =>
+          audio.tone({ freq: base * m, dur: 0.7, vol: 0.05, when: t + 0.05 + i * 0.045 }),
+        );
+        break;
+      }
+    }
   }
 
   uiClick(): void {

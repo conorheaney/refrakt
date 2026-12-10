@@ -5,6 +5,14 @@ import refraktEnd from '../../gameplay/refrakt/sfx/refrakt-end.mp3';
 import refraktHum from '../../gameplay/refrakt/sfx/refrakt-hum.mp3';
 import refraktShatter from '../../gameplay/refrakt/sfx/refrakt-shatter.mp3';
 import refraktStart from '../../gameplay/refrakt/sfx/refrakt-start.mp3';
+import rewardJingle from './sfx/reward-jingle.mp3';
+import rewardOpen from './sfx/reward-open.mp3';
+import rewardPing from './sfx/reward-ping.mp3';
+import rewardRow from './sfx/reward-row.mp3';
+import rewardStamp from './sfx/reward-stamp.mp3';
+import rewardThud from './sfx/reward-thud.mp3';
+import rewardTick from './sfx/reward-tick.wav';
+import rewardTotal from './sfx/reward-total.mp3';
 
 /**
  * Recorded effects any world can play (sources and licences: src/app/audio/SOUND_CREDITS.md), keyed by the name
@@ -15,12 +23,38 @@ export const SAMPLE_URLS = {
   refraktHum,
   refraktShatter,
   refraktStart,
+  rewardJingle,
+  rewardOpen,
+  rewardPing,
+  rewardRow,
+  rewardStamp,
+  rewardThud,
+  rewardTick,
+  rewardTotal,
 } as const;
 
 export type SampleName = keyof typeof SAMPLE_URLS;
 
-/** Sounds any world can play (Refrakt's): loaded as soon as audio starts. */
-export const CORE_SAMPLES: readonly SampleName[] = ['refraktStart', 'refraktEnd', 'refraktHum', 'refraktShatter'];
+/** The rewards screen's count (AudioDirector.rewardCue). */
+export const REWARD_SAMPLES: readonly SampleName[] = [
+  'rewardOpen',
+  'rewardRow',
+  'rewardTick',
+  'rewardJingle',
+  'rewardPing',
+  'rewardThud',
+  'rewardTotal',
+  'rewardStamp',
+];
+
+/** Sounds any world can play (Refrakt's and the rewards screen's): loaded as soon as audio starts. */
+export const CORE_SAMPLES: readonly SampleName[] = [
+  'refraktStart',
+  'refraktEnd',
+  'refraktHum',
+  'refraktShatter',
+  ...REWARD_SAMPLES,
+];
 
 /** The will-o'-the-wisps' sounds (also wanted by the wisp debug panel when it forces them on). */
 export const WISP_SAMPLES: readonly string[] = Object.keys(HAZARD_SOUNDS.wisps.samples);

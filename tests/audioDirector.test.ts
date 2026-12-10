@@ -3,6 +3,7 @@ import { AudioDirector } from '../src/app/audio/AudioDirector';
 import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { EventBus } from '../src/engine/core/EventBus';
 import type { GameEvents } from '../src/gameplay/events';
+import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 import { BrickKind, PowerUpKind, type Brick } from '../src/gameplay/types';
 import { FakeAudio } from './support/fakeAudio';
 
@@ -27,11 +28,25 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a launch', (e) => e.emit('ballLaunched', { x: 0, y: -8 })],
   ['a wall bounce', (e) => e.emit('ballWall', { x: 13, y: 0, nx: -1, ny: 0 })],
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
-  ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10, combo: 1 })],
+  ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
+  ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
+  ['a brick in a combo', (e) => e.emit('comboHit', { bricks: 3, x: 0, y: 5 })],
+  ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
+  ['a combo lost', (e) => e.emit('comboEnded', { bricks: 2 })],
   ['a power-up', (e) => e.emit('powerUpCollected', { kind: PowerUpKind.Expand, x: 0, y: -8 })],
   ['a lost life', (e) => e.emit('lifeLost', { lives: 2 })],
   ['game over', (e) => e.emit('gameOver', { score: 100 })],
-  ['a cleared level', (e) => e.emit('levelCleared', { index: 0, bonus: 1000 })],
+  [
+    'a cleared level',
+    (e) =>
+      e.emit('levelCleared', {
+        index: 0,
+        bonus: 1000,
+        parts: clearBonus(20, 30, false),
+        time: 30,
+        tally: emptyTally(),
+      }),
+  ],
   ['a power-up running out', (e) => e.emit('powerUpWarning', { kind: PowerUpKind.Expand, left: 2, x: 0 })],
   ['a power-up ending', (e) => e.emit('powerUpExpired', { kind: PowerUpKind.Expand, x: 0 })],
   ['the barrier saving a ball', (e) => e.emit('shieldHit', { x: 0, charges: 1 })],

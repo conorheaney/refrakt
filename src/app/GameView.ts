@@ -46,6 +46,9 @@ const CELEBRATE_HUES: readonly number[] = [0.07, 0.6, 0.93];
  * frame (with interpolation) and turns simulation events into VFX. It never
  * mutates the World.
  */
+/** Bricks a lost combo had broken for its shattering to be at its heaviest. */
+const COMBO_HEAVY = 12;
+
 export class GameView {
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
@@ -310,6 +313,51 @@ export class GameView {
 
     ev.on('refraktEnded', ({ cut }) => {
       if (!cut) this.refrakt.end(world.balls.items);
+    });
+
+    // The combo starting: a gold double ring and a spray of sparks off the brick that started it, a flash on
+    // it, and a small kick of the camera.
+    ev.on('comboStarted', ({ x, y }) => {
+      tmp.set(0xffc93b);
+      this.shockwaves.spawn(x, y, tmp, 3.2, 0.55);
+      this.shockwaves.spawn(x, y, this.white, 1.6, 0.35);
+      this.flashes.spawn(x, y, 2.2, 0.35, 0.9);
+      p.burst(x, y, tmp, 24, 9, 0.35, 0.7, 1);
+      this.impact(0.14);
+    });
+
+    // Each brick broken during it: a small gold flash and a few sparks off the brick.
+    ev.on('comboHit', ({ x, y }) => {
+      tmp.set(0xffc93b);
+      this.flashes.spawn(x, y, 1.4, 0.25, 0.7);
+      p.burst(x, y, tmp, 10, 6, 0.3, 0.5, 0.9);
+    });
+
+    // Its time up, it pays: a big gold burst where its ring was (round the ball), a white ring inside a wide
+    // gold one, and a kick.
+    ev.on('comboCompleted', () => {
+      const ball = world.balls.items.find((b) => b.active);
+      const x = ball ? ball.x : world.paddle.x;
+      const y = ball ? ball.y : world.paddle.y + 1.2;
+      tmp.set(0xffc93b);
+      this.shockwaves.spawn(x, y, tmp, 4.6, 0.7);
+      this.shockwaves.spawn(x, y, this.white, 2.4, 0.45);
+      this.flashes.spawn(x, y, 3, 0.45, 1);
+      p.burst(x, y, tmp, 40, 11, 0.4, 0.8, 1);
+      this.impact(0.2);
+    });
+
+    // ...and lost with a ball: gold shards breaking off where the paddle is, a cold ring, and a kick, heavier the
+    // more bricks it had broken.
+    ev.on('comboEnded', ({ bricks }) => {
+      const x = world.paddle.x;
+      const y = world.paddle.y + 1.2;
+      const weight = Math.min(1, bricks / COMBO_HEAVY);
+      tmp.set(0xffc93b);
+      this.debris.spawn(x, y, tmp, 8 + Math.round(10 * weight), 7, 1.2, 0.4, 0, 1, 0.8);
+      this.shockwaves.spawn(x, y, tmp.set(0x8fb6d8), 2.6 + 1.6 * weight, 0.6);
+      p.burst(x, y, tmp, 14, 6, 0.35, 0.6, 0.9);
+      this.impact(0.16 + 0.12 * weight);
     });
 
     ev.on('ballsSplit', ({ x, y }) => {

@@ -21,7 +21,7 @@ import {
   type WorldHazard,
 } from '../gameplay/hazards/hazards';
 import { parseLevel, type LevelDef } from './levels';
-import { STAGES_PER_WORLD, type WorldDef } from './worlds';
+import { isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
 import {
   upgradeAmbience,
@@ -102,6 +102,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
   }
   const world = record(data.world);
   if (world.music !== undefined && !isMusicTrack(world.music)) throw new Error('Unsupported music track.');
+  if (world.tier !== undefined && !isWorldTier(world.tier)) throw new Error('Unsupported tier: use 1, 2, 3 or 4.');
   name(world.name);
   // Kept as validated: only the fields the game reads, so stray keys never reach the simulation or a saved file.
   let playAreas: PlayAreas | undefined;
@@ -169,7 +170,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
   // layout.
   return inOrder<AuthoredWorld>(data, {
     key: data.key,
-    world: inOrder<WorldDef>(world, { name: world.name, music: world.music }),
+    world: inOrder<WorldDef>(world, { name: world.name, music: world.music, tier: world.tier }),
     levels: (data.levels as Record<string, unknown>[]).map((level) =>
       inOrder<LevelDef>(level, { name: level.name, rows: [...(level.rows as string[])] }),
     ),

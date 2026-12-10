@@ -114,11 +114,8 @@ export interface HazardSystem {
   load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds, area?: HazardArea): void;
   /** Back to the level's starting state after a life is lost. */
   reset(): void;
-  /**
-   * Advances one fixed step. `live` is true while the ball is in play. Returns the points scored this step
-   * (0 for hazards that never score).
-   */
-  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number;
+  /** Advances one fixed step. `live` is true while the ball is in play. Hazards score nothing. */
+  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): void;
   /** A ball bounced off the paddle at `x` (for a hazard the return can hit, such as clinging scarabs). */
   onPaddleBounce?(x: number): void;
   /**

@@ -87,12 +87,10 @@ export class IcicleSystem implements HazardSystem {
   /**
    * @param live true while the ball is in play: only then does the wait count down and do icicles hit the
    *             paddle or react to the ball. Drops already under way still finish falling otherwise.
-   * @returns points scored for falling icicles the ball shattered this step. The ball only knocks a hanging
-   *          icicle loose (no points); it shatters one that is already falling.
+   *             The ball knocks a hanging icicle loose, and shatters one that is already falling.
    */
-  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number {
-    if (this.items.length === 0) return 0;
-    let points = 0;
+  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): void {
+    if (this.items.length === 0) return;
     const regrow = this.scaled(ICICLE.regrow);
     for (const c of this.items) {
       c.pdrop = c.drop;
@@ -120,7 +118,6 @@ export class IcicleSystem implements HazardSystem {
         else if (!c.shielded) {
           const mid = (c.def.y - c.drop + IcicleSystem.tipY(c)) / 2;
           this.breakOff(c);
-          points += ICICLE.score;
           this.events.emit('icicleShatter', { x: c.def.x, y: mid, byBall: true });
         }
       } else if (touching) {
@@ -135,7 +132,6 @@ export class IcicleSystem implements HazardSystem {
       this.wait -= dt;
       if (this.wait <= 0) this.tryDrop(paddle);
     }
-    return points;
   }
 
   private fall(c: Icicle, dt: number, paddle: Paddle, live: boolean): void {

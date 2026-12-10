@@ -1,7 +1,8 @@
 {
   "key": "outer-space",
   "world": {
-    "name": "Outer Space"
+    "name": "Outer Space",
+    "tier": 1
   },
   "levels": [
     {

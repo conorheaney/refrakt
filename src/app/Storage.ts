@@ -1,4 +1,5 @@
 import type { Quality } from '../engine/render/Renderer';
+import { emptyRecords, type Records } from './records';
 
 export type { Quality };
 
@@ -12,7 +13,11 @@ export interface Settings {
 }
 
 const SETTINGS_KEY = 'refrakt.settings.v1';
-const HISCORE_KEY = 'refrakt.hiscore.v1';
+/**
+ * Best scores by world and best clear times by level (Records). Replaces the one best score for every world
+ * (`refrakt.hiscore.v1`), which no longer compares: it predates per-world scores and the par-time clear bonus.
+ */
+const RECORDS_KEY = 'refrakt.records.v1';
 
 const DEFAULTS: Settings = {
   musicVolume: 0.6,
@@ -57,20 +62,30 @@ export const Storage = {
     }
   },
 
-  loadHighScore(): number {
+  loadRecords(): Records {
     try {
-      const v = Number(localStorage.getItem(HISCORE_KEY));
-      return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+      const raw = localStorage.getItem(RECORDS_KEY);
+      if (!raw) return emptyRecords();
+      const data = JSON.parse(raw) as { scores?: unknown; times?: unknown };
+      return { scores: positives(data.scores), times: positives(data.times) };
     } catch {
-      return 0;
+      return emptyRecords();
     }
   },
 
-  saveHighScore(score: number): void {
+  saveRecords(records: Records): void {
     try {
-      localStorage.setItem(HISCORE_KEY, String(Math.floor(score)));
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
     } catch {
-      /* ignore */
+      /* storage unavailable: records simply stay session-only */
     }
   },
 };
+
+/** Only the entries that are positive finite numbers (corrupt or hand-edited data is dropped). */
+function positives(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof value !== 'object' || value === null) return out;
+  for (const [key, v] of Object.entries(value)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[key] = v;
+  return out;
+}

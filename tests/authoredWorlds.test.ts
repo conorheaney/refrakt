@@ -129,6 +129,13 @@ describe('authored world files and persistence', () => {
     expect(validateWorld(stray)).toEqual({ ...blank, world: { name: blank.world.name, music: 'forest' } });
   });
 
+  it("keeps a world's difficulty tier, and refuses one outside 1-4", () => {
+    const world = createWorld('w');
+    expect(validateWorld({ ...world, world: { ...world.world, tier: 3 } }).world.tier).toBe(3);
+    for (const tier of [0, 5, 2.5, '2'])
+      expect(() => validateWorld({ ...world, world: { ...world.world, tier } })).toThrow(/tier/);
+  });
+
   it('reads every shipped world back exactly as stored, keys in the same order', () => {
     const folder = path.resolve('public/worlds');
     const files = JSON.parse(readFileSync(path.join(folder, 'index.json'), 'utf8')) as string[];

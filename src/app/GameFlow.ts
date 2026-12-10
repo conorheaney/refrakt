@@ -1,9 +1,9 @@
-import { PLAYER, REFRAKT, SIM } from '../gameplay/config';
+import { REFRAKT, SIM } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
 import type { MusicTrackId } from '../content/musicTracks';
-import { STAGES_PER_WORLD } from '../content/worlds';
+import { levelNumber, STAGES_PER_WORLD } from '../content/worlds';
 import { StateMachine } from '../engine/core/StateMachine';
 import { FixedStepper, TimeFx } from '../engine/core/Time';
 import type { World } from '../gameplay/World';
@@ -11,8 +11,10 @@ import { PaddleDriver } from '../gameplay/PaddleDriver';
 import type { MusicMode } from './audio/Music';
 import type { LaunchOptions } from './launchOptions';
 import type { ResultSummary, ScreenId, UiAction } from './UI';
+import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';
+import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
 
-export type GameState = 'menu' | 'loadout' | 'playing' | 'paused' | 'transition' | 'gameover' | 'victory';
+export type GameState = 'menu' | 'loadout' | 'playing' | 'paused' | 'transition' | 'rewards' | 'gameover' | 'victory';
 
 /** What the flow needs from the 3D view (Game adapts GameView and its camera rig to this). */
 export interface FlowView {
@@ -34,7 +36,17 @@ export interface FlowUi {
   openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
   banner(title: string, subtitle?: string, seconds?: number): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: 'normal' | 'grand'): void;
+  /**
+   * The combo started (COMBO and the multiplier it will pay at), paid out at the end of its time (COMBO, its multiplier and what it paid) or was
+   * lost with a ball (it shatters), drawn at a screen point.
+   */
+  comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
+  comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
+  comboEnded(ndcX: number, ndcY: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
+  /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
+  showRewards(summary: RewardSummary): void;
+  renderRewards(view: RewardView): void;
   setLevel(index: number): void;
   update(dt: number, world: World, best: number): void;
 }
@@ -47,6 +59,8 @@ export interface FlowAudio {
   setMusicTrack(track: MusicTrackId): void;
   setMusicMode(mode: MusicMode): void;
   setMusicIntensity(intensity: number): void;
+  /** A moment in the rewards count (a row landing, the total slamming in). */
+  rewardCue(cue: RewardCue): void;
 }
 
 /** What the flow needs from keyboard, mouse and touch (Input fits this as it is). */
@@ -61,10 +75,10 @@ export interface FlowInput {
   reset(): void;
 }
 
-/** Where the best score is kept (Storage fits this as it is). */
+/** Where the player's records are kept (Storage fits this as it is). */
 export interface FlowStore {
-  loadHighScore(): number;
-  saveHighScore(score: number): void;
+  loadRecords(): Records;
+  saveRecords(records: Records): void;
 }
 
 export interface FlowPorts {
@@ -76,6 +90,11 @@ export interface FlowPorts {
   /** Seeds for new runs and the menu demo; random by default (tests pass a fixed one). */
   readonly seed?: () => number;
 }
+
+/** Seconds the clear's banner holds over the scene before the rewards screen opens. */
+const TRANSITION_TIME = 1.5;
+/** Seconds the autopilot leaves a finished rewards count up before moving on. */
+const AUTOPILOT_REWARDS_WAIT = 1.2;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
 function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): number | null {
@@ -112,9 +131,15 @@ export class GameFlow {
   private readonly store: FlowStore;
   private readonly seed: () => number;
 
-  private best: number;
+  /** Best scores by world and best clear times by level; real runs only (not the autopilot or the editor's test play). */
+  private records: Records;
   private alpha = 0;
   private transitionTimer = 0;
+  /** The cleared level's rewards: made when it clears, counted on the rewards screen. */
+  private rewards: RewardSummary | null = null;
+  private rewardTimeline: RewardTimeline | null = null;
+  /** Seconds the finished count has waited (the autopilot moves on by itself). */
+  private rewardsWait = 0;
   private demoTimer = 0;
   private demoLevel = 0;
   /** World selected on the main menu. */
@@ -142,7 +167,7 @@ export class GameFlow {
     this.input = ports.input;
     this.store = ports.store;
     this.seed = ports.seed ?? randomSeed;
-    this.best = this.store.loadHighScore();
+    this.records = this.store.loadRecords();
     this.runEnd = campaign.runEndLevel(0);
     const { input, view } = this;
     this.paddle = new PaddleDriver(
@@ -195,6 +220,9 @@ export class GameFlow {
       case 'menu':
         this.fsm.transition('menu');
         break;
+      case 'continue':
+        this.continueRewards();
+        break;
     }
   }
 
@@ -217,6 +245,7 @@ export class GameFlow {
     if (!this.fsm.is('menu')) return;
     this.demoLevel = index * STAGES_PER_WORLD;
     this.demoTimer = 0;
+    this.ui.setMenuBest(this.bestIn(this.demoLevel));
     this.audio.setMusicTrack(this.campaign.musicTrackOf(this.demoLevel));
     this.world.loadLevel(this.demoLevel);
   }
@@ -284,7 +313,7 @@ export class GameFlow {
         audio.setMusicMode('menu');
         audio.setMusicIntensity(0.12);
         ui.setHudVisible(false);
-        ui.setMenuBest(this.best);
+        ui.setMenuBest(this.bestIn(this.demoLevel));
         ui.showScreen('menu');
       },
       update: (dt) => {
@@ -347,7 +376,7 @@ export class GameFlow {
           audio.setMusicIntensity(0.3);
           return;
         }
-        this.transitionTimer = 2.6;
+        this.transitionTimer = TRANSITION_TIME;
         // (No slow motion here: it ran the whole sim, paddle included, at 30% speed, so the paddle felt
         // stuck after every clear.)
         audio.setMusicIntensity(0.3);
@@ -357,28 +386,49 @@ export class GameFlow {
         this.updateHud(dt);
         this.transitionTimer -= dt;
         if (this.transitionTimer > 0) return;
-        if (world.levelIndex + 1 >= this.runEnd) {
-          fsm.transition('victory');
-        } else {
-          world.loadLevel(world.levelIndex + 1);
-          this.beginLevel();
-        }
+        if (this.rewards) fsm.transition('rewards');
+        else this.nextLevel();
+      },
+    });
+
+    // The cleared level's rewards count up over the scene (which keeps playing behind them). A press skips the
+    // count, the next one moves on.
+    fsm.register('rewards', {
+      enter: () => {
+        this.input.consumeAction();
+        this.rewardTimeline = new RewardTimeline(this.rewards!);
+        this.rewardsWait = 0;
+        ui.showRewards(this.rewards!);
+        audio.setMusicIntensity(0.22);
+      },
+      exit: () => {
+        this.rewards = null;
+        this.rewardTimeline = null;
+      },
+      update: (dt) => {
+        // Read before the scene steps: the paddle behind the screen would otherwise take the press as a launch.
+        const pressed = this.input.consumeAction();
+        this.simulate(dt);
+        this.updateHud(dt);
+        const timeline = this.rewardTimeline!;
+        for (const cue of timeline.advance(dt)) audio.rewardCue(cue);
+        ui.renderRewards(timeline.view());
+        if (timeline.finished) this.rewardsWait += dt;
+        if (pressed || (this.options.autopilot && this.rewardsWait > AUTOPILOT_REWARDS_WAIT)) this.continueRewards();
       },
     });
 
     const endScreen = (screen: 'gameover' | 'victory') => ({
       enter: (): void => {
-        const newBest = world.score > this.best;
-        if (newBest) {
-          this.best = world.score;
-          this.store.saveHighScore(this.best);
-        }
+        const name = this.campaign.worldDefAt(world.levelIndex).name;
+        const newBest = this.recording && world.score > bestScore(this.records, name);
+        if (newBest) this.saveRecords(withScore(this.records, name, world.score));
         ui.setResult(screen, {
           score: world.score,
-          best: this.best,
+          best: bestScore(this.records, name),
           newBest,
           level: world.levelIndex + 1,
-          bestCombo: world.bestCombo,
+          combos: world.combosCompleted,
         });
         ui.setHudVisible(false);
         ui.showScreen(screen);
@@ -424,6 +474,28 @@ export class GameFlow {
     this.ui.banner(this.campaign.stageLabel(index).toUpperCase(), def.name, 1.9);
   }
 
+  /** Skips the rewards count, or once it has finished, goes on to the next level (or the victory screen). */
+  private continueRewards(): void {
+    const timeline = this.rewardTimeline;
+    if (!timeline || !this.fsm.is('rewards')) return;
+    if (!timeline.finished) {
+      for (const cue of timeline.skip()) this.audio.rewardCue(cue);
+      this.ui.renderRewards(timeline.view());
+      return;
+    }
+    this.nextLevel();
+  }
+
+  private nextLevel(): void {
+    const world = this.world;
+    if (world.levelIndex + 1 >= this.runEnd) {
+      this.fsm.transition('victory');
+    } else {
+      world.loadLevel(world.levelIndex + 1);
+      this.beginLevel();
+    }
+  }
+
   private resume(): void {
     this.input.consumeAction();
     this.fsm.transition(this.resumeTo);
@@ -443,13 +515,21 @@ export class GameFlow {
       // The level banner is shown once the power-up picker is confirmed (see showLevelBanner).
     });
 
-    ev.on('levelCleared', ({ bonus }) => {
+    // The clear's moment is a banner over the scene; then the rewards screen counts up where its points came from.
+    ev.on('levelCleared', ({ index, parts, time, tally }) => {
       if (world.demo) return;
-      ui.banner(
-        world.levelIndex + 1 >= this.runEnd ? 'VICTORY' : 'LEVEL CLEAR',
-        `BONUS +${bonus.toLocaleString()}`,
-        2.2,
-      );
+      const name = this.campaign.worldDefAt(index).name;
+      const key = levelKey(name, levelNumber(index));
+      const before = bestTime(this.records, key);
+      if (this.recording) this.saveRecords(withTime(this.records, key, time));
+      const final = index + 1 >= this.runEnd;
+      this.rewards = buildRewards({
+        tally,
+        parts,
+        newBestTime: this.recording && before !== null && time < before,
+        final,
+      });
+      ui.banner(final ? 'VICTORY' : 'LEVEL CLEAR', this.campaign.level(index).name, TRANSITION_TIME);
       this.requestState('transition');
     });
 
@@ -459,12 +539,22 @@ export class GameFlow {
 
     // No full-screen flashes, and hit-stop freezes only for Refrakt's light show (refraktStarted below): a
     // freeze stops the paddle while the pointer keeps moving (simulate() holds its target for that reason).
-    ev.on('comboChanged', ({ combo, multiplier }) => {
-      if (world.demo || combo === 0 || multiplier >= PLAYER.maxMultiplier + 1) return;
-      if (combo % PLAYER.comboStep === 0 && combo / PLAYER.comboStep < PLAYER.maxMultiplier) {
-        const ball = this.firstBall();
-        this.popup(`COMBO x${multiplier}`, ball ? ball.x : 0, ball ? ball.y + 1.2 : 0, 0xffd23b);
-      }
+    // The combo's start, its payout and its loss each get a callout in the open middle of the ball area, between
+    // the bricks and the paddle; the HUD's slots count the combos done on the level.
+    ev.on('comboStarted', ({ multiplier }) => {
+      if (world.demo) return;
+      const at = this.comboCalloutAt();
+      ui.comboStarted(multiplier, at.x, at.y);
+    });
+    ev.on('comboCompleted', ({ bonus, multiplier }) => {
+      if (world.demo) return;
+      const at = this.comboCalloutAt();
+      ui.comboCompleted(bonus, multiplier, at.x, at.y);
+    });
+    ev.on('comboEnded', () => {
+      if (world.demo) return;
+      const at = this.comboCalloutAt();
+      ui.comboEnded(at.x, at.y);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {
@@ -484,9 +574,11 @@ export class GameFlow {
     });
   }
 
-  private firstBall(): { x: number; y: number } | null {
-    for (const ball of this.world.balls.items) if (ball.active) return ball;
-    return null;
+  /** Where the combo callouts sit on screen: centred, a little under halfway up the ball area. */
+  private comboCalloutAt(): { x: number; y: number } {
+    const { left, right, top } = this.world.boundary.bounds;
+    const floor = this.world.shieldY;
+    return this.view.project((left + right) / 2, floor + (top - floor) * 0.42);
   }
 
   private popup(text: string, x: number, y: number, color: number): void {
@@ -499,12 +591,30 @@ export class GameFlow {
   // ------------------------------------------------------------------ helpers
 
   private updateHud(dt: number): void {
-    this.ui.update(dt, this.world, Math.max(this.best, this.world.score));
+    this.ui.update(dt, this.world, Math.max(this.bestIn(this.world.levelIndex), this.world.score));
+  }
+
+  /** Real runs set records; the QA autopilot and the editor's test play of a world being made do not. */
+  private get recording(): boolean {
+    return !this.options.autopilot && !this.options.editorPreview;
+  }
+
+  /** The best score of the world a level belongs to. */
+  private bestIn(levelIndex: number): number {
+    return bestScore(this.records, this.campaign.worldDefAt(levelIndex).name);
+  }
+
+  private saveRecords(records: Records): void {
+    if (records === this.records) return;
+    this.records = records;
+    this.store.saveRecords(records);
   }
 
   private musicIntensity(): number {
     const world = this.world;
     const progress = world.bricksTotal > 0 ? 1 - world.bricksRemaining / world.bricksTotal : 0;
-    return 0.36 + Math.min(0.3, world.combo * 0.02) + progress * 0.26;
+    // A running combo lifts it, more with each brick it breaks.
+    const combo = world.comboActive ? 0.12 + Math.min(0.15, world.comboBricks * 0.015) : 0;
+    return 0.36 + combo + progress * 0.26;
   }
 }

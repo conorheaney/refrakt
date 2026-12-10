@@ -27,9 +27,15 @@ export interface WorldContext {
 
   score: number;
   lives: number;
-  readonly combo: number;
-  readonly multiplier: number;
-  setCombo(combo: number): void;
+  /**
+   * A brick at (x, y) worth `base` points was destroyed (by anything): it scores, and counts towards starting the
+   * combo or fills one of its slots. Returns the points scored.
+   */
+  brickBroken(base: number, x: number, y: number): number;
+  /** A power-up was caught: its points go to the score (and the level's tally). */
+  addPickupPoints(points: number): void;
+  /** A ball came back off the paddle: one that broke no brick since the last return loses the run towards a combo. */
+  paddleReturn(): void;
   /** Ends the current life (every ball is gone). */
   loseLife(): void;
 

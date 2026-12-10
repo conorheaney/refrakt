@@ -2,7 +2,8 @@
   "key": "jungle-ruins",
   "world": {
     "name": "Jungle Ruins",
-    "music": "jungle"
+    "music": "jungle",
+    "tier": 4
   },
   "levels": [
     {

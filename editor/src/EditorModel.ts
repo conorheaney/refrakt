@@ -2,6 +2,7 @@ import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { WorldLighting } from '../../src/content/worldLighting';
 import type { LevelDef } from '../../src/content/levels';
 import type { MusicTrackId } from '../../src/content/musicTracks';
+import type { WorldTier } from '../../src/content/worlds';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { PlayAreas, PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { GRID } from '../../src/gameplay/config';
@@ -112,6 +113,11 @@ export class EditorModel {
   setMusic(music: MusicTrackId): void {
     this.snapshot();
     this.data.world = { ...this.data.world, music };
+  }
+
+  setTier(tier: WorldTier): void {
+    this.snapshot();
+    this.data.world = { ...this.data.world, tier };
   }
 
   /** The world's background, as a data URL already cropped and sized (main.ts does that on a canvas). */

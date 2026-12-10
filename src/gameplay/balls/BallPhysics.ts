@@ -1,6 +1,5 @@
 import { BALL, PADDLE } from '../config';
 import { clamp } from '../../engine/core/math';
-import { speedSteps } from '../../content/worlds';
 import { Contact, TrapGuard } from '../arena/boundary';
 import { overlapCircleAabb, sweepCircleAabb, type SweepHit } from '../arena/collision';
 import { paddleLeanTurn, paddleSlope } from '../paddle';
@@ -44,9 +43,9 @@ export class BallPhysics {
     return (this.baseSpeed + this.speedBonus) * this.world.powerUps.ballSpeedScale;
   }
 
-  /** A new level: its base speed, with the paddle-hit bonus cleared. */
-  startLevel(levelIndex: number): void {
-    this.baseSpeed = BALL.baseSpeed + speedSteps(levelIndex) * BALL.speedPerLevel;
+  /** A new level: its base speed (`steps` of BALL.speedPerLevel above BALL.baseSpeed), with the paddle-hit bonus cleared. */
+  startLevel(steps: number): void {
+    this.baseSpeed = BALL.baseSpeed + steps * BALL.speedPerLevel;
     this.speedBonus = 0;
   }
 
@@ -382,7 +381,7 @@ export class BallPhysics {
     ball.y = p.y + along * s + above * c;
     p.hitTime = world.time;
     this.speedBonus = Math.min(BALL.maxSpeedBonus, this.speedBonus + BALL.speedPerPaddleHit);
-    world.setCombo(0);
+    world.paddleReturn();
 
     const caught = world.powerUps.grants('catchBall');
     if (caught) {

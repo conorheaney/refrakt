@@ -2,7 +2,8 @@
   "key": "pharoughs-tomb",
   "world": {
     "name": "Pharoughs Tomb",
-    "music": "desert"
+    "music": "desert",
+    "tier": 2
   },
   "levels": [
     {

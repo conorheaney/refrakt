@@ -57,10 +57,8 @@ function setup(defs: ScarabNestDef[] = [LEFT], difficulty = 0) {
   return { sys, log };
 }
 
-function run(sys: ScarabSystem, paddle: Paddle, seconds: number, balls: Ball[] = [], live = true): number {
-  let points = 0;
-  for (let t = 0; t < seconds; t += SIM.step) points += sys.update(SIM.step, paddle, balls, live);
-  return points;
+function run(sys: ScarabSystem, paddle: Paddle, seconds: number, balls: Ball[] = [], live = true): void {
+  for (let t = 0; t < seconds; t += SIM.step) sys.update(SIM.step, paddle, balls, live);
 }
 
 /** Starts a swarm straight away (the first nest stirs). */
@@ -530,12 +528,11 @@ describe('scarab nests', () => {
     expect(paddle.lean).toBeCloseTo(0, 3);
   });
 
-  it('the ball near where a nest stirs scares the swarm back and scores', () => {
+  it('the ball near where a nest stirs scares the swarm back', () => {
     const { sys, log } = setup();
     const paddle = paddleAt(0);
     stir(sys, paddle);
-    const points = run(sys, paddle, SIM.step * 2, [ball(LEFT.x + 1, LEFT.y + 1)]);
-    expect(points).toBe(SCARAB.scareScore);
+    run(sys, paddle, SIM.step * 2, [ball(LEFT.x + 1, LEFT.y + 1)]);
     expect(sys.nests[0].state).toBe('scared');
     run(sys, paddle, SCARAB.grind + 1);
     expect(log).not.toContain('scarabEmerge');

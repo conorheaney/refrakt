@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BALL, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
+import { BALL, COMBO, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
 import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
 import { POWERUP_KIND_COUNT, PowerUpKind, type Paddle } from '../types';
@@ -202,6 +202,39 @@ function createSpectrumTexture(): THREE.DataTexture {
   return tex;
 }
 
+/**
+ * The combo's clock as a faint ring round each ball (BallsView): an arc from the top, clockwise, as long as the time
+ * left (`uFill`, 0-1), with soft edges and a soft end. Additive, so it only ever adds a little light.
+ */
+const COMBO_RING_VERTEX = /* glsl */ `
+varying vec2 vPos;
+void main() {
+  vPos = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+const COMBO_RING_FRAGMENT = /* glsl */ `
+uniform float uFill;
+uniform float uOpacity;
+uniform vec3 uColor;
+uniform float uRadius;
+uniform float uHalf;
+varying vec2 vPos;
+void main() {
+  float a = atan(vPos.x, vPos.y) / 6.2831853;
+  a = a < 0.0 ? a + 1.0 : a;
+  float arc = 1.0 - smoothstep(uFill - 0.015, uFill, a);
+  float band = 1.0 - smoothstep(uHalf * 0.35, uHalf, abs(length(vPos) - uRadius));
+  float alpha = arc * band * uOpacity;
+  gl_FragColor = vec4(uColor * alpha, alpha);
+}
+`;
+/** The ring's radius and half its width, world units (the ball's radius is BALL.radius). */
+const COMBO_RING_RADIUS = BALL.radius * 1.62;
+const COMBO_RING_HALF = BALL.radius * 0.1;
+/** Seconds left at which the ring starts to warm and pulse. */
+const COMBO_RING_WARN = 3;
+
 export class BallsView {
   /** Interpolated position of the lowest ball, used for lighting and camera focus. */
   focusX = 0;
@@ -209,6 +242,28 @@ export class BallsView {
   hasFocus = false;
 
   private readonly meshes: THREE.Mesh[] = [];
+  private readonly rings: THREE.Mesh[] = [];
+  private readonly ringMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uFill: { value: 1 },
+      uOpacity: { value: 0 },
+      uColor: { value: new THREE.Color(0xffc93b) },
+      uRadius: { value: COMBO_RING_RADIUS },
+      uHalf: { value: COMBO_RING_HALF },
+    },
+    vertexShader: COMBO_RING_VERTEX,
+    fragmentShader: COMBO_RING_FRAGMENT,
+    transparent: true,
+    premultipliedAlpha: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  private readonly ringGold = new THREE.Color(0xffc93b);
+  private readonly ringHot = new THREE.Color(0xff6a3a);
+  /** The ring's fade in and out (0-1), and the time left it last showed (held while it fades out). */
+  private ringShow = 0;
+  private ringFill = 1;
+  private ringClock = 0;
   private readonly trails: Trail[] = [];
   private readonly wasActive: boolean[] = [];
   // Satin pearl rather than a mirror: soft, broad highlights that don't crawl or trip the bloom, plus a
@@ -264,15 +319,43 @@ export class BallsView {
       side: THREE.DoubleSide,
     });
     const geo = new THREE.SphereGeometry(BALL.radius, 48, 32);
+    const ringGeo = new THREE.RingGeometry(
+      COMBO_RING_RADIUS - COMBO_RING_HALF,
+      COMBO_RING_RADIUS + COMBO_RING_HALF,
+      96,
+    );
     for (let i = 0; i < BALL.capacity; i++) {
       const mesh = new THREE.Mesh(geo, this.matChrome);
       mesh.visible = false;
       this.meshes.push(mesh);
+      const ring = new THREE.Mesh(ringGeo, this.ringMaterial);
+      ring.visible = false;
+      ring.renderOrder = 2;
+      this.rings.push(ring);
+      scene.add(ring);
       const trail = new Trail(this.trailMaterial);
       this.trails.push(trail);
       this.wasActive.push(false);
       scene.add(mesh, trail.mesh);
     }
+  }
+
+  /**
+   * The combo clock's ring: fades in as a combo starts and out as it ends (holding the time it last showed), faint
+   * gold draining clockwise; in its last seconds it warms towards red and pulses.
+   */
+  private updateRing(world: World, simDt: number): void {
+    const on = world.comboActive;
+    this.ringShow = clamp(this.ringShow + (on ? simDt * 6 : -simDt * 4), 0, 1);
+    if (on) this.ringFill = world.comboTime / COMBO.seconds;
+    this.ringClock += simDt;
+    const left = this.ringFill * COMBO.seconds;
+    const warn = on ? clamp(1 - left / COMBO_RING_WARN, 0, 1) : 0;
+    const u = this.ringMaterial.uniforms;
+    u.uFill.value = this.ringFill;
+    (u.uColor.value as THREE.Color).copy(this.ringGold).lerp(this.ringHot, warn);
+    const pulse = 1 + warn * 0.8 * Math.sin(this.ringClock * 14);
+    u.uOpacity.value = 0.42 * this.ringShow * pulse;
   }
 
   /** Where ball i is drawn this frame, or null when it is not in play. */
@@ -303,6 +386,9 @@ export class BallsView {
     const glints = refrakt ? Math.floor(this.glintAcc) : 0;
     this.glintAcc -= Math.floor(this.glintAcc);
 
+    this.updateRing(world, simDt);
+    const ringOn = this.ringShow > 0.001;
+
     this.hasFocus = false;
     let lowest = Infinity;
     const balls = world.balls.items;
@@ -310,7 +396,9 @@ export class BallsView {
       const ball = balls[i];
       const mesh = this.meshes[i];
       const trail = this.trails[i];
+      const ring = this.rings[i];
       mesh.visible = ball.active;
+      ring.visible = ball.active && ringOn;
       if (!ball.active) {
         trail.mesh.visible = false;
         this.wasActive[i] = false;
@@ -321,6 +409,7 @@ export class BallsView {
       const x = lerp(ball.px, ball.x, alpha);
       const y = lerp(ball.py, ball.y, alpha);
       mesh.position.set(x, y, 0);
+      ring.position.set(x, y, 0);
       mesh.material = material;
       // The plain ball never spins (rotating the tessellated sphere made its highlights crawl); Refrakt's
       // spin is the point, and its glow swamps any crawl. Tumbles on a tilted axis, each ball out of step.

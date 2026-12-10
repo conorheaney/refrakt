@@ -281,12 +281,12 @@ export class WispSystem implements HazardSystem {
 
   // ---------------------------------------------------------------- stepping
 
-  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): number {
+  update(dt: number, paddle: Paddle, balls: readonly Ball[], live: boolean): void {
     this.time += dt;
     this.paddleY = paddle.y;
     if (!this.enabled) {
       if (this.activeCount) this.reset();
-      return 0;
+      return;
     }
     const s = this.settings;
     let anyOut = false;
@@ -331,7 +331,6 @@ export class WispSystem implements HazardSystem {
         this.wait = this.interval();
       }
     }
-    return 0;
   }
 
   /**

@@ -25,6 +25,7 @@ import { listWorldFiles, saveWorldFile, type SavePlace, type WorldFile } from '.
 import { AudioEngine } from '../../src/engine/audio/AudioEngine';
 import { Music, type MusicMode } from '../../src/app/audio/Music';
 import { isMusicTrack, MUSIC_TRACKS } from '../../src/content/musicTracks';
+import { DEFAULT_TIER, isWorldTier, WORLD_TIERS } from '../../src/content/worlds';
 import { renderMusic, toWav } from '../../src/app/audio/renderMusic';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -263,6 +264,7 @@ function render(): void {
   const { data } = model;
   el<HTMLInputElement>('world-name').value = data.world.name;
   el<HTMLSelectElement>('music').value = data.world.music ?? 'space';
+  el<HTMLSelectElement>('tier').value = String(data.world.tier ?? DEFAULT_TIER);
   if (music) music.track = data.world.music ?? 'space';
   el<HTMLInputElement>('level-name').value = model.level.name;
   el('remove-background').hidden = !data.backgroundImage;
@@ -382,6 +384,13 @@ el('world-name').addEventListener('change', () => {
 });
 el('level-name').addEventListener('change', () => {
   model.setLevelName(el<HTMLInputElement>('level-name').value);
+  render();
+});
+for (const { tier, label } of WORLD_TIERS) el<HTMLSelectElement>('tier').add(new Option(label, String(tier)));
+el('tier').addEventListener('change', () => {
+  const value = Number(el<HTMLSelectElement>('tier').value);
+  if (!isWorldTier(value)) return;
+  model.setTier(value);
   render();
 });
 for (const track of MUSIC_TRACKS) el<HTMLSelectElement>('music').add(new Option(track.label, track.id));

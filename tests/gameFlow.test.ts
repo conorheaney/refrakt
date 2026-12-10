@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GameFlow } from '../src/app/GameFlow';
 import { DEFAULT_LAUNCH_OPTIONS, type LaunchOptions } from '../src/app/launchOptions';
 import type { ResultSummary, ScreenId } from '../src/app/UI';
+import { emptyRecords, levelKey, type Records } from '../src/app/records';
+import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { REFRAKT } from '../src/gameplay/config';
 import { PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
@@ -11,7 +13,7 @@ const FRAME = 1 / 60;
 const PICKS = [PowerUpKind.Expand, PowerUpKind.Laser, PowerUpKind.Shield];
 
 /** A GameFlow on the classic test campaign with fakes that record what it asks of the view, HUD, sound and storage. */
-function harness(options: Partial<LaunchOptions> = {}) {
+function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyRecords()) {
   const world = new World(CLASSIC);
   const view = {
     intensity: 1,
@@ -37,11 +39,31 @@ function harness(options: Partial<LaunchOptions> = {}) {
     openLoadout(levelIndex: number) {
       this.loadouts.push(levelIndex);
     },
-    banner(title: string) {
+    subtitles: [] as string[],
+    banner(title: string, subtitle = '') {
       this.banners.push(title);
+      this.subtitles.push(subtitle);
+    },
+    comboStarted(multiplier: number) {
+      this.popups.push(`COMBO x${multiplier}`);
+    },
+    comboCompleted(bonus: number, multiplier: number) {
+      this.popups.push(`COMBO x${multiplier} +${bonus}`);
+    },
+    comboEnded() {
+      this.popups.push('COMBO lost');
     },
     popup(text: string) {
       this.popups.push(text);
+    },
+    rewards: [] as RewardSummary[],
+    rewardViews: [] as RewardView[],
+    showRewards(summary: RewardSummary) {
+      this.rewards.push(summary);
+      this.screen = 'rewards';
+    },
+    renderRewards(view: RewardView) {
+      this.rewardViews.push(view);
     },
     setResult(screen: 'gameover' | 'victory', result: ResultSummary) {
       this.results.push({ screen, ...result });
@@ -64,6 +86,10 @@ function harness(options: Partial<LaunchOptions> = {}) {
       this.mode = mode;
     },
     setMusicIntensity() {},
+    cues: [] as RewardCue[],
+    rewardCue(cue: RewardCue) {
+      this.cues.push(cue);
+    },
   };
   const input = {
     axis: 0,
@@ -82,12 +108,14 @@ function harness(options: Partial<LaunchOptions> = {}) {
     },
   };
   const store = {
-    best: 0,
-    loadHighScore() {
-      return this.best;
+    records,
+    saves: 0,
+    loadRecords() {
+      return this.records;
     },
-    saveHighScore(score: number) {
-      this.best = score;
+    saveRecords(records: Records) {
+      this.records = records;
+      this.saves++;
     },
   };
   const flow = new GameFlow(
@@ -117,7 +145,12 @@ function harness(options: Partial<LaunchOptions> = {}) {
     flow.onUiAction('play');
     flow.confirmLoadout(PICKS);
   };
-  return { world, flow, view, ui, audio, input, store, run, clearLevel, play };
+  /** Skips the rewards count and continues, as two clicks on Continue do. */
+  const skipRewards = (): void => {
+    flow.onUiAction('continue');
+    flow.onUiAction('continue');
+  };
+  return { world, flow, view, ui, audio, input, store, run, clearLevel, play, skipRewards };
 }
 
 describe('GameFlow', () => {
@@ -204,11 +237,11 @@ describe('GameFlow', () => {
   });
 
   it('pauses during the level transition, carrying on with its countdown after', () => {
-    const { flow, world, ui, run, clearLevel, play } = harness();
+    const { flow, world, ui, run, clearLevel, play, skipRewards } = harness();
     flow.start();
     play();
     clearLevel();
-    run(1); // a second into the 2.6 s transition
+    run(1); // a second into the 1.5 s transition
     expect(flow.state).toBe('transition');
     flow.togglePause();
     expect(flow.state).toBe('paused');
@@ -218,9 +251,11 @@ describe('GameFlow', () => {
     flow.onUiAction('resume');
     expect(flow.state).toBe('transition');
     expect(ui.screen).toBeNull();
-    run(1.4); // still within what was left of the countdown
+    run(0.35); // still within what was left of the countdown
     expect(flow.state).toBe('transition');
-    run(0.5);
+    run(0.3);
+    expect(flow.state).toBe('rewards');
+    skipRewards();
     expect(flow.state).toBe('loadout');
     expect(world.levelIndex).toBe(1);
   });
@@ -253,7 +288,7 @@ describe('GameFlow', () => {
   });
 
   it('moves from a cleared level to the next one through the transition, changing state after the step (Q6)', () => {
-    const { flow, world, ui, run, clearLevel, play } = harness();
+    const { flow, world, ui, run, clearLevel, play, skipRewards } = harness();
     flow.start();
     play();
     let stateDuringStep: string | null = null;
@@ -264,31 +299,105 @@ describe('GameFlow', () => {
     expect(stateDuringStep).toBe('playing');
     expect(flow.state).toBe('transition');
     expect(ui.banners).toContain('LEVEL CLEAR');
-    run(3);
+    run(2);
+    expect(flow.state).toBe('rewards');
+    expect(ui.screen).toBe('rewards');
+    skipRewards();
     expect(flow.state).toBe('loadout');
     expect(world.levelIndex).toBe(1);
   });
 
   it('ends a run that reaches its last level in victory, keeping a new best score', () => {
     // ?level=19: the second-last level of the main campaign (20 levels).
-    const { flow, world, ui, store, run, clearLevel } = harness({ level: 19 });
+    const { flow, world, ui, store, run, clearLevel, skipRewards } = harness({ level: 19 });
     flow.start();
     flow.onUiAction('play');
     flow.confirmLoadout(PICKS);
     expect(world.levelIndex).toBe(18);
     clearLevel();
-    run(3);
+    run(2);
+    skipRewards();
     flow.confirmLoadout(PICKS);
     expect(world.levelIndex).toBe(19);
     clearLevel();
     flow.update(FRAME);
     expect(ui.banners).toContain('VICTORY');
-    run(5);
+    run(2);
+    expect(ui.rewards.at(-1)?.final).toBe(true);
+    skipRewards();
     expect(flow.state).toBe('victory');
     expect(ui.results.map((r) => r.screen)).toEqual(['victory']);
     expect(ui.results[0].level).toBe(20);
-    expect(store.best).toBe(world.score);
+    const name = CLASSIC.worldDefAt(19).name;
+    expect(store.records.scores[name]).toBe(world.score);
     expect(world.score).toBeGreaterThan(0);
+    // Its levels' clear times are kept too, by world and level number.
+    expect(store.records.times[levelKey(name, 10)]).toBeGreaterThanOrEqual(0);
+  });
+
+  it("keeps each world's best apart: a run in one world never sets another's", () => {
+    const { flow, world, ui, store, play } = harness({}, { scores: { [CLASSIC.worldDefAt(10).name]: 900 }, times: {} });
+    flow.start();
+    play();
+    world.lives = 1;
+    world.score = 500;
+    const ball = world.balls.items.find((b) => b.active)!;
+    world.phase = 'live';
+    Object.assign(ball, { stuck: false, y: -40, py: -40, dy: -1 });
+    flow.update(FRAME);
+    expect(ui.results[0]).toMatchObject({ screen: 'gameover', score: 500, best: 500, newBest: true });
+    expect(store.records.scores).toEqual({
+      [CLASSIC.worldDefAt(0).name]: 500,
+      [CLASSIC.worldDefAt(10).name]: 900,
+    });
+  });
+
+  it('sets no records in autopilot runs', () => {
+    const { flow, world, store, run, clearLevel } = harness({ autopilot: true });
+    flow.start();
+    flow.onUiAction('play');
+    clearLevel();
+    run(1);
+    expect(world.score).toBeGreaterThan(0);
+    expect(store.saves).toBe(0);
+  });
+
+  it("counts up where the level's points came from, a press skipping the count and the next continuing", () => {
+    const { flow, world, ui, audio, input, run, clearLevel, play } = harness();
+    flow.start();
+    play();
+    run(2);
+    clearLevel();
+    flow.update(FRAME);
+    run(2);
+    expect(flow.state).toBe('rewards');
+    const summary = ui.rewards.at(-1)!;
+    // Cleared by hand with no brick broken: every source is listed, only the clear's own bonuses scoring.
+    expect(summary.rows.filter((r) => r.points > 0).map((r) => r.source)).toEqual(['clear', 'time', 'perfect']);
+    expect(summary.rows).toHaveLength(6);
+    expect(summary.total).toBe(world.score);
+    expect(audio.cues[0]).toEqual({ kind: 'open' });
+    expect(ui.rewardViews.at(-1)!.finished).toBe(false);
+    input.presses = 1; // skip
+    run(FRAME);
+    expect(ui.rewardViews.at(-1)!.finished).toBe(true);
+    expect(ui.rewardViews.at(-1)!.total).toBe(summary.total);
+    expect(flow.state).toBe('rewards');
+    input.presses = 1; // continue
+    run(FRAME);
+    expect(flow.state).toBe('loadout');
+  });
+
+  it('lets the autopilot move on from the rewards by itself', () => {
+    const { flow, world, run, clearLevel } = harness({ autopilot: true });
+    flow.start();
+    flow.onUiAction('play');
+    clearLevel();
+    run(2);
+    expect(flow.state).toBe('rewards');
+    run(12);
+    expect(flow.state).toBe('playing');
+    expect(world.levelIndex).toBe(1);
   });
 
   it('ends in game over when the last life is lost, after the step (Q6)', () => {
@@ -311,13 +420,14 @@ describe('GameFlow', () => {
   });
 
   it("plays only the editor's test level, starting straight away", () => {
-    const { flow, world, run, clearLevel } = harness({ editorPreview: { stage: 2 } });
+    const { flow, world, run, clearLevel, skipRewards } = harness({ editorPreview: { stage: 2 } });
     flow.start();
     expect(flow.state).toBe('loadout');
     expect(world.levelIndex).toBe(2);
     flow.confirmLoadout(PICKS);
     clearLevel();
-    run(5);
+    run(2);
+    skipRewards();
     expect(flow.state).toBe('victory');
   });
 

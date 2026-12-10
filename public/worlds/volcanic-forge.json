@@ -1,7 +1,8 @@
 {
   "key": "volcanic-forge",
   "world": {
-    "name": "Volcanic Forge"
+    "name": "Volcanic Forge",
+    "tier": 4
   },
   "levels": [
     {
