@@ -171,10 +171,11 @@ export class GameView {
   }
 
   /**
-   * Compiles every material up front, including pooled objects that start
-   * hidden (drops, shards, flashes), so first use never hitches.
+   * Builds every material's shaders up front, so first use never hitches: pooled objects that start hidden
+   * (drops, shards, flashes) and each hazard's models (each keeps one hidden from the start for this) included.
+   * Hidden things are shown while it runs, as only visible lights count. Resolves once the shaders are ready.
    */
-  prewarm(gl: THREE.WebGLRenderer): void {
+  prewarm(compile: (scene: THREE.Scene, camera: THREE.Camera) => Promise<unknown>): Promise<unknown> {
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((o) => {
       if (!o.visible) {
@@ -182,8 +183,11 @@ export class GameView {
         o.visible = true;
       }
     });
-    gl.compile(this.scene, this.rig.camera);
-    for (const o of hidden) o.visible = false;
+    try {
+      return compile(this.scene, this.rig.camera);
+    } finally {
+      for (const o of hidden) o.visible = false;
+    }
   }
 
   /** Debug (the wisp panel): draws each wisp's field and the paddle's safe zone. */

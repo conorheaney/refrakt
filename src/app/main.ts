@@ -44,7 +44,9 @@ async function boot(): Promise<void> {
       campaign = buildCampaign(files.worlds, saved);
     }
     // Each world's uploaded background loads when the world is first shown (BackdropCache).
-    new Game(canvas, uiRoot, campaign, options).start();
+    const game = new Game(canvas, uiRoot, campaign, options);
+    await game.ready;
+    game.start();
   } catch (err) {
     console.error(err);
     fatal(uiRoot, err instanceof Error ? err.message : String(err));

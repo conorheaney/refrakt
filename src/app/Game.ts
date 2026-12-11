@@ -17,6 +17,9 @@ import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
 import { WispDebugPanel } from './WispDebugPanel';
 import { PerfReadout } from './debug/PerfReadout';
 
+/** The longest the game waits for its shaders before starting anyway (see Game.ready). */
+const PREWARM_CAP_MS = 5000;
+
 /**
  * Composition root. Builds the browser-facing pieces (renderer and 3D view, sound, HUD and menus, input),
  * plugs them into the game's flow (GameFlow: states, timing, steering, gameplay events), and owns the frame
@@ -40,6 +43,11 @@ export class Game {
 
   private lastTime = 0;
   private running = false;
+  /**
+   * Settles once the scene's shaders are built (GameView.prewarm), so play starts without building any. Capped,
+   * so a driver that never reports them ready only costs the first frames a hitch.
+   */
+  readonly ready: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, campaign: Campaign, options: LaunchOptions) {
     this.world = new World(campaign);
@@ -114,7 +122,8 @@ export class Game {
     this.renderer.onContextLost = () => this.flow.autoPause();
     this.renderer.onContextRestored = () => this.onResize();
     this.onResize();
-    this.view.prewarm(this.renderer.gl);
+    const built = this.view.prewarm((scene, camera) => this.renderer.compile(scene, camera));
+    this.ready = Promise.race([built, new Promise((resolve) => setTimeout(resolve, PREWARM_CAP_MS))]).then(() => {});
   }
 
   start(): void {

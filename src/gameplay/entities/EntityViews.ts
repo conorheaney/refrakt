@@ -338,6 +338,13 @@ export class BallsView {
       this.wasActive.push(false);
       scene.add(mesh, trail.mesh);
     }
+    // A ball changes material in play (fire, Refrakt), and only materials in the scene get their shaders built
+    // up front (GameView.prewarm): a hidden ball in each of the others, so none is built mid-game.
+    for (const material of [this.matFire, this.matRefrakt]) {
+      const keeper = new THREE.Mesh(geo, material);
+      keeper.visible = false;
+      scene.add(keeper);
+    }
   }
 
   /**

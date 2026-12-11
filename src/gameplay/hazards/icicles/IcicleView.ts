@@ -282,7 +282,13 @@ export class IcicleView {
   /** The definitions the meshes were built for; a new world's icicles get new shapes. */
   private built: readonly Icicle['def'][] = [];
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene: THREE.Scene) {
+    // One icicle that is never shown nor rebuilt: GameView.prewarm builds the ice shaders from it before play,
+    // and it keeps them while a world change rebuilds the rest (three.js frees a shader no material uses).
+    const keeper = new IcicleMesh(this.runs, { kind: 'icicle', x: 0, y: 0, length: 1 });
+    keeper.group.visible = false;
+    scene.add(keeper.group);
+  }
 
   update(world: World, alpha: number): void {
     const items = world.icicles.items;

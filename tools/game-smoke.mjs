@@ -2,7 +2,8 @@
 // into its own folder under .tmp/ (dist/ is never touched), serves it with the shipped worlds, and plays it in
 // headless Chrome or Edge (tools/smoke-browser.mjs). Covers the menus, settings, every world's first level
 // (power-up choice, start, HUD clock running), pause and resume, quitting to the menu, and an autopilot run that
-// scores. Fails on any uncaught page error.
+// scores. Fails on any uncaught page error, and on any shader built after the game has started: every one is built
+// before play (GameView.prewarm), since building one mid-game freezes it for up to half a second.
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,17 @@ const click = (selector) =>
   evaluate(
     `(() => { const b = document.querySelector('[data-screen].visible ${selector}'); b.click(); return true; })()`,
   );
+/** Shader programs linked since the page loaded (counted by the script installed below). */
+const links = () => evaluate('window.__smokeLinks');
+/** Waits for the menu after a page load, and returns the links made by then (the game's start). */
+const booted = async () => {
+  await showing('menu');
+  // The first frames link the screen passes (bloom, colour, output), which draw only once a frame renders.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  return links();
+};
+const noNewShaders = async (since, during) =>
+  assert.equal((await links()) - since, 0, `shaders built after the game started, during ${during}`);
 const ref = (name) => evaluate(`document.querySelector('[data-ref="${name}"]').textContent`);
 const seconds = async () => {
   const [m, s] = (await ref('levelTime')).split(':').map(Number);
@@ -33,8 +45,18 @@ const seconds = async () => {
 };
 
 try {
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const link = WebGL2RenderingContext.prototype.linkProgram;
+      window.__smokeLinks = 0;
+      WebGL2RenderingContext.prototype.linkProgram = function (program) {
+        window.__smokeLinks++;
+        return link.call(this, program);
+      };
+    })()`,
+  });
   await send('Page.navigate', { url: `${origin}/` });
-  await showing('menu');
+  const startLinks = await booted();
 
   // How to play, and back.
   await click('[data-nav="howto"]');
@@ -96,18 +118,20 @@ try {
     await click('[data-action="menu"]');
     await showing('menu');
   }
+  await noNewShaders(startLinks, "the menus and every world's first level");
 
   // The attract-mode AI plays a real run and scores.
   await send('Page.navigate', { url: `${origin}/?autopilot&level=1` });
-  await showing('menu');
+  const autopilotLinks = await booted();
   await click('[data-action="play"]');
   await showing(null);
   await until(async () => Number((await ref('score')).replace(/\D/g, '')) > 0, 'autopilot scores', 90000);
   await screenshot(path.join(artifacts, 'autopilot.png'));
+  await noNewShaders(autopilotLinks, 'the autopilot run');
 
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(
-    `PASS: game menus, settings, all ${worlds.length} worlds' first level (power-ups, start, clock, pause, resume, quit), autopilot scoring. Screenshots: ${artifacts}`,
+    `PASS: game menus, settings, all ${worlds.length} worlds' first level (power-ups, start, clock, pause, resume, quit), autopilot scoring, no shaders built in play. Screenshots: ${artifacts}`,
   );
 } finally {
   await close();

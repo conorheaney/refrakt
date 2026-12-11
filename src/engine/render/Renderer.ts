@@ -106,6 +106,24 @@ export class Renderer {
     this.applySize();
   }
 
+  /**
+   * Builds the shaders of every material in `scene`, ready for play. three.js builds a different program for
+   * each kind of target: the composer draws the scene into its own target (linear, not tone mapped), so
+   * compiling for the canvas would build programs play never uses. Where the browser can (it nearly always can),
+   * the driver builds them off the main thread; resolves once they are all ready.
+   */
+  compile(scene: THREE.Object3D, camera: THREE.Camera): Promise<unknown> {
+    if (!this.composer) throw new Error('Renderer.compile before attach');
+    const previous = this.gl.getRenderTarget();
+    // Both of the composer's targets are alike, and the scene pass draws into either.
+    this.gl.setRenderTarget(this.composer.renderTarget1);
+    try {
+      return this.gl.compileAsync(scene, camera);
+    } finally {
+      this.gl.setRenderTarget(previous);
+    }
+  }
+
   get bufferHeight(): number {
     return this.gl.domElement.height;
   }

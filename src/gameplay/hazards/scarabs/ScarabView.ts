@@ -258,10 +258,11 @@ export class ScarabView {
   private readonly peekers: ScarabMesh[] = [];
   private readonly materials: ScarabMaterials;
   private sandTime = 0;
-  private warmed = false;
 
   constructor(private readonly scene: THREE.Scene) {
     this.materials = createScarabMaterials();
+    // One scarab from the start, hidden, so GameView.prewarm builds the scarabs' shaders (wings too) before play.
+    this.scarabs.push(this.make());
   }
 
   private make(): ScarabMesh {
@@ -276,20 +277,6 @@ export class ScarabView {
     const time = world.time;
     while (this.scarabs.length < sys.items.length) this.scarabs.push(this.make());
     while (this.peekers.length < sys.nests.length) this.peekers.push(this.make());
-    if (sys.nests.length > 0 && !this.warmed) {
-      // Compile the scarab shaders before the first swarm (it would hitch otherwise): draw every mesh once,
-      // at a nest's entry point, shrunk to nothing, so none of it shows.
-      this.warmed = true;
-      const nest = sys.nests[0];
-      for (const mesh of [...this.scarabs, ...this.peekers]) {
-        mesh.group.visible = true;
-        mesh.group.position.set(nest.def.x, nest.def.y, Z);
-        mesh.group.scale.setScalar(1e-4);
-        // Wings out too, so their material compiles now rather than on the first take-off.
-        mesh.setFlight(1, 1, true, 0);
-      }
-      return;
-    }
 
     for (let i = 0; i < this.scarabs.length; i++) {
       const mesh = this.scarabs[i];

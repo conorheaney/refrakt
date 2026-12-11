@@ -625,6 +625,19 @@ export class SnakesView {
       metalness: 0.05,
       envMapIntensity: 0.8,
     });
+    // One snake from the start, hidden, so GameView.prewarm builds the snakes' shaders before play.
+    this.addMesh();
+  }
+
+  private addMesh(): void {
+    const mesh = new SnakeMesh(this.skin, this.mouth, this.fang, this.tongue);
+    mesh.group.visible = false;
+    this.meshes.push(mesh);
+    // Transparent (at full opacity) so the snakes sort after the scene's other transparent objects.
+    mesh.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) (o.material as THREE.Material).transparent = true;
+    });
+    this.layer.add(mesh.group);
   }
 
   update(world: World, alpha: number): void {
@@ -640,15 +653,7 @@ export class SnakesView {
       this.skin.map = map;
       this.skin.bumpMap = bump;
     }
-    while (this.meshes.length < items.length) {
-      const mesh = new SnakeMesh(this.skin, this.mouth, this.fang, this.tongue);
-      this.meshes.push(mesh);
-      // Transparent (at full opacity) so the snakes sort after the scene's other transparent objects.
-      mesh.group.traverse((o) => {
-        if (o instanceof THREE.Mesh) (o.material as THREE.Material).transparent = true;
-      });
-      this.layer.add(mesh.group);
-    }
+    while (this.meshes.length < items.length) this.addMesh();
     for (let i = 0; i < this.meshes.length; i++) {
       const mesh = this.meshes[i];
       const hazard = items[i];
