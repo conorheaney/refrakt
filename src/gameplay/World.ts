@@ -459,7 +459,7 @@ export class World implements WorldContext {
   }
 
   /**
-   * Losing the last ball in play ends the running combo with nothing, and starts the run towards the next one
+   * Losing the last ball in play ends the running combo with nothing more than its starting bonus, and starts the run towards the next one
    * again (a combo that paid out waits for a return or a lost ball before that run can begin).
    */
   private loseCombo(): void {
@@ -502,14 +502,16 @@ export class World implements WorldContext {
     if (this.comboActive) {
       this.comboBricks++;
       this.comboPot += base;
-      this.events.emit('comboHit', { bricks: this.comboBricks, x, y });
+      this.events.emit('comboHit', { bricks: this.comboBricks, points: this.comboMultiplier * base, x, y });
     } else if (!this.comboWait && ++this.combo >= COMBO.start) {
       this.combo = 0;
       this.comboActive = true;
       this.comboTime = COMBO.seconds;
       this.comboBricks = 0;
       this.comboPot = 0;
-      this.events.emit('comboStarted', { multiplier: this.comboMultiplier, x, y });
+      this.score += COMBO.startBonus;
+      this.tally.comboPoints += COMBO.startBonus;
+      this.events.emit('comboStarted', { multiplier: this.comboMultiplier, bonus: COMBO.startBonus, x, y });
     }
     return base;
   }

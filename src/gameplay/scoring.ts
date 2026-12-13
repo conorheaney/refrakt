@@ -24,7 +24,7 @@ export interface LevelTally {
   bricks: number;
   /** What they were worth. */
   brickPoints: number;
-  /** What completed combos paid (COMBO.payout times their bricks' points). */
+  /** What combos paid: their starting bonuses, and the payouts of those completed. */
   comboPoints: number;
   /** Power-ups caught. */
   pickups: number;

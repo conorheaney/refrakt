@@ -29,8 +29,8 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a wall bounce', (e) => e.emit('ballWall', { x: 13, y: 0, nx: -1, ny: 0 })],
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
   ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
-  ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
-  ['a brick in a combo', (e) => e.emit('comboHit', { bricks: 3, x: 0, y: 5 })],
+  ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, bonus: 250, x: 0, y: 5 })],
+  ['a brick in a combo', (e) => e.emit('comboHit', { bricks: 3, points: 50, x: 0, y: 5 })],
   ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
   ['a combo lost', (e) => e.emit('comboEnded', { bricks: 2 })],
   ['a power-up', (e) => e.emit('powerUpCollected', { kind: PowerUpKind.Expand, x: 0, y: -8 })],
@@ -79,6 +79,24 @@ describe('AudioDirector', () => {
     events.emit('ballLaunched', { x: 0, y: -8 }); // the same instant
     expect(first).toBeGreaterThan(0);
     expect(audio.played.length).toBe(before);
+  });
+
+  it('announces a combo and Refrakt, one line after the other when one brick starts both', () => {
+    const { events, audio } = harness();
+    const said = () =>
+      audio.samples.flatMap((name, i) =>
+        name.endsWith('Voice') ? [{ name, when: audio.sampleOptions[i].when! }] : [],
+      );
+    audio.context.currentTime = 10;
+    events.emit('comboStarted', { multiplier: 1, bonus: 250, x: 0, y: 5 });
+    events.emit('refraktStarted', { x: 0, y: 5 });
+    expect(said().map((v) => v.name)).toEqual(['comboVoice', 'refraktVoice']);
+    expect(said()[0].when).toBeCloseTo(10.08);
+    expect(said()[1].when - said()[0].when).toBeGreaterThanOrEqual(0.9); // the first line's length
+    // Later on there is nothing to wait for.
+    audio.context.currentTime = 30;
+    events.emit('refraktStarted', { x: 0, y: 5 });
+    expect(said()[2].when).toBeCloseTo(30.08);
   });
 
   it('hums under Refrakt, and stops when it ends', () => {

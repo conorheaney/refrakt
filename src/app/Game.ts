@@ -87,6 +87,7 @@ export class Game {
       },
       onLoadoutConfirm: (kinds) => this.flow.confirmLoadout(kinds),
       onWorldSelected: (index) => this.flow.selectWorld(index),
+      onScoreFlight: (moment) => this.director.scoreFlight(moment),
     });
     this.input = new Input(canvas, {
       onGesture: () => this.audio.unlock(),

@@ -106,17 +106,18 @@ export const PLAYER = {
 
 /**
  * The combo (World): break `start` bricks in a row (by anything, every brick of a blast counting; a ball coming
- * back to the paddle having broken none, or losing the last ball in play, sets the count back to 0) and it starts, with `seconds` on
- * its clock. It runs until the clock runs out (or the level is cleared), then pays `payout` times the points of
- * every brick broken during it, on top of what they scored, one more times for each combo already completed on
- * the level (x1, x2, x3, ... with no limit). Losing the last ball in play ends it with nothing (spare balls from
- * multiball can be lost freely). Once one pays out, the run towards
- * the next starts only after a ball comes back to the paddle or is lost.
+ * back to the paddle having broken none, or losing the last ball in play, sets the count back to 0) and it starts,
+ * with `startBonus` points banked at once (kept whatever happens next) and `seconds` on its clock. It runs until the
+ * clock runs out (or the level is cleared), then pays `payout` times the points of every brick broken during it, on
+ * top of what they scored, one more times for each combo already completed on the level (x1, x2, x3, ... with no
+ * limit). Losing the last ball in play ends it with nothing more (spare balls from multiball can be lost freely).
+ * Once one pays out, the run towards the next starts only after a ball comes back to the paddle or is lost.
  */
 export const COMBO = {
   start: 5,
   seconds: 10,
   payout: 1,
+  startBonus: 250,
 } as const;
 
 /**

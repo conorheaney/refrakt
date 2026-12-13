@@ -31,6 +31,12 @@ function panOf(x: number): number {
   return Math.max(-0.6, Math.min(0.6, (x / FIELD.halfWidth) * 0.6));
 }
 
+/** The announcer's lines: how loud, and how long each takes to say (seconds). */
+const VOICE = {
+  comboVoice: { vol: 0.55, length: 0.9 },
+  refraktVoice: { vol: 1, length: 1.25 },
+} as const;
+
 /**
  * Maps simulation events to synthesised sound effects. Each hazard's sound is its own, beside it (HAZARD_SOUNDS,
  * gameplay/hazards/hazardSounds.ts), made here and handed this director's rate limit and silence (its SoundKit); the
@@ -41,6 +47,8 @@ export class AudioDirector {
   /** Refrakt is running (its hum should be playing unless sound is off or the game is paused). */
   private refraktOn = false;
   private hushed = false;
+  /** When (audio time) the announcer will have finished speaking. */
+  private voiceFreeAt = 0;
   /** Bricks shattered in this Refrakt so far: each chimes one step higher. */
   private refraktStreak = 0;
 
@@ -126,11 +134,13 @@ export class AudioDirector {
     });
 
     // The combo starting: a sub drop and a crack, a bright detuned brass stab that blooms open, and a quick
-    // sparkle run up two octaves. Big, but over in under a second, so play is never waiting on it.
+    // sparkle run up two octaves, with the announcer's voice over it from just after the crack. Big, but over in
+    // about a second, so play is never waiting on it.
     events.on('comboStarted', ({ x }) => {
       if (!this.enabled) return;
       const pan = panOf(x) * 0.5;
       const t = audio.context?.currentTime ?? 0;
+      this.announce('comboVoice');
       audio.tone({ freq: 160, endFreq: 42, dur: 0.45, vol: 0.5 });
       audio.noise({ dur: 0.16, vol: 0.22, filterType: 'highpass', filter: 1800, endFilter: 9000, pan });
       audio.noise({ dur: 0.35, vol: 0.12, filterType: 'bandpass', filter: 700, endFilter: 5000 });
@@ -244,9 +254,10 @@ export class AudioDirector {
       const pan = panOf(x);
       const t = audio.context?.currentTime ?? 0;
       this.refraktStreak = 0;
-      if (!audio.sample('refraktStart', { vol: 0.95, pan: pan * 0.5 })) {
+      if (!audio.sample('refraktStart', { vol: 0.65, pan: pan * 0.5 })) {
         audio.noise({ dur: 1.2, vol: 0.3, filterType: 'highpass', filter: 2500, endFilter: 9000, pan });
       }
+      this.announce('refraktVoice');
       audio.tone({ freq: 90, endFreq: 26, dur: 1.5, vol: 0.5, pan: 0 });
       REFRAKT_CHORD.forEach((f, i) => {
         const spread = i % 2 === 0 ? -0.45 : 0.45;
@@ -428,6 +439,31 @@ export class AudioDirector {
       scarabs: new HAZARD_SOUNDS.scarabs(kit, events),
       wisps: new HAZARD_SOUNDS.wisps(kit),
     };
+  }
+
+  /**
+   * The announcer speaks, just after the crack of the sound it is over; one line at a time, so the prism that also
+   * starts a combo has both said in turn.
+   */
+  private announce(line: keyof typeof VOICE): void {
+    const { vol, length } = VOICE[line];
+    const when = Math.max((this.audio.context?.currentTime ?? 0) + 0.08, this.voiceFreeAt);
+    if (this.audio.sample(line, { vol, when })) this.voiceFreeAt = when + length;
+  }
+
+  /**
+   * A combo's bonus taking off for the HUD's score (the rewards rows' swish), and landing on it: the glass ping on
+   * the low thud, as a rewards row lands.
+   */
+  scoreFlight(moment: 'launch' | 'land'): void {
+    if (!this.on) return;
+    const audio = this.audio;
+    if (moment === 'launch') {
+      audio.sample('rewardRow', { vol: 0.4, rate: 0.9 });
+      return;
+    }
+    if (!audio.sample('rewardPing', { vol: 0.5 })) audio.tone({ freq: 3136, dur: 0.25, vol: 0.06 });
+    audio.sample('rewardThud', { vol: 0.5 });
   }
 
   /**

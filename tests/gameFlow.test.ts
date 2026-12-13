@@ -44,8 +44,8 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.banners.push(title);
       this.subtitles.push(subtitle);
     },
-    comboStarted(multiplier: number) {
-      this.popups.push(`COMBO x${multiplier}`);
+    comboStarted(multiplier: number, bonus: number) {
+      this.popups.push(`COMBO x${multiplier} +${bonus}`);
     },
     comboCompleted(bonus: number, multiplier: number) {
       this.popups.push(`COMBO x${multiplier} +${bonus}`);

@@ -10,7 +10,7 @@ import type { World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
 import type { MusicMode } from './audio/Music';
 import type { LaunchOptions } from './launchOptions';
-import type { ResultSummary, ScreenId, UiAction } from './UI';
+import type { PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
 import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';
 import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
 
@@ -35,12 +35,13 @@ export interface FlowUi {
   setMenuBest(best: number): void;
   openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
   banner(title: string, subtitle?: string, seconds?: number): void;
-  popup(text: string, ndcX: number, ndcY: number, color: number, style?: 'normal' | 'grand'): void;
+  popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
   /**
-   * The combo started (COMBO and the multiplier it will pay at), paid out at the end of its time (COMBO, its multiplier and what it paid) or was
-   * lost with a ball (it shatters), drawn at a screen point.
+   * The combo started (COMBO, the multiplier it will pay at and its starting bonus), paid out at the end of its time
+   * (COMBO, its multiplier and what it paid) or was lost with a ball (it shatters), drawn at a screen point. A bonus
+   * flies from there to the score, which takes it as it lands.
    */
-  comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
+  comboStarted(multiplier: number, bonus: number, ndcX: number, ndcY: number): void;
   comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
   comboEnded(ndcX: number, ndcY: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
@@ -93,6 +94,8 @@ export interface FlowPorts {
 
 /** Seconds the clear's banner holds over the scene before the rewards screen opens. */
 const TRANSITION_TIME = 1.5;
+/** The combo's gold, as its slots and callouts have it. */
+const COMBO_GOLD = 0xffd25a;
 /** Seconds the autopilot leaves a finished rewards count up before moving on. */
 const AUTOPILOT_REWARDS_WAIT = 1.2;
 
@@ -541,10 +544,14 @@ export class GameFlow {
     // freeze stops the paddle while the pointer keeps moving (simulate() holds its target for that reason).
     // The combo's start, its payout and its loss each get a callout in the open middle of the ball area, between
     // the bricks and the paddle; the HUD's slots count the combos done on the level.
-    ev.on('comboStarted', ({ multiplier }) => {
+    ev.on('comboStarted', ({ multiplier, bonus }) => {
       if (world.demo) return;
       const at = this.comboCalloutAt();
-      ui.comboStarted(multiplier, at.x, at.y);
+      ui.comboStarted(multiplier, bonus, at.x, at.y);
+    });
+    // What each brick adds to the payout, in gold where it broke.
+    ev.on('comboHit', ({ points, x, y }) => {
+      if (!world.demo) this.popup(`+${points}`, x, y, COMBO_GOLD, 'combo');
     });
     ev.on('comboCompleted', ({ bonus, multiplier }) => {
       if (world.demo) return;
@@ -581,11 +588,11 @@ export class GameFlow {
     return this.view.project((left + right) / 2, floor + (top - floor) * 0.42);
   }
 
-  private popup(text: string, x: number, y: number, color: number): void {
+  private popup(text: string, x: number, y: number, color: number, style?: PopupStyle): void {
     const { left, right } = this.world.boundary.bounds;
     const clampedX = Math.max(left + 2, Math.min(right - 2, x));
     const at = this.view.project(clampedX, y);
-    this.ui.popup(text, at.x, at.y, color);
+    this.ui.popup(text, at.x, at.y, color, style);
   }
 
   // ------------------------------------------------------------------ helpers
