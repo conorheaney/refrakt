@@ -303,17 +303,20 @@ void main() {
   gl_FragColor = vec4(uColor * a, a);
 }`;
 
-/**
- * Final screen pass: gentle vignette, colour split (only for Refrakt's big moments), and Refrakt's spectrum:
- * a rainbow of light round the screen edges, its hues wheeling slowly round the frame.
- */
 /** Default vignette strength of the screen pass. */
 const SCREEN_VIGNETTE = 0.32;
 
+/**
+ * Final screen pass, straight to the canvas: the frame and its bloom added, then a gentle vignette, the colour
+ * split (only for Refrakt's big moments) and Refrakt's spectrum (a rainbow of light round the screen edges, its
+ * hues wheeling slowly round the frame), then ACES tone mapping and sRGB output (three's own chunks, from the
+ * renderer's settings, as its OutputPass would apply them).
+ */
 export const SCREEN_FX_SHADER = {
   name: 'RefraktScreenFx',
   uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
+    tScene: { value: null as THREE.Texture | null },
+    tBloom: { value: null as THREE.Texture | null },
     uChroma: { value: 0 },
     uVignette: { value: SCREEN_VIGNETTE },
     uSpectrum: { value: 0 },
@@ -326,7 +329,8 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
   fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse;
+uniform sampler2D tScene;
+uniform sampler2D tBloom;
 uniform float uChroma;
 uniform float uVignette;
 uniform float uSpectrum;
@@ -335,15 +339,19 @@ varying vec2 vUv;
 vec3 hue2rgb(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
+// The frame with its bloom added (linear HDR).
+vec3 frame(vec2 uv) {
+  return texture2D(tScene, uv).rgb + texture2D(tBloom, uv).rgb;
+}
 void main() {
   vec2 c = vUv - 0.5;
   float d = dot(c, c);
   vec3 col;
   if (uChroma > 0.00005) {
     vec2 off = c * uChroma * (0.5 + d * 3.0);
-    col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+    col = vec3(frame(vUv + off).r, frame(vUv).g, frame(vUv - off).b);
   } else {
-    col = texture2D(tDiffuse, vUv).rgb;
+    col = frame(vUv);
   }
   col *= 1.0 - uVignette * smoothstep(0.18, 0.75, d);
   if (uSpectrum > 0.001) {
@@ -354,5 +362,7 @@ void main() {
     col += hue2rgb(fract(turn + uHue)) * edge * ripple * uSpectrum * 0.6;
   }
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`,
 };

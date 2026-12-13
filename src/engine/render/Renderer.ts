@@ -1,9 +1,6 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { Bloom } from './Bloom';
 import { SCREEN_FX_SHADER } from './shaders';
 import { ResolutionGovernor } from './ResolutionGovernor';
 
@@ -29,17 +26,26 @@ const BLOOM_STRENGTH = 0.3;
 const BLOOM_THRESHOLD = 1.25;
 
 /**
- * WebGL renderer + HDR post-processing chain tuned for a clean "product
- * render" look: scene -> soft bloom -> gentle vignette / grade -> ACES tone
- * mapping. Also scales its internal resolution to hold the frame rate (ResolutionGovernor), and survives the
- * browser taking the WebGL context away and giving it back (a GPU reset, memory pressure, a laptop waking).
+ * WebGL renderer + HDR post-processing chain tuned for a clean "product render" look: scene -> soft bloom ->
+ * gentle vignette / grade -> ACES tone mapping. Kept to three steps, as multisampled targets are costly to move
+ * through (review 004 P2): the scene into its multisampled target, resolved once; its bloom, from that; one pass
+ * to the canvas that adds the two and applies the rest. Also scales its internal resolution to hold the frame rate
+ * (ResolutionGovernor), and survives the browser taking the WebGL context away and giving it back (a GPU reset,
+ * memory pressure, a laptop waking).
  */
 export class Renderer {
   readonly gl: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private scenePass: RenderPass | null = null;
-  private fx: ShaderPass | null = null;
-  private bloom: UnrealBloomPass | null = null;
+  /** What attach set up: the scene and its camera, and the passes that draw them (see render). */
+  private chain: {
+    readonly scene: THREE.Scene;
+    readonly camera: THREE.Camera;
+    /** The scene's target: multisampled at the quality's MSAA, resolved once a frame for the passes after. */
+    readonly target: THREE.WebGLRenderTarget;
+    readonly bloom: Bloom;
+    readonly screen: FullScreenQuad;
+    readonly screenMaterial: THREE.ShaderMaterial;
+  } | null = null;
+  private readonly bufferSize = new THREE.Vector2();
   private profile: QualityProfile = QUALITY_PROFILES.high;
   private readonly governor = new ResolutionGovernor();
   /** True while the browser has taken the WebGL context away: nothing is drawn until it comes back. */
@@ -67,6 +73,8 @@ export class Renderer {
         antialias: false,
         powerPreference: 'high-performance',
         stencil: false,
+        // Only the final screen pass draws to the canvas; the scene has its own depth buffer.
+        depth: false,
       });
     } catch (err) {
       throw new Error('WebGL 2 is required to run Refrakt, but it could not be initialised on this device.', {
@@ -94,29 +102,35 @@ export class Renderer {
 
   attach(scene: THREE.Scene, camera: THREE.Camera): void {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.profile.msaa });
-    const composer = new EffectComposer(this.gl, target);
-    this.scenePass = new RenderPass(scene, camera);
-    composer.addPass(this.scenePass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_STRENGTH, 0.55, BLOOM_THRESHOLD);
-    composer.addPass(this.bloom);
-    this.fx = new ShaderPass(SCREEN_FX_SHADER);
-    composer.addPass(this.fx);
-    composer.addPass(new OutputPass());
-    this.composer = composer;
+    // Nothing reads the scene's depth after it is drawn: resolve only its colour.
+    target.resolveDepthBuffer = false;
+    const screenMaterial = new THREE.ShaderMaterial({
+      ...SCREEN_FX_SHADER,
+      uniforms: THREE.UniformsUtils.clone(SCREEN_FX_SHADER.uniforms),
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.chain = {
+      scene,
+      camera,
+      target,
+      bloom: new Bloom(new THREE.Vector2(1, 1), BLOOM_STRENGTH, 0.55, BLOOM_THRESHOLD),
+      screen: new FullScreenQuad(screenMaterial),
+      screenMaterial,
+    };
     this.applySize();
   }
 
   /**
    * Builds the shaders of every material in `scene`, ready for play. three.js builds a different program for
-   * each kind of target: the composer draws the scene into its own target (linear, not tone mapped), so
-   * compiling for the canvas would build programs play never uses. Where the browser can (it nearly always can),
-   * the driver builds them off the main thread; resolves once they are all ready.
+   * each kind of target: the scene is drawn into its own target (linear, not tone mapped), so compiling for the
+   * canvas would build programs play never uses. Where the browser can (it nearly always can), the driver builds
+   * them off the main thread; resolves once they are all ready.
    */
   compile(scene: THREE.Object3D, camera: THREE.Camera): Promise<unknown> {
-    if (!this.composer) throw new Error('Renderer.compile before attach');
+    if (!this.chain) throw new Error('Renderer.compile before attach');
     const previous = this.gl.getRenderTarget();
-    // Both of the composer's targets are alike, and the scene pass draws into either.
-    this.gl.setRenderTarget(this.composer.renderTarget1);
+    this.gl.setRenderTarget(this.chain.target);
     try {
       return this.gl.compileAsync(scene, camera);
     } finally {
@@ -131,21 +145,18 @@ export class Renderer {
   setQuality(quality: Quality): void {
     this.profile = QUALITY_PROFILES[quality];
     this.governor.reset();
-    if (this.composer) {
-      for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-        if (rt.samples !== this.profile.msaa) {
-          rt.samples = this.profile.msaa;
-          rt.dispose();
-        }
-      }
+    const target = this.chain?.target;
+    if (target && target.samples !== this.profile.msaa) {
+      target.samples = this.profile.msaa;
+      target.dispose();
     }
     this.applySize();
   }
 
   /** Refrakt's screen light: the edge spectrum's strength (0..1) and hue, and a colour split (screen UV). */
   setRefrakt(glow: number, hue: number, chroma: number): void {
-    if (!this.fx) return;
-    const u = this.fx.uniforms;
+    if (!this.chain) return;
+    const u = this.chain.screenMaterial.uniforms;
     u.uSpectrum.value = glow;
     u.uHue.value = hue;
     u.uChroma.value = chroma;
@@ -162,19 +173,31 @@ export class Renderer {
     const ratio = Math.min(window.devicePixelRatio || 1, this.profile.pixelRatio) * this.governor.scale;
     this.gl.setPixelRatio(ratio);
     this.gl.setSize(this.cssWidth, this.cssHeight, false);
-    this.composer?.setPixelRatio(ratio);
-    this.composer?.setSize(this.cssWidth, this.cssHeight);
+    if (!this.chain) return;
+    // The scene is drawn at the canvas's own size, pixel for pixel.
+    const { x, y } = this.gl.getDrawingBufferSize(this.bufferSize);
+    this.chain.target.setSize(x, y);
+    this.chain.bloom.setSize(x, y);
   }
 
   /** @returns true when the internal resolution changed (callers may need the new buffer size). */
   render(realDt: number): boolean {
-    if (!this.composer || !this.fx || this.contextLost) return false;
-    // Chromatic aberration is off except for Refrakt's brief colour split (setRefrakt).
-    this.gl.info.reset();
+    const chain = this.chain;
+    if (!chain || this.contextLost) return false;
+    const gl = this.gl;
+    gl.info.reset();
     const timer = this.timing ? this.timer : null;
     timer?.begin();
     try {
-      this.composer.render(realDt);
+      // The scene, multisampled, resolved once into its target's texture.
+      gl.setRenderTarget(chain.target);
+      gl.render(chain.scene, chain.camera);
+      // Its bloom, and then one pass to the canvas: frame plus bloom, screen effects, tone mapping.
+      const u = chain.screenMaterial.uniforms;
+      u.tScene.value = chain.target.texture;
+      u.tBloom.value = chain.bloom.renderBloom(gl, chain.target.texture);
+      gl.setRenderTarget(null);
+      chain.screen.render(gl);
     } finally {
       // Closed even if drawing throws, so the next frame's query can begin.
       timer?.end();
