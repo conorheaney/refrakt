@@ -1,7 +1,6 @@
 import { COMBO_COUNT_UP, FIELD, POWER_WARN } from '../../gameplay/config';
 import type { EventBus } from '../../engine/core/EventBus';
 import type { GameEvents } from '../../gameplay/events';
-import { BrickKind } from '../../gameplay/types';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import type { World } from '../../gameplay/World';
 import { HAZARD_SOUNDS, type HazardSound, type SoundKit } from '../../gameplay/hazards/hazardSounds';
@@ -10,8 +9,8 @@ import type { RewardCue } from '../rewards';
 /** Share of the ambience volume that plays while the game is paused, so the pause screen is calm. */
 const PAUSE_AMBIENCE = 0.3;
 
-/** A minor pentatonic, so brick notes always sit inside the soundtrack's key. */
-const PENTATONIC: readonly number[] = [0, 3, 5, 7, 10];
+/** The note of a brick being struck (Hz): an A, so it sits inside the soundtrack's key. */
+const BRICK_NOTE = 440;
 /** Refrakt's brighter colour: the major pentatonic, for its sparkles and its climbing shatter chimes. */
 const MAJOR_PENTATONIC: readonly number[] = [0, 2, 4, 7, 9];
 /** The chord that blooms when a prism breaks: A major add 9, spread over three octaves. */
@@ -111,27 +110,9 @@ export class AudioDirector {
       audio.tone({ freq: caught ? 520 : 380, dur: 0.07, vol: 0.12, type: 'square', filter: 2000, pan: panOf(x) });
     });
 
-    events.on('brickHit', ({ brick, x }) => {
-      if (!this.gate('hit', 0.03)) return;
-      if (brick.kind === BrickKind.Steel) {
-        audio.tone({ freq: 2100, dur: 0.09, vol: 0.09, type: 'square', pan: panOf(x) });
-        audio.tone({ freq: 3150, dur: 0.12, vol: 0.06, type: 'sine', pan: panOf(x) });
-      } else {
-        audio.tone({ freq: 900, endFreq: 600, dur: 0.07, vol: 0.14, type: 'square', filter: 3000, pan: panOf(x) });
-      }
-    });
-
-    // The note is the brick's column on the pentatonic, so a row breaking plays a little run; the combo does not
-    // touch it (it has its own sounds, comboStarted to comboEnded below).
-    events.on('brickDestroyed', ({ brick }) => {
-      if (!this.gate('break', 0.025)) return;
-      const semis = PENTATONIC[brick.col % 5];
-      const freq = 330 * Math.pow(2, semis / 12);
-      const pan = panOf(brick.x);
-      audio.tone({ freq, dur: 0.16, vol: 0.2, type: 'triangle', pan });
-      audio.tone({ freq: freq * 2, dur: 0.09, vol: 0.07, type: 'sine', pan });
-      audio.noise({ dur: 0.07, vol: 0.12, filterType: 'highpass', filter: 3500, pan });
-    });
+    // Every brick a ball strikes sounds the same, whatever its kind or place, and whether it breaks or holds.
+    events.on('brickHit', ({ x }) => this.brickStruck(x));
+    events.on('brickDestroyed', ({ brick }) => this.brickStruck(brick.x));
 
     // The combo starting: an airy whoosh and a heavy thud under a crack, a bright detuned brass stab that blooms open, and a quick
     // sparkle run up two octaves, with the announcer's voice over it from just after the crack. Big, but over in
@@ -167,16 +148,6 @@ export class AudioDirector {
       for (let i = 0; i < 9; i++) {
         const freq = 880 * Math.pow(2, (MAJOR_PENTATONIC[i % 5] + 2 + 12 * Math.floor(i / 5)) / 12);
         audio.tone({ freq, dur: 0.32, vol: 0.05, when: t + 0.05 + i * 0.03, pan: -0.5 + i / 8 });
-      }
-    });
-
-    // Each brick broken during it: a coin (the rewards screen's), a step up the C major pentatonic with each brick,
-    // C6 to E7 and round again, so a busy combo plays rising runs. Gated, so an explosion chain is not a buzz.
-    events.on('comboHit', ({ bricks, x }) => {
-      if (!this.gate('comboHit', 0.03)) return;
-      const rate = majorNote((bricks - 1) % 8, 1);
-      if (!audio.sample('rewardTick', { vol: 0.42, rate, pan: panOf(x) * 0.5 })) {
-        audio.tone({ freq: 1046.5 * rate, dur: 0.18, vol: 0.12, pan: panOf(x) * 0.5 });
       }
     });
 
@@ -647,6 +618,14 @@ export class AudioDirector {
 
   uiClick(): void {
     this.audio.tone({ freq: 660, endFreq: 880, dur: 0.07, vol: 0.12, type: 'triangle' });
+  }
+
+  private brickStruck(x: number): void {
+    if (!this.gate('brick', 0.025)) return;
+    const pan = panOf(x);
+    this.audio.tone({ freq: BRICK_NOTE, dur: 0.16, vol: 0.2, type: 'triangle', pan });
+    this.audio.tone({ freq: BRICK_NOTE * 2, dur: 0.09, vol: 0.07, type: 'sine', pan });
+    this.audio.noise({ dur: 0.07, vol: 0.12, filterType: 'highpass', filter: 3500, pan });
   }
 
   /** Per-sound rate limit so simultaneous events never stack into a wall of noise. */

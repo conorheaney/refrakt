@@ -616,7 +616,7 @@ body {
 /* ------------------------------------------------------- combo callouts */
 
 /*
- * The combo starting (COMBO over x1) or paying out (COMBO x1 over its points): the big line slams in
+ * The combo starting (COMBO x1) or paying out (COMBO x1 over its points): the big line slams in
  * as molten gold, split into red and cyan for an instant as it lands, with an anamorphic streak, a ring and slow
  * rays behind. Once read, the payout lifts out of it and flies up to the score (.flights, moved by UI.updateCombo);
  * the rest drifts up and fades.
@@ -660,6 +660,8 @@ body {
 /* The countdown over a combo's last seconds: see-through, so the ball behind it never gets lost. */
 .combo-count {
   position: absolute;
+  left: 50%;
+  top: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0;
@@ -775,7 +777,15 @@ body {
 .combo-call.show .cc-word {
   animation: cc-word 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-/* Starting, the word is the headline, spoken as it slams in. */
+/* Starting, it is one line, COMBO x1: the word is the headline, spoken as it slams in. */
+.combo-call:not(.pay) {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 18px;
+}
+.combo-call:not(.pay) .cc-band {
+  height: 190px;
+}
 .combo-call:not(.pay) .cc-word {
   font-size: 92px;
   letter-spacing: 0.14em;

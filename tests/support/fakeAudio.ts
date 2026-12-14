@@ -12,8 +12,11 @@ export class FakeAudio {
   readonly registered = new Set<string>();
   readonly wanted = new Set<string>();
   duck = 1;
-  tone(): void {
+  /** The pitch of each tone played, in order. */
+  readonly tones: number[] = [];
+  tone(o: { freq: number }): void {
     this.played.push('tone');
+    this.tones.push(o.freq);
   }
   noise(): void {
     this.played.push('noise');

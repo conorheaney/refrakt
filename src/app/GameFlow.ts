@@ -44,8 +44,8 @@ export interface FlowUi {
    * flies from there to the score, which takes it as it lands.
    */
   comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
-  /** Its last seconds: `left` of them, counted down. */
-  comboCountdown(left: number, ndcX: number, ndcY: number): void;
+  /** Its last seconds: `left` of them, counted down in the middle of the screen. */
+  comboCountdown(left: number): void;
   comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
   comboEnded(bonus: number, ndcX: number, ndcY: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
@@ -98,8 +98,6 @@ export interface FlowPorts {
 
 /** Seconds the clear's banner holds over the scene before the rewards screen opens. */
 const TRANSITION_TIME = 1.5;
-/** A ball this far above or below the middle of the combo's starting callout is clear of it (world units). */
-const COMBO_CLEAR_HEIGHT = 4.5;
 /** The combo's gold, as its slots and callouts have it. */
 const COMBO_GOLD = 0xffd25a;
 /** Seconds the autopilot leaves a finished rewards count up before moving on. */
@@ -555,7 +553,7 @@ export class GameFlow {
       // A beat for the player to find the ball (BallsView closes its ring in on it), then play eases back in.
       this.timeFx.hitStop(COMBO_START_HOLD);
       this.timeFx.slowMo(0.45, 0.3);
-      const at = this.comboStartAt();
+      const at = this.comboCalloutAt();
       ui.comboStarted(multiplier, at.x, at.y);
     });
     // What each brick adds to the payout, in gold where it broke.
@@ -563,9 +561,7 @@ export class GameFlow {
       if (!world.demo) this.popup(`+${points}`, x, y, COMBO_GOLD, 'combo');
     });
     ev.on('comboCountdown', ({ left }) => {
-      if (world.demo) return;
-      const at = this.comboCalloutAt();
-      ui.comboCountdown(left, at.x, at.y);
+      if (!world.demo) ui.comboCountdown(left);
     });
     ev.on('comboCompleted', ({ bonus, multiplier }) => {
       if (world.demo) return;
@@ -599,21 +595,6 @@ export class GameFlow {
   private comboCalloutAt(): { x: number; y: number } {
     const { x, y } = this.view.comboCalloutAt;
     return this.view.project(x, y);
-  }
-
-  /**
-   * ...and where it starts: there too, or to one side when a ball is behind it, so the player can find the ball while
-   * play holds (the side left furthest from any ball).
-   */
-  private comboStartAt(): { x: number; y: number } {
-    const { x, y } = this.view.comboCalloutAt;
-    const { left, right } = this.world.boundary.bounds;
-    const width = right - left;
-    const near = this.world.balls.items.filter((ball) => ball.active && Math.abs(ball.y - y) < COMBO_CLEAR_HEIGHT);
-    const room = (at: number): number => Math.min(width, ...near.map((ball) => Math.abs(ball.x - at)));
-    if (room(x) > width * 0.2) return this.view.project(x, y);
-    const aside = [x - width * 0.25, x + width * 0.25];
-    return this.view.project(room(aside[0]) > room(aside[1]) ? aside[0] : aside[1], y);
   }
 
   private popup(text: string, x: number, y: number, color: number, style?: PopupStyle): void {

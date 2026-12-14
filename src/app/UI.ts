@@ -407,8 +407,6 @@ function hexCss(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
 }
 
-/** Seconds a combo payout's callout holds the screen before a new combo's start callout may replace it. */
-const COMBO_PAYOUT_HOLD = 1.7;
 /** Seconds a combo's payout can be read in its callout before flying up to the score. */
 const PAYOUT_READ = 1.1;
 /** ...and the bonus a lost one still pays, which comes up as LOST shatters. */
@@ -518,9 +516,6 @@ export class UI {
 
   // Last rendered HUD values, to avoid redundant DOM writes.
   private shown = { score: -1, best: -1, lives: -1, slots: -1, seconds: -1, comboLit: -1, combosPaid: -1 };
-  /** Seconds the last combo payout's callout still holds the screen, and the start callout waiting for it. */
-  private comboHold = 0;
-  private comboNext: (() => void) | null = null;
   /** The payout counting up in its callout (COMBO_COUNT_UP), until it lands. */
   private comboCounting: { total: number; age: number } | null = null;
   /** Seconds left of the score's kick as a combo's bonus lands on it (ordinary points don't bump it meanwhile). */
@@ -944,21 +939,13 @@ export class UI {
    * The combo started: COMBO and the multiplier it will pay at (x1, x2, ...) slam in at (ndcX, ndcY).
    */
   comboStarted(multiplier: number, ndcX: number, ndcY: number): void {
-    // A combo can start straight after one pays: its callout waits for the payout's to be read.
-    this.comboNext = () => this.comboCall('Combo', `x${multiplier}`, ndcX, ndcY);
-    if (this.comboHold === 0) this.showNextCombo();
-  }
-
-  private showNextCombo(): void {
-    const show = this.comboNext;
-    this.comboNext = null;
-    show?.();
+    // Right away, as play pauses for it, even over the last payout: what that still had to fly joins the score now.
+    this.flights.settle();
+    this.comboCall('Combo', `x${multiplier}`, ndcX, ndcY);
   }
 
   /** The combo's time is up and it paid: COMBO, its multiplier and what it paid slam in, and that flies to the score. */
   comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void {
-    this.comboNext = null;
-    this.comboHold = COMBO_PAYOUT_HOLD;
     this.flights.settle();
     this.flights.add(bonus, PAYOUT_READ);
     this.hideCount();
@@ -984,12 +971,12 @@ export class UI {
     this.replay(this.ref('comboFlash'));
   }
 
-  /** The combo's last seconds: a big number at (ndcX, ndcY) for each, hotter over the last three. */
-  comboCountdown(left: number, ndcX: number, ndcY: number): void {
+  /** The combo's last seconds: a big number in the middle of the screen for each, hotter over the last three. */
+  comboCountdown(left: number): void {
     const el = this.ref('comboCount');
     el.textContent = String(left);
     el.classList.toggle('hot', left <= 3);
-    this.replay(el, ndcX, ndcY);
+    this.replay(el);
   }
 
   private hideCount(): void {
@@ -1009,7 +996,6 @@ export class UI {
 
   /** The last ball was lost with the combo running: COMBO LOST, LOST shattering, at (ndcX, ndcY), and the bonus it still pays. */
   comboEnded(bonus: number, ndcX: number, ndcY: number): void {
-    this.comboNext = null;
     this.flights.settle();
     this.hideCount();
     for (const shard of this.ref('comboShards').children) shard.textContent = 'LOST';
@@ -1022,8 +1008,6 @@ export class UI {
 
   /** Drops the combo's callouts and flying bonuses: the run they belong to is over, or the player left it. */
   private clearCombo(): void {
-    this.comboNext = null;
-    this.comboHold = 0;
     this.flights.clear();
     this.flying.clear();
     this.ref('flights').replaceChildren();
@@ -1037,10 +1021,6 @@ export class UI {
   /** The combo's callouts and flying bonuses, on the HUD's clock: a pause holds them, and quitting clears them. */
   private updateCombo(dt: number): void {
     this.countPayout(dt);
-    if (this.comboHold > 0) {
-      this.comboHold = Math.max(0, this.comboHold - dt);
-      if (this.comboHold === 0) this.showNextCombo();
-    }
     if (this.scoreHit > 0) {
       this.scoreHit = Math.max(0, this.scoreHit - dt);
       if (this.scoreHit === 0) this.ref('score').parentElement!.classList.remove('hit');

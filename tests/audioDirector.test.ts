@@ -30,7 +30,7 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
   ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
   ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
-  ['a brick in a combo', (e) => e.emit('comboHit', { bricks: 3, points: 50, x: 0, y: 5 })],
+  ['a brick holding', (e) => e.emit('brickHit', { brick, x: 0, y: 5, nx: 0, ny: 1 })],
   ['a combo counting down', (e) => e.emit('comboCountdown', { left: 3 })],
   ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
   ['a combo lost', (e) => e.emit('comboEnded', { bonus: 250, bricks: 2 })],
@@ -80,6 +80,25 @@ describe('AudioDirector', () => {
     events.emit('ballLaunched', { x: 0, y: -8 }); // the same instant
     expect(first).toBeGreaterThan(0);
     expect(audio.played.length).toBe(before);
+  });
+
+  it('sounds every brick the same: any kind or place, breaking or holding, in a combo or not', () => {
+    const { events, audio, soundsFrom } = harness();
+    const heard = (fn: () => void) => {
+      const tones = audio.tones.length;
+      return { sounds: soundsFrom(fn), tones: audio.tones.slice(tones) };
+    };
+    const first = heard(() => events.emit('brickDestroyed', { brick, cause: 'ball', points: 10 }));
+    expect(first.sounds).toBeGreaterThan(0);
+    const steel = { ...brick, kind: BrickKind.Steel, col: 2 } as Brick;
+    expect(heard(() => events.emit('brickHit', { brick: steel, x: 3, y: 5, nx: 0, ny: 1 }))).toEqual(first);
+    for (let col = 0; col < 5; col++) {
+      const inCombo = () => {
+        events.emit('comboHit', { bricks: col + 1, points: 50, x: 0, y: 5 });
+        events.emit('brickDestroyed', { brick: { ...brick, col } as Brick, cause: 'ball', points: 10 });
+      };
+      expect(heard(inCombo)).toEqual(first);
+    }
   });
 
   it('announces a combo and Refrakt, one line after the other when one brick starts both', () => {
