@@ -21,6 +21,7 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     // The fake pointer reports field units directly.
     pointerToFieldX: (x: number) => x,
     project: (x: number, y: number) => ({ x, y }),
+    comboCalloutAt: { x: 0, y: 0 },
   };
   const ui = {
     screen: null as ScreenId | null,
@@ -44,11 +45,14 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.banners.push(title);
       this.subtitles.push(subtitle);
     },
-    comboStarted(multiplier: number, bonus: number) {
-      this.popups.push(`COMBO x${multiplier} +${bonus}`);
+    comboStarted(multiplier: number) {
+      this.popups.push(`COMBO x${multiplier}`);
     },
     comboCompleted(bonus: number, multiplier: number) {
       this.popups.push(`COMBO x${multiplier} +${bonus}`);
+    },
+    comboCountdown(left: number) {
+      this.popups.push(`COMBO ${left}`);
     },
     comboEnded() {
       this.popups.push('COMBO lost');

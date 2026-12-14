@@ -24,16 +24,18 @@ export interface GameEvents {
    * COMBO.start bricks broken in a row: the combo started, its clock running; it will pay `multiplier` times its
    * bricks' points. (x, y) is the brick that started it.
    */
-  comboStarted: { multiplier: number; bonus: number; x: number; y: number };
+  comboStarted: { multiplier: number; x: number; y: number };
   /**
    * A brick broken during the combo: the `bricks`-th it has broken, adding `points` to what the combo will pay;
    * (x, y) is the brick.
    */
   comboHit: { bricks: number; points: number; x: number; y: number };
-  /** The combo's clock ran out (or the level was cleared): it paid `bonus`, `multiplier` times its `bricks`' points. */
+  /** The running combo's clock has `left` whole seconds left (COMBO.countdown down to 1). */
+  comboCountdown: { left: number };
+  /** The combo's clock ran out (or the level was cleared): it paid `bonus`: COMBO.bonus, plus `multiplier` times its `bricks`' points. */
   comboCompleted: { bonus: number; multiplier: number; bricks: number };
-  /** A ball was lost with the combo running: it ended with nothing more, having broken `bricks`. */
-  comboEnded: { bricks: number };
+  /** The last ball was lost with the combo running: it paid only `bonus` (COMBO.bonus), none of its `bricks`' points. */
+  comboEnded: { bonus: number; bricks: number };
   powerUpCollected: { kind: PowerUpKind; x: number; y: number };
   /** A timed power ran out; x is the paddle's position. */
   powerUpExpired: { kind: PowerUpKind; x: number };

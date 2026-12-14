@@ -35,7 +35,7 @@ describe('the combo', () => {
   };
 
   it('starts on the fifth brick broken in a row, with ten seconds on its clock', () => {
-    expect(COMBO).toEqual({ start: 5, seconds: 10, payout: 1, startBonus: 250 });
+    expect(COMBO).toEqual({ start: 5, seconds: 10, payout: 1, bonus: 250, countdown: 5 });
     const world = playing();
     const seen = record(world);
     breaks(world, 4);
@@ -47,23 +47,38 @@ describe('the combo', () => {
     expect(seen).toEqual(['started x1']);
   });
 
-  it('banks its starting bonus at once, and keeps it when the combo is lost', () => {
+  it('counts its last five seconds down, once each', () => {
     const world = playing();
-    const started: number[] = [];
-    world.events.on('comboStarted', ({ bonus }) => started.push(bonus));
+    const left: number[] = [];
+    world.events.on('comboCountdown', (e) => left.push(e.left));
+    breaks(world, 5);
+    run(world, 4.9);
+    expect(left).toEqual([]);
+    run(world, 5.5);
+    expect(left).toEqual([5, 4, 3, 2, 1]);
+    expect(world.comboActive).toBe(false);
+  });
+
+  it('pays its 250 at the end, not the start, even having broken nothing more', () => {
+    const world = playing();
     const before = world.score;
-    breaks(world, 4);
-    expect(world.score - before).toBe(4 * 50);
-    breaks(world, 1);
-    expect(started).toEqual([250]);
+    breaks(world, 5);
+    expect(world.score - before).toBe(5 * 50);
+    run(world, 10.1);
     expect(world.score - before).toBe(5 * 50 + 250);
-    breaks(world, 2);
+    expect(world.tally.comboPoints).toBe(250);
+  });
+
+  it('still pays its 250, and nothing for its bricks, when it is lost', () => {
+    const world = playing();
+    const before = world.score;
+    breaks(world, 7);
     world.events.emit('ballLost', { x: 0, remaining: 0 });
     expect(world.score - before).toBe(7 * 50 + 250);
     expect(world.tally.comboPoints).toBe(250);
   });
 
-  it('says what each brick adds to the payout: the points it says add up to what is paid', () => {
+  it('says what each brick adds to the payout: with the 250, the points it says add up to what is paid', () => {
     const world = playing();
     let said = 0;
     const paid: number[] = [];
@@ -75,12 +90,12 @@ describe('the combo', () => {
       breaks(world, 3, 80);
       run(world, 10.1);
       world.paddleReturn();
-      expect(said).toBe(paid.at(-1));
+      expect(250 + said).toBe(paid.at(-1));
     }
-    expect(paid).toEqual([240, 480]);
+    expect(paid).toEqual([490, 730]);
   });
 
-  it('runs until its time is up however many bricks break, then pays their points again', () => {
+  it('runs until its time is up however many bricks break, then pays 250 and their points again', () => {
     const world = playing();
     const seen = record(world);
     breaks(world, 5);
@@ -93,15 +108,15 @@ describe('the combo', () => {
     expect(world.comboActive).toBe(true);
     run(world, 0.2);
     expect(world.comboActive).toBe(false);
-    expect(world.score - before).toBe(sum);
-    expect(world.tally.comboPoints).toBe(COMBO.startBonus + sum);
+    expect(world.score - before).toBe(250 + sum);
+    expect(world.tally.comboPoints).toBe(250 + sum);
     expect(world.combosDone).toBe(1);
     expect(world.combosCompleted).toBe(1);
-    expect(seen.at(-1)).toBe(`completed 8 x1 +${sum}`);
+    expect(seen.at(-1)).toBe(`completed 8 x1 +${250 + sum}`);
     expect(seen.filter((e) => e.startsWith('hit'))).toHaveLength(8);
   });
 
-  it('pays one times more for each combo already done on the level, with no limit', () => {
+  it('pays the bricks one times more for each combo already done on the level, with no limit', () => {
     const world = playing();
     const seen = record(world);
     for (let i = 0; i < 7; i++) {
@@ -111,13 +126,13 @@ describe('the combo', () => {
       world.paddleReturn();
     }
     expect(seen.filter((e) => e.startsWith('completed'))).toEqual([
-      'completed 1 x1 +100',
-      'completed 1 x2 +200',
-      'completed 1 x3 +300',
-      'completed 1 x4 +400',
-      'completed 1 x5 +500',
-      'completed 1 x6 +600',
-      'completed 1 x7 +700',
+      'completed 1 x1 +350',
+      'completed 1 x2 +450',
+      'completed 1 x3 +550',
+      'completed 1 x4 +650',
+      'completed 1 x5 +750',
+      'completed 1 x6 +850',
+      'completed 1 x7 +950',
     ]);
   });
 
@@ -176,7 +191,7 @@ describe('the combo', () => {
     const world = playing();
     const before = world.score;
     breaks(world, 8, 50);
-    expect(world.score - before).toBe(8 * 50 + COMBO.startBonus);
+    expect(world.score - before).toBe(8 * 50);
     expect(world.tally.brickPoints).toBe(8 * 50);
   });
 
@@ -207,14 +222,14 @@ describe('the combo', () => {
     expect(world.combo).toBe(3);
   });
 
-  it('pays nothing if the last ball is lost while it runs', () => {
+  it('ends if the last ball is lost while it runs', () => {
     const world = playing();
     const seen = record(world);
     breaks(world, 5 + 2);
     const before = world.score;
     world.events.emit('ballLost', { x: 0, remaining: 0 });
     expect(world.comboActive).toBe(false);
-    expect(world.score).toBe(before);
+    expect(world.score).toBe(before + 250);
     expect(world.combosDone).toBe(0);
     expect(seen).toEqual(['started x1', 'hit 1', 'hit 2', 'lost 2']);
   });

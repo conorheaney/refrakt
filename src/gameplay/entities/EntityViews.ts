@@ -234,6 +234,9 @@ const COMBO_RING_RADIUS = BALL.radius * 1.62;
 const COMBO_RING_HALF = BALL.radius * 0.1;
 /** Seconds left at which the ring starts to warm and pulse. */
 const COMBO_RING_WARN = 3;
+/** As a combo starts its ring closes in on the ball from this many times its size, over this many seconds. */
+const COMBO_RING_FROM = 7;
+const COMBO_RING_CLOSE = 0.45;
 
 export class BallsView {
   /** Interpolated position of the lowest ball, used for lighting and camera focus. */
@@ -262,6 +265,9 @@ export class BallsView {
   private readonly ringHot = new THREE.Color(0xff6a3a);
   /** The ring's fade in and out (0-1), and the time left it last showed (held while it fades out). */
   private ringShow = 0;
+  /** Seconds since the combo started, while its ring closes in. */
+  private ringAge = COMBO_RING_CLOSE;
+  private ringScale = 1;
   private ringFill = 1;
   private ringClock = 0;
   private readonly trails: Trail[] = [];
@@ -299,6 +305,7 @@ export class BallsView {
   private readonly trailMaterial: THREE.ShaderMaterial;
   private readonly trailWhite = new THREE.Color(0.8, 0.83, 0.9);
   private readonly trailFire = new THREE.Color(1, 0.45, 0.12);
+  private readonly trailCombo = new THREE.Color(1, 0.72, 0.2);
   private readonly trailRefrakt = new THREE.Color();
   private readonly glint = new THREE.Color();
   private emberAcc = 0;
@@ -350,19 +357,24 @@ export class BallsView {
   /**
    * The combo clock's ring: fades in as a combo starts and out as it ends (holding the time it last showed), faint
    * gold draining clockwise; in its last seconds it warms towards red and pulses.
+   * Starting, it closes in on the ball, bright, to lead the eye there while play holds still.
    */
-  private updateRing(world: World, simDt: number): void {
+  private updateRing(world: World, dt: number): void {
     const on = world.comboActive;
-    this.ringShow = clamp(this.ringShow + (on ? simDt * 6 : -simDt * 4), 0, 1);
+    if (on && this.ringShow === 0) this.ringAge = 0;
+    this.ringAge = Math.min(COMBO_RING_CLOSE, this.ringAge + dt);
+    const open = Math.pow(1 - this.ringAge / COMBO_RING_CLOSE, 2);
+    this.ringScale = 1 + (COMBO_RING_FROM - 1) * open;
+    this.ringShow = clamp(this.ringShow + (on ? dt * 6 : -dt * 4), 0, 1);
     if (on) this.ringFill = world.comboTime / COMBO.seconds;
-    this.ringClock += simDt;
+    this.ringClock += dt;
     const left = this.ringFill * COMBO.seconds;
     const warn = on ? clamp(1 - left / COMBO_RING_WARN, 0, 1) : 0;
     const u = this.ringMaterial.uniforms;
     u.uFill.value = this.ringFill;
     (u.uColor.value as THREE.Color).copy(this.ringGold).lerp(this.ringHot, warn);
     const pulse = 1 + warn * 0.8 * Math.sin(this.ringClock * 14);
-    u.uOpacity.value = 0.42 * this.ringShow * pulse;
+    u.uOpacity.value = (0.42 + 0.5 * Math.min(1, open * 3)) * this.ringShow * pulse;
   }
 
   /** Where ball i is drawn this frame, or null when it is not in play. */
@@ -371,7 +383,8 @@ export class BallsView {
     return mesh && mesh.visible ? mesh.position : null;
   }
 
-  update(world: World, alpha: number, simDt: number, particles: ParticleSystem): void {
+  /** @param fxDt time for the combo's ring, which moves on while a hit-stop holds play still */
+  update(world: World, alpha: number, simDt: number, particles: ParticleSystem, fxDt = simDt): void {
     const fire = world.hasEffect(PowerUpKind.Fire);
     const refrakt = world.refraktActive;
     // Refrakt wins the look when both are on: it is the rarer, louder effect.
@@ -384,16 +397,17 @@ export class BallsView {
       this.trailRefrakt.setHSL(this.refraktHue, 0.85, 0.62);
     }
     (this.trailMaterial.uniforms.uColor.value as THREE.Color).copy(
-      refrakt ? this.trailRefrakt : fire ? this.trailFire : this.trailWhite,
+      refrakt ? this.trailRefrakt : fire ? this.trailFire : world.comboActive ? this.trailCombo : this.trailWhite,
     );
     this.emberAcc += simDt * 10;
     const embers = fire && !refrakt ? Math.floor(this.emberAcc) : 0;
     this.emberAcc -= Math.floor(this.emberAcc);
     this.glintAcc += simDt * 14;
-    const glints = refrakt ? Math.floor(this.glintAcc) : 0;
+    const goldGlints = world.comboActive && !refrakt && !fire;
+    const glints = refrakt || goldGlints ? Math.floor(this.glintAcc) : 0;
     this.glintAcc -= Math.floor(this.glintAcc);
 
-    this.updateRing(world, simDt);
+    this.updateRing(world, fxDt);
     const ringOn = this.ringShow > 0.001;
 
     this.hasFocus = false;
@@ -417,6 +431,7 @@ export class BallsView {
       const y = lerp(ball.py, ball.y, alpha);
       mesh.position.set(x, y, 0);
       ring.position.set(x, y, 0);
+      ring.scale.setScalar(this.ringScale);
       mesh.material = material;
       // The plain ball never spins (rotating the tessellated sphere made its highlights crawl); Refrakt's
       // spin is the point, and its glow swamps any crawl. Tumbles on a tilted axis, each ball out of step.
@@ -438,9 +453,10 @@ export class BallsView {
       }
       if (simDt > 0) trail.push(x, y);
       trail.build(x, y, BALL.radius * 0.7);
-      // Refrakt glints: tiny sparks of every colour shed behind the ball.
+      // Tiny sparks shed behind the ball: of every colour under Refrakt, gold in a combo.
       for (let n = 0; n < glints; n++) {
-        this.glint.setHSL((this.refraktHue + Math.random() * 0.5) % 1, 0.95, 0.6);
+        if (goldGlints) this.glint.copy(this.trailCombo);
+        else this.glint.setHSL((this.refraktHue + Math.random() * 0.5) % 1, 0.95, 0.6);
         particles.emit(
           x + (Math.random() - 0.5) * 0.25,
           y + (Math.random() - 0.5) * 0.25,

@@ -107,18 +107,25 @@ export const PLAYER = {
 /**
  * The combo (World): break `start` bricks in a row (by anything, every brick of a blast counting; a ball coming
  * back to the paddle having broken none, or losing the last ball in play, sets the count back to 0) and it starts,
- * with `startBonus` points banked at once (kept whatever happens next) and `seconds` on its clock. It runs until the
- * clock runs out (or the level is cleared), then pays `payout` times the points of every brick broken during it, on
- * top of what they scored, one more times for each combo already completed on the level (x1, x2, x3, ... with no
- * limit). Losing the last ball in play ends it with nothing more (spare balls from multiball can be lost freely).
- * Once one pays out, the run towards the next starts only after a ball comes back to the paddle or is lost.
+ * with `seconds` on its clock. It runs until the clock runs out (or the level is cleared), then pays `bonus` points
+ * whatever it broke, plus `payout` times the points of every brick broken during it, on top of what they scored, one
+ * more times for each combo already completed on the level (x1, x2, x3, ... with no limit). Losing the last ball in
+ * play ends it with the `bonus` alone (spare balls from multiball can be lost freely). Once one pays out, the run towards the
+ * next starts only after a ball comes back to the paddle or is lost. Its last `countdown` seconds are counted down.
  */
 export const COMBO = {
   start: 5,
   seconds: 10,
   payout: 1,
-  startBonus: 250,
+  bonus: 250,
+  countdown: 5,
 } as const;
+
+/** Seconds a combo's payout counts up for before it lands: its number, light and sound share it. */
+export const COMBO_COUNT_UP = 0.34;
+
+/** Seconds play holds still as a combo starts, for the player to find the ball; it then eases back up to speed. */
+export const COMBO_START_HOLD = 0.5;
 
 /**
  * What clearing a level pays (gameplay/scoring.ts): per breakable brick, so it keeps pace with what they score, plus

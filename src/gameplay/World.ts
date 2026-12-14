@@ -459,21 +459,24 @@ export class World implements WorldContext {
   }
 
   /**
-   * Losing the last ball in play ends the running combo with nothing more than its starting bonus, and starts the run towards the next one
+   * Losing the last ball in play ends the running combo with only its COMBO.bonus, and starts the run towards the next one
    * again (a combo that paid out waits for a return or a lost ball before that run can begin).
    */
   private loseCombo(): void {
     const bricks = this.comboBricks;
     const active = this.comboActive;
     this.resetCombo();
-    if (active) this.events.emit('comboEnded', { bricks });
+    if (!active) return;
+    this.score += COMBO.bonus;
+    this.tally.comboPoints += COMBO.bonus;
+    this.events.emit('comboEnded', { bonus: COMBO.bonus, bricks });
   }
 
   /** The running combo reached its end: it pays, and fills one of the level's slots. */
   private completeCombo(): void {
     const multiplier = this.comboMultiplier;
     const bricks = this.comboBricks;
-    const bonus = multiplier * this.comboPot;
+    const bonus = COMBO.bonus + multiplier * this.comboPot;
     this.score += bonus;
     this.tally.comboPoints += bonus;
     this.combosDone++;
@@ -486,7 +489,10 @@ export class World implements WorldContext {
   /** Runs the combo's clock (only in play: it waits through a respawn) and pays the combo when it runs out. */
   private updateCombo(dt: number): void {
     if (!this.comboActive || this.phase !== 'live') return;
+    const before = Math.ceil(this.comboTime);
     this.comboTime = Math.max(0, this.comboTime - dt);
+    const left = Math.ceil(this.comboTime);
+    if (left < before && left > 0 && left <= COMBO.countdown) this.events.emit('comboCountdown', { left });
     if (this.comboTime === 0) this.completeCombo();
   }
 
@@ -509,9 +515,7 @@ export class World implements WorldContext {
       this.comboTime = COMBO.seconds;
       this.comboBricks = 0;
       this.comboPot = 0;
-      this.score += COMBO.startBonus;
-      this.tally.comboPoints += COMBO.startBonus;
-      this.events.emit('comboStarted', { multiplier: this.comboMultiplier, bonus: COMBO.startBonus, x, y });
+      this.events.emit('comboStarted', { multiplier: this.comboMultiplier, x, y });
     }
     return base;
   }

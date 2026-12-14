@@ -1,4 +1,4 @@
-import { FIELD, POWER_WARN } from '../../gameplay/config';
+import { COMBO_COUNT_UP, FIELD, POWER_WARN } from '../../gameplay/config';
 import type { EventBus } from '../../engine/core/EventBus';
 import type { GameEvents } from '../../gameplay/events';
 import { BrickKind } from '../../gameplay/types';
@@ -33,7 +33,7 @@ function panOf(x: number): number {
 
 /** The announcer's lines: how loud, and how long each takes to say (seconds). */
 const VOICE = {
-  comboVoice: { vol: 0.55, length: 0.9 },
+  comboVoice: { vol: 0.8, length: 0.9 },
   refraktVoice: { vol: 1, length: 1.25 },
 } as const;
 
@@ -133,7 +133,7 @@ export class AudioDirector {
       audio.noise({ dur: 0.07, vol: 0.12, filterType: 'highpass', filter: 3500, pan });
     });
 
-    // The combo starting: a sub drop and a crack, a bright detuned brass stab that blooms open, and a quick
+    // The combo starting: an airy whoosh and a heavy thud under a crack, a bright detuned brass stab that blooms open, and a quick
     // sparkle run up two octaves, with the announcer's voice over it from just after the crack. Big, but over in
     // about a second, so play is never waiting on it.
     events.on('comboStarted', ({ x }) => {
@@ -141,6 +141,9 @@ export class AudioDirector {
       const pan = panOf(x) * 0.5;
       const t = audio.context?.currentTime ?? 0;
       this.announce('comboVoice');
+      audio.sample('rewardOpen', { vol: 0.35 });
+      audio.sample('rewardThud', { vol: 0.9, rate: 0.7 });
+      audio.sample('rewardJingle', { vol: 0.2, dur: 1.3, offset: 1.2, fadeIn: 0.05, fadeOut: 0.8 });
       audio.tone({ freq: 160, endFreq: 42, dur: 0.45, vol: 0.5 });
       audio.noise({ dur: 0.16, vol: 0.22, filterType: 'highpass', filter: 1800, endFilter: 9000, pan });
       audio.noise({ dur: 0.35, vol: 0.12, filterType: 'bandpass', filter: 700, endFilter: 5000 });
@@ -153,10 +156,10 @@ export class AudioDirector {
             filter: 500,
             endFilter: 6500,
             q: 2,
-            vol: 0.03,
+            vol: 0.025,
             attack: 0.015,
-            hold: 0.16,
-            release: 0.75,
+            hold: 0.28,
+            release: 1.1,
             pan: (i % 2 === 0 ? -0.5 : 0.5) * (detune < 1 ? 1 : 0.4),
           });
         }
@@ -177,28 +180,63 @@ export class AudioDirector {
       }
     });
 
-    // Its time up, the payout: a run of coins up the pentatonic, C6 to G7, over a burst of sleigh bells, landing on
-    // the rewards screen's glass ping (G7) and thud.
-    events.on('comboCompleted', () => {
+    // Its last seconds, one clear chime each, steady then climbing over the last three (E6, E6, G6, A6, C7), where
+    // a softer one between them quickens the beat.
+    events.on('comboCountdown', ({ left }) => {
       if (!this.enabled) return;
       const t = audio.context?.currentTime ?? 0;
-      let recorded = true;
+      const freq = left === 1 ? 2093 : left === 2 ? 1760 : left === 3 ? 1568 : 1318.5;
+      const vol = left <= 3 ? 0.27 : 0.2;
+      const chime = (when: number, v: number) => {
+        audio.tone({ freq, dur: 0.3, vol: v, when });
+        audio.tone({ freq: freq * 2, dur: 0.14, vol: v * 0.35, when });
+        audio.noise({ dur: 0.018, vol: v * 0.6, filterType: 'bandpass', filter: 4200, when });
+      };
+      chime(t, vol);
+      if (left <= 3) chime(t + 0.5, vol * 0.4);
+    });
+
+    // Its time up, the payout: a run of coins up the pentatonic, C6 to G7, as the total counts up, over a burst of
+    // sleigh bells, landing (COMBO_COUNT_UP) on a trailer boom and a C major brass chord, with a glass ping and glitter
+    // ringing out over it. The more bricks, the bigger.
+    events.on('comboCompleted', ({ bricks }) => {
+      if (!this.enabled) return;
+      const t = audio.context?.currentTime ?? 0;
+      const land = t + COMBO_COUNT_UP;
+      const size = 0.6 + 0.4 * Math.min(1, bricks / 12);
       for (let i = 0; i < 9; i++) {
-        recorded &&= audio.sample('rewardTick', {
-          vol: 0.3,
-          rate: majorNote(i, 1),
-          when: t + i * 0.035,
-          pan: -0.3 + i * 0.075,
+        const when = t + (i * COMBO_COUNT_UP) / 9;
+        if (!audio.sample('rewardTick', { vol: 0.3, rate: majorNote(i, 1), when, pan: -0.3 + i * 0.075 }))
+          audio.tone({ freq: majorNote(i, 1046.5), dur: 0.2, vol: 0.06, when });
+      }
+      audio.sample('rewardJingle', { vol: 0.4, dur: 1.6, offset: 0.4, fadeIn: 0.03, fadeOut: 0.9 });
+      audio.sample('rewardTotal', { vol: 0.62 * size, when: land });
+      audio.sample('rewardPing', { vol: 0.5, when: land });
+      audio.sample('rewardThud', { vol: 0.6 * size, rate: 0.75, when: land });
+      audio.noise({ dur: 0.9, vol: 0.12 * size, filterType: 'highpass', filter: 5000, endFilter: 2500, when: land });
+      [130.8, 196, 261.6, 329.6, 392, 523.3].forEach((freq, i) =>
+        audio.swell({
+          source: 'sawtooth',
+          freq,
+          filter: 500,
+          endFilter: 5500,
+          q: 1.6,
+          vol: 0.034 * size,
+          attack: 0.015,
+          hold: 0.35,
+          release: 1.3,
+          pan: i % 2 === 0 ? -0.45 : 0.45,
+          when: land,
+        }),
+      );
+      for (let i = 0; i < 10; i++)
+        audio.tone({
+          freq: majorNote(i + 5, 440),
+          dur: 0.4,
+          vol: 0.03,
+          when: land + 0.06 + i * 0.04,
+          pan: -0.5 + i / 9,
         });
-      }
-      if (!recorded) {
-        for (let i = 0; i < 9; i++)
-          audio.tone({ freq: majorNote(i, 1046.5), dur: 0.2, vol: 0.06, when: t + i * 0.035 });
-        return;
-      }
-      audio.sample('rewardJingle', { vol: 0.4, dur: 0.8, offset: 0.4, fadeIn: 0.03, fadeOut: 0.35 });
-      audio.sample('rewardPing', { vol: 0.5, when: t + 0.32 });
-      audio.sample('rewardThud', { vol: 0.35, when: t + 0.32 });
     });
 
     // ...and lost with a ball: glass shattering (the Refrakt shatter, slowed and darkened), the stab's chord

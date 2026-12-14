@@ -3,56 +3,12 @@ import { BALL } from '../config';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { DebrisSystem } from '../bricks/DebrisSystem';
 import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
+import { LightRays } from '../entities/LightRays';
 
 /** Rays of dispersed light at once (activation fan + shatter fans), on top of the ball flares. */
 const RAY_CAPACITY = 256;
 /** Spinning light spokes round each Refrakt ball. */
 const FLARES_PER_BALL = 6;
-/** Rays sit in front of the bricks (like the shockwave rings) so the light washes over the board. */
-const RAY_Z = 0.62;
-
-/**
- * A beam of light as a texture: brightest at its root and fading to nothing at the tip, with a hot white core
- * inside a softer coloured sheath, so a thin quad reads as a shaft of light rather than a stripe.
- */
-function createBeamTexture(): THREE.DataTexture {
-  const w = 128;
-  const h = 32;
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const across = (y / (h - 1)) * 2 - 1;
-    const core = Math.exp(-((across * 7) ** 2));
-    const sheath = Math.exp(-((across * 2.4) ** 2));
-    for (let x = 0; x < w; x++) {
-      const u = x / (w - 1);
-      const along = Math.min(1, u / 0.05) * Math.pow(1 - u, 1.4);
-      const v = Math.min(1, along * (0.55 * sheath + core));
-      const k = (y * w + x) * 4;
-      data[k] = data[k + 1] = data[k + 2] = Math.round(v * 255);
-      data[k + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, w, h);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-interface Ray {
-  x: number;
-  y: number;
-  angle: number;
-  spin: number;
-  length: number;
-  width: number;
-  color: THREE.Color;
-  age: number;
-  life: number;
-  delay: number;
-  /** When it was added (a running count), so the oldest can make way when every slot is taken. */
-  born: number;
-}
 
 interface Pending {
   at: number;
@@ -76,33 +32,9 @@ export class RefraktFx {
   /** Current hue of the Refrakt light (0..1), shared with the ball, its trail and light. */
   hue = 0;
 
-  /**
-   * A fixed pool of RAY_CAPACITY rays, made once: the first `rayCount` are in flight, in no particular order (they
-   * are drawn additively, so order never shows). A finished one swaps places with the last in flight.
-   */
-  private readonly rays: Ray[] = Array.from({ length: RAY_CAPACITY }, () => ({
-    x: 0,
-    y: 0,
-    angle: 0,
-    spin: 0,
-    length: 0,
-    width: 0,
-    color: new THREE.Color(),
-    age: 0,
-    life: 0,
-    delay: 0,
-    born: 0,
-  }));
-  private rayCount = 0;
-  private raysBorn = 0;
-  private readonly mesh: THREE.InstancedMesh;
+  private readonly rays: LightRays;
   private readonly halos: THREE.Sprite[] = [];
   private readonly pending: Pending[] = [];
-  private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3();
-  private readonly s = new THREE.Vector3();
-  private readonly zAxis = new THREE.Vector3(0, 0, 1);
   private readonly c = new THREE.Color();
   private clock = 0;
   /** 0..1: how far the ball aura has come up (eases in on activation and out after). */
@@ -118,24 +50,7 @@ export class RefraktFx {
     private readonly particles: ParticleSystem,
     private readonly debris: DebrisSystem,
   ) {
-    const geo = new THREE.PlaneGeometry(1, 1);
-    geo.translate(0.5, 0, 0); // pivot at the beam's root
-    const mat = new THREE.MeshBasicMaterial({
-      map: createBeamTexture(),
-      color: 0xffffff,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    const capacity = RAY_CAPACITY + BALL.capacity * FLARES_PER_BALL;
-    this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 9;
-    this.mesh.count = 0;
-    scene.add(this.mesh);
+    this.rays = new LightRays(scene, RAY_CAPACITY, BALL.capacity * FLARES_PER_BALL);
 
     for (let i = 0; i < BALL.capacity; i++) {
       const sprite = new THREE.Sprite(
@@ -160,7 +75,7 @@ export class RefraktFx {
     const n = 44;
     for (let i = 0; i < n; i++) {
       const long = i % 2 === 0;
-      this.addRay(
+      this.rays.add(
         x,
         y,
         (i / n) * Math.PI * 2 + Math.random() * 0.04,
@@ -190,7 +105,7 @@ export class RefraktFx {
     for (let i = 0; i < fan; i++) {
       const k = i / (fan - 1);
       const a = base + (k - 0.5) * 1.1 + (Math.random() - 0.5) * 0.08;
-      this.addRay(
+      this.rays.add(
         x,
         y,
         a,
@@ -204,7 +119,7 @@ export class RefraktFx {
     }
     // The fan points along the ball's travel; a faint back-spray keeps it from reading as a cone.
     for (let i = 0; i < 4; i++) {
-      this.addRay(
+      this.rays.add(
         x,
         y,
         base + Math.PI + (Math.random() - 0.5) * 2,
@@ -232,7 +147,7 @@ export class RefraktFx {
     for (const ball of balls) {
       if (!ball.active) continue;
       for (let i = 0; i < 12; i++) {
-        this.addRay(
+        this.rays.add(
           ball.x,
           ball.y,
           (i / 12) * Math.PI * 2,
@@ -276,28 +191,7 @@ export class RefraktFx {
       this.pending.splice(i, 1);
     }
 
-    let n = 0;
-    const colors = this.mesh.instanceColor as THREE.InstancedBufferAttribute;
-    // Backwards, so the ray swapped into a finished one's place has already been updated this frame.
-    for (let i = this.rayCount - 1; i >= 0; i--) {
-      const r = this.rays[i];
-      if (r.delay > 0) {
-        r.delay -= simDt;
-        continue;
-      }
-      r.age += simDt;
-      if (r.age >= r.life) {
-        const last = --this.rayCount;
-        this.rays[i] = this.rays[last];
-        this.rays[last] = r;
-        continue;
-      }
-      r.angle += r.spin * simDt;
-      const k = r.age / r.life;
-      const grow = 1 - Math.pow(1 - Math.min(1, k / 0.22), 3); // shoots out fast...
-      const fade = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65; // ...then dims
-      this.write(n++, r.x, r.y, r.angle, r.length * grow, r.width * (1 - 0.4 * k), r.color, fade * fade);
-    }
+    this.rays.update(simDt);
 
     // Each Refrakt ball: a halo in its current colour and a slowly spinning star of spectral spokes.
     for (let b = 0; b < this.halos.length; b++) {
@@ -313,76 +207,20 @@ export class RefraktFx {
         const a = this.clock * 2.4 + (f / FLARES_PER_BALL) * Math.PI * 2 + b * 0.7;
         const len = (1.3 + 0.7 * Math.sin(this.clock * 6 + f * 1.7)) * this.aura;
         this.c.setHSL((hue + f / FLARES_PER_BALL) % 1, 1, 0.6).multiplyScalar(1.7);
-        this.write(n++, pos.x, pos.y, a, len, 0.2, this.c, this.aura, pos.z + 0.02);
+        this.rays.draw(pos.x, pos.y, a, len, 0.2, this.c, this.aura, pos.z + 0.02);
       }
     }
-
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    colors.needsUpdate = true;
   }
 
   /** Drops every effect in flight (a new level or a reset). */
   clear(): void {
-    this.rayCount = 0;
+    this.rays.clear();
     this.pending.length = 0;
     this.pulse = 0;
     this.chroma = 0;
     this.aura = 0;
     this.screenGlow = 0;
-    this.mesh.count = 0;
     for (const halo of this.halos) halo.visible = false;
-  }
-
-  private write(
-    i: number,
-    x: number,
-    y: number,
-    angle: number,
-    length: number,
-    width: number,
-    color: THREE.Color,
-    gain: number,
-    z = RAY_Z,
-  ): void {
-    this.p.set(x, y, z);
-    this.q.setFromAxisAngle(this.zAxis, angle);
-    this.s.set(Math.max(0.001, length), Math.max(0.001, width), 1);
-    this.m.compose(this.p, this.q, this.s);
-    this.mesh.setMatrixAt(i, this.m);
-    const colors = this.mesh.instanceColor as THREE.InstancedBufferAttribute;
-    colors.setXYZ(i, color.r * gain, color.g * gain, color.b * gain);
-  }
-
-  private addRay(
-    x: number,
-    y: number,
-    angle: number,
-    spin: number,
-    length: number,
-    width: number,
-    color: THREE.Color,
-    life: number,
-    delay: number,
-  ): void {
-    let r: Ray;
-    if (this.rayCount < RAY_CAPACITY) r = this.rays[this.rayCount++];
-    else {
-      // Every slot taken: the oldest ray makes way.
-      r = this.rays[0];
-      for (let i = 1; i < RAY_CAPACITY; i++) if (this.rays[i].born < r.born) r = this.rays[i];
-    }
-    r.x = x;
-    r.y = y;
-    r.angle = angle;
-    r.spin = spin;
-    r.length = length;
-    r.width = width;
-    r.color.copy(color);
-    r.age = 0;
-    r.life = life;
-    r.delay = delay;
-    r.born = this.raysBorn++;
   }
 
   private later(delay: number, x: number, y: number, hue: number, radius: number, duration: number): void {

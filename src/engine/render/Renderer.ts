@@ -153,13 +153,24 @@ export class Renderer {
     this.applySize();
   }
 
-  /** Refrakt's screen light: the edge spectrum's strength (0..1) and hue, and a colour split (screen UV). */
-  setRefrakt(glow: number, hue: number, chroma: number): void {
+  /** Refrakt's screen light: the edge spectrum's strength (0..1) and hue. */
+  setRefrakt(glow: number, hue: number): void {
     if (!this.chain) return;
     const u = this.chain.screenMaterial.uniforms;
     u.uSpectrum.value = glow;
     u.uHue.value = hue;
-    u.uChroma.value = chroma;
+  }
+
+  /** Light to add round the screen's edges (linear RGB; null: none). */
+  setEdgeLight(color: THREE.Color | null): void {
+    const edge = this.chain?.screenMaterial.uniforms.uEdge.value as THREE.Color | undefined;
+    if (color) edge?.copy(color);
+    else edge?.setRGB(0, 0, 0);
+  }
+
+  /** How far the frame's colours are split apart towards its corners (screen UV; 0: not at all). */
+  setColorSplit(amount: number): void {
+    if (this.chain) this.chain.screenMaterial.uniforms.uChroma.value = amount;
   }
 
   /** Sets the CSS size of the (letterboxed) stage the canvas fills. */

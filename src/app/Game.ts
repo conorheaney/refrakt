@@ -151,6 +151,9 @@ export class Game {
         view.rig.project(x, y, ndc);
         return { x: ndc.x, y: ndc.y };
       },
+      get comboCalloutAt() {
+        return view.comboCalloutAt;
+      },
     };
   }
 
@@ -188,7 +191,10 @@ export class Game {
       this.flow.update(realDt);
       this.director.frame(this.world);
       const refrakt = this.view.refraktScreen;
-      this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue, refrakt.chroma);
+      const combo = this.view.comboScreen;
+      this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue);
+      this.renderer.setEdgeLight(combo?.edge ?? null);
+      this.renderer.setColorSplit(Math.max(refrakt.chroma, combo?.chroma ?? 0));
       if (this.renderer.render(realDt)) this.onResize();
       this.perf?.frame(interval, performance.now() - start);
     } catch (err) {

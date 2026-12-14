@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BackdropAccent } from '../content/backdropAccents';
-import { DROP } from '../gameplay/config';
+import { COMBO, DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
 import { damp, lerp } from '../engine/core/math';
@@ -31,6 +31,7 @@ import { AMBIENCE_TYPES } from '../gameplay/ambience/ambienceTypes';
 import type { AmbienceSettings } from '../gameplay/ambience/settings';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { createGlowTexture } from '../engine/render/textures';
+import { ComboFx } from '../gameplay/combo/ComboFx';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
@@ -69,6 +70,7 @@ export class GameView {
   private readonly shockwaves: ShockwavePool;
   private readonly flashes: ImpactFlashPool;
   private readonly refrakt: RefraktFx;
+  private readonly combo: ComboFx;
   private readonly particles = new ParticleSystem(5000);
   /** Coloured dust blended over the scene (a crushed scarab's red puff). */
   private readonly dustPuffs = new ParticleSystem(400, 'dust');
@@ -166,6 +168,9 @@ export class GameView {
     this.dustPuffs.points.renderOrder = 8;
     scene.add(this.particles.points, this.dustPuffs.points, this.debris.mesh);
     this.refrakt = new RefraktFx(scene, glow, this.shockwaves, this.flashes, this.particles, this.debris);
+    this.combo = new ComboFx(scene, this.shockwaves, this.flashes, this.particles, this.debris, (trauma) =>
+      this.impact(trauma),
+    );
     this.rig.setAspect(STAGE_ASPECT);
     this.bindEvents();
   }
@@ -200,6 +205,11 @@ export class GameView {
     return this.refrakt;
   }
 
+  /** The combo's light round the screen edges and its colour split, for the same pass (none over the menu's demo). */
+  get comboScreen(): { readonly edge: THREE.Color; readonly chroma: number } | null {
+    return this.world.demo ? null : this.combo;
+  }
+
   resize(aspect: number, bufferHeight: number): void {
     this.rig.setAspect(aspect);
     this.env.resizeBackdrop(aspect);
@@ -207,6 +217,16 @@ export class GameView {
     this.particles.setViewport(bufferHeight, this.rig.fov);
     this.dustPuffs.setViewport(bufferHeight, this.rig.fov);
     for (const ambience of this.ambiences.values()) ambience.setViewport(bufferHeight, this.rig.fov, aspect);
+  }
+
+  /**
+   * Where the combo's callouts sit in the playfield: centred, up among the bricks, so they never cover a ball on its
+   * way down to the paddle.
+   */
+  get comboCalloutAt(): { x: number; y: number } {
+    const { left, right, top } = this.world.boundary.bounds;
+    const floor = this.world.shieldY;
+    return { x: (left + right) / 2, y: floor + (top - floor) * 0.74 };
   }
 
   private impact(trauma: number): void {
@@ -260,6 +280,7 @@ export class GameView {
 
     ev.on('levelLoaded', ({ index }) => {
       this.refrakt.clear();
+      this.combo.clear();
       const campaign = world.campaign;
       this.worldAccents = campaign.worldAt(index).accents ?? [];
       this.showBackdrop(campaign.worldIndexOf(index));
@@ -319,15 +340,13 @@ export class GameView {
       if (!cut) this.refrakt.end(world.balls.items);
     });
 
-    // The combo starting: a gold double ring and a spray of sparks off the brick that started it, a flash on
-    // it, and a small kick of the camera.
-    ev.on('comboStarted', ({ x, y }) => {
-      tmp.set(0xffc93b);
-      this.shockwaves.spawn(x, y, tmp, 3.2, 0.55);
-      this.shockwaves.spawn(x, y, this.white, 1.6, 0.35);
-      this.flashes.spawn(x, y, 2.2, 0.35, 0.9);
-      p.burst(x, y, tmp, 24, 9, 0.35, 0.7, 1);
-      this.impact(0.14);
+    // The combo starting, counting down and paying out (gameplay/combo/ComboFx.ts). The payout goes off behind its
+    // callout.
+    ev.on('comboStarted', ({ x, y }) => this.combo.start(x, y));
+    ev.on('comboCountdown', ({ left }) => this.combo.countdown(left, COMBO.countdown));
+    ev.on('comboCompleted', ({ bricks }) => {
+      const at = this.comboCalloutAt;
+      this.combo.complete(at.x, at.y, bricks, world.balls.items);
     });
 
     // Each brick broken during it: a small gold flash and a few sparks off the brick.
@@ -337,23 +356,10 @@ export class GameView {
       p.burst(x, y, tmp, 10, 6, 0.3, 0.5, 0.9);
     });
 
-    // Its time up, it pays: a big gold burst where its ring was (round the ball), a white ring inside a wide
-    // gold one, and a kick.
-    ev.on('comboCompleted', () => {
-      const ball = world.balls.items.find((b) => b.active);
-      const x = ball ? ball.x : world.paddle.x;
-      const y = ball ? ball.y : world.paddle.y + 1.2;
-      tmp.set(0xffc93b);
-      this.shockwaves.spawn(x, y, tmp, 4.6, 0.7);
-      this.shockwaves.spawn(x, y, this.white, 2.4, 0.45);
-      this.flashes.spawn(x, y, 3, 0.45, 1);
-      p.burst(x, y, tmp, 40, 11, 0.4, 0.8, 1);
-      this.impact(0.2);
-    });
-
-    // ...and lost with a ball: gold shards breaking off where the paddle is, a cold ring, and a kick, heavier the
+    // Lost with the last ball: gold shards breaking off where the paddle is, a cold ring, and a kick, heavier the
     // more bricks it had broken.
     ev.on('comboEnded', ({ bricks }) => {
+      this.combo.lose();
       const x = world.paddle.x;
       const y = world.paddle.y + 1.2;
       const weight = Math.min(1, bricks / COMBO_HEAVY);
@@ -431,7 +437,7 @@ export class GameView {
     this.clock += realDt;
 
     this.bricks.update(world);
-    this.balls.update(world, alpha, simDt, this.particles);
+    this.balls.update(world, alpha, simDt, this.particles, fxDt);
     this.paddle.update(world, alpha, realDt);
     this.drops.update(world, alpha);
     this.lasers.update(world, alpha);
@@ -440,6 +446,7 @@ export class GameView {
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
+    this.combo.update(fxDt, realDt, world.comboActive);
 
     // Level-clear: a few slow, soft confetti puffs (no flashes).
     if (this.celebrate > 0) {

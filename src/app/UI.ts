@@ -1,4 +1,4 @@
-import { COMBO, LOADOUT_SIZE, PLAYER } from '../gameplay/config';
+import { COMBO, COMBO_COUNT_UP, LOADOUT_SIZE, PLAYER } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { levelNumber } from '../content/worlds';
 import { clock } from './clock';
@@ -111,12 +111,13 @@ const TEMPLATE = /* html */ `
   </div>
 </div>
 <div class="popups" data-ref="popups"></div>
-<!-- The combo starting (COMBO x1 and its bonus), paying out (COMBO x1 and what it paid) and lost (it shatters): styles.css, combo callouts. -->
+<!-- The combo starting (COMBO x1), paying out (COMBO x1 and what it paid) and lost (it shatters): styles.css, combo callouts. -->
+<i class="combo-flash" data-ref="comboFlash"></i>
+<b class="combo-count" data-ref="comboCount" aria-hidden="true"></b>
 <div class="combo-call" data-ref="comboCall" aria-hidden="true">
-  <i class="cc-rays"></i><i class="cc-ring"></i><i class="cc-streak"></i>
+  <i class="cc-band"></i><i class="cc-rays"></i><i class="cc-ring"></i><i class="cc-streak"></i>
   <span class="cc-word" data-ref="comboCallWord">Combo</span>
   <b class="cc-mult" data-ref="comboCallMult">x3</b>
-  <b class="cc-bonus" data-ref="comboCallBonus"></b>
 </div>
 <div class="combo-break" data-ref="comboBreak" aria-hidden="true">
   <span class="cb-shards" data-ref="comboShards"></span>
@@ -151,7 +152,7 @@ const TEMPLATE = /* html */ `
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
       </ul>
       <h3>Scoring</h3>
-      <p>Break ${COMBO.start} bricks in a row to start a combo (a return that breaks nothing, or a lost ball, starts the count again): it gives you ${COMBO.startBonus} points at once, yours to keep. It runs for ${COMBO.seconds} seconds, shown by the ring round the ball: when its time is up it pays a bonus of the points of every brick you broke in it (x1), and each combo after that on the level pays one times more (x2, x3, and on). Lose your last ball while it runs and it pays nothing more (spare multiballs can go freely). After a combo, the count for the next starts once the ball comes back to the paddle. Clears pay more for every second under two minutes, and with no ball lost.</p>
+      <p>Break ${COMBO.start} bricks in a row to start a combo (a return that breaks nothing, or a lost ball, starts the count again). It runs for ${COMBO.seconds} seconds, shown by the ring round the ball: when its time is up it pays ${COMBO.bonus} points, plus the points of every brick you broke in it (x1), and each combo after that on the level pays one times more (x2, x3, and on). Lose your last ball while it runs and it pays only the ${COMBO.bonus} (spare multiballs can go freely). After a combo, the count for the next starts once the ball comes back to the paddle. Clears pay more for every second under two minutes, and with no ball lost.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -407,10 +408,11 @@ function hexCss(hex: number): string {
 }
 
 /** Seconds a combo payout's callout holds the screen before a new combo's start callout may replace it. */
-const COMBO_PAYOUT_HOLD = 1.4;
-/** Seconds a combo's starting bonus, and its payout, can be read in the callout before flying up to the score. */
-const START_BONUS_READ = 0.7;
-const PAYOUT_READ = 0.8;
+const COMBO_PAYOUT_HOLD = 1.7;
+/** Seconds a combo's payout can be read in its callout before flying up to the score. */
+const PAYOUT_READ = 1.1;
+/** ...and the bonus a lost one still pays, which comes up as LOST shatters. */
+const LOST_READ = 1.35;
 /** The score's kick as a bonus lands (hud-hit in styles.css). */
 const SCORE_HIT_TIME = 0.55;
 /** Copies trailing a flying bonus: how far behind each is (share of the flight) and how solid. */
@@ -519,6 +521,8 @@ export class UI {
   /** Seconds the last combo payout's callout still holds the screen, and the start callout waiting for it. */
   private comboHold = 0;
   private comboNext: (() => void) | null = null;
+  /** The payout counting up in its callout (COMBO_COUNT_UP), until it lands. */
+  private comboCounting: { total: number; age: number } | null = null;
   /** Seconds left of the score's kick as a combo's bonus lands on it (ordinary points don't bump it meanwhile). */
   private scoreHit = 0;
   /** Combo bonuses on their way to the score, and the text flying for each one in the air. */
@@ -937,13 +941,11 @@ export class UI {
   }
 
   /**
-   * The combo started: COMBO, the multiplier it will pay at (x1, x2, ...) and its starting bonus slam in at
-   * (ndcX, ndcY), and the bonus flies up to the score.
+   * The combo started: COMBO and the multiplier it will pay at (x1, x2, ...) slam in at (ndcX, ndcY).
    */
-  comboStarted(multiplier: number, bonus: number, ndcX: number, ndcY: number): void {
+  comboStarted(multiplier: number, ndcX: number, ndcY: number): void {
     // A combo can start straight after one pays: its callout waits for the payout's to be read.
-    this.flights.add(bonus, this.comboHold + START_BONUS_READ);
-    this.comboNext = () => this.comboCall('Combo', `x${multiplier}`, `+${fmt.format(bonus)}`, ndcX, ndcY);
+    this.comboNext = () => this.comboCall('Combo', `x${multiplier}`, ndcX, ndcY);
     if (this.comboHold === 0) this.showNextCombo();
   }
 
@@ -959,25 +961,62 @@ export class UI {
     this.comboHold = COMBO_PAYOUT_HOLD;
     this.flights.settle();
     this.flights.add(bonus, PAYOUT_READ);
-    this.comboCall(`Combo x${multiplier}`, `+${fmt.format(bonus)}`, '', ndcX, ndcY);
+    this.hideCount();
+    this.comboCall(`Combo x${multiplier}`, '+0', ndcX, ndcY, true);
+    this.comboCounting = { total: bonus, age: reducedMotion() ? COMBO_COUNT_UP : 0 };
+    this.countPayout(0);
   }
 
-  private comboCall(word: string, big: string, bonus: string, ndcX: number, ndcY: number): void {
+  /** The payout's number counts up, then lands: the callout's light goes off behind it and the screen flashes gold. */
+  private countPayout(dt: number): void {
+    const count = this.comboCounting;
+    if (!count) return;
+    count.age += dt;
+    const k = Math.min(1, count.age / COMBO_COUNT_UP);
+    this.ref('comboCallMult').textContent = `+${fmt.format(Math.round(count.total * k))}`;
+    if (k < 1) return;
+    this.comboCounting = null;
+    this.ref('comboCall').classList.add('landed');
+    this.comboFlash();
+  }
+
+  private comboFlash(): void {
+    this.replay(this.ref('comboFlash'));
+  }
+
+  /** The combo's last seconds: a big number at (ndcX, ndcY) for each, hotter over the last three. */
+  comboCountdown(left: number, ndcX: number, ndcY: number): void {
+    const el = this.ref('comboCount');
+    el.textContent = String(left);
+    el.classList.toggle('hot', left <= 3);
+    this.replay(el, ndcX, ndcY);
+  }
+
+  private hideCount(): void {
+    this.ref('comboCount').classList.remove('show');
+  }
+
+  private comboCall(word: string, big: string, ndcX: number, ndcY: number, pay = false): void {
     this.ref('comboCallWord').textContent = word;
     this.ref('comboCallMult').textContent = big;
-    this.ref('comboCallBonus').textContent = bonus;
-    this.ref('comboCall').classList.remove('launched');
+    this.comboCounting = null;
+    this.ref('comboCall').classList.remove('launched', 'landed');
+    this.ref('comboCall').classList.toggle('pay', pay);
+    if (!pay) this.comboFlash();
     this.ref('comboBreak').classList.remove('show');
     this.replay(this.ref('comboCall'), ndcX, ndcY);
   }
 
-  /** The last ball was lost with the combo running: COMBO LOST, LOST shattering, at (ndcX, ndcY); it pays nothing. */
-  comboEnded(ndcX: number, ndcY: number): void {
+  /** The last ball was lost with the combo running: COMBO LOST, LOST shattering, at (ndcX, ndcY), and the bonus it still pays. */
+  comboEnded(bonus: number, ndcX: number, ndcY: number): void {
     this.comboNext = null;
     this.flights.settle();
+    this.hideCount();
     for (const shard of this.ref('comboShards').children) shard.textContent = 'LOST';
-    this.ref('comboBonus').textContent = '';
+    this.flights.add(bonus, LOST_READ);
+    this.ref('comboBonus').textContent = `+${fmt.format(bonus)}`;
     this.ref('comboCall').classList.remove('show');
+    this.ref('comboBreak').classList.remove('launched');
     this.replay(this.ref('comboBreak'), ndcX, ndcY);
   }
 
@@ -988,11 +1027,16 @@ export class UI {
     this.flights.clear();
     this.flying.clear();
     this.ref('flights').replaceChildren();
+    this.comboCounting = null;
+    this.hideCount();
+    this.ref('comboFlash').classList.remove('show');
     this.ref('comboCall').classList.remove('show');
+    this.ref('comboBreak').classList.remove('show');
   }
 
   /** The combo's callouts and flying bonuses, on the HUD's clock: a pause holds them, and quitting clears them. */
   private updateCombo(dt: number): void {
+    this.countPayout(dt);
     if (this.comboHold > 0) {
       this.comboHold = Math.max(0, this.comboHold - dt);
       if (this.comboHold === 0) this.showNextCombo();
@@ -1033,8 +1077,8 @@ export class UI {
 
   /** A bonus has been read: its number lifts out of the callout, in the same place and size, to fly. */
   private launch(flight: ScoreFlight): void {
-    const own = this.ref('comboCallBonus');
-    const from = own.textContent === '' ? this.ref('comboCallMult') : own;
+    const lost = this.ref('comboBreak').classList.contains('show');
+    const from = this.ref(lost ? 'comboBonus' : 'comboCallMult');
     const at = this.placeOf(from);
     const size = parseFloat(getComputedStyle(from).fontSize);
     const els = FLIGHT_TRAIL.map(({ opacity }) => {
@@ -1046,7 +1090,7 @@ export class UI {
     });
     for (const el of els) this.ref('flights').prepend(el); // the trail under the number itself
     this.flying.set(flight, { els, ...at, shrink: 46 / size });
-    this.ref('comboCall').classList.add('launched');
+    this.ref(lost ? 'comboBreak' : 'comboCall').classList.add('launched');
     this.callbacks.onScoreFlight('launch');
   }
 
@@ -1058,10 +1102,10 @@ export class UI {
     return { x: (r.left + r.width / 2 - all.left) / scale, y: (r.top + r.height / 2 - all.top) / scale };
   }
 
-  /** Places an overlay at a screen point and restarts its CSS animation. */
-  private replay(el: HTMLElement, ndcX: number, ndcY: number): void {
-    el.style.left = `${(ndcX * 0.5 + 0.5) * 100}%`;
-    el.style.top = `${(-ndcY * 0.5 + 0.5) * 100}%`;
+  /** Restarts an overlay's CSS animation, placing it at a screen point first when given one. */
+  private replay(el: HTMLElement, ndcX?: number, ndcY?: number): void {
+    if (ndcX !== undefined) el.style.left = `${(ndcX * 0.5 + 0.5) * 100}%`;
+    if (ndcY !== undefined) el.style.top = `${(-ndcY * 0.5 + 0.5) * 100}%`;
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');

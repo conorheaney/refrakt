@@ -29,10 +29,11 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a wall bounce', (e) => e.emit('ballWall', { x: 13, y: 0, nx: -1, ny: 0 })],
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
   ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
-  ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, bonus: 250, x: 0, y: 5 })],
+  ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
   ['a brick in a combo', (e) => e.emit('comboHit', { bricks: 3, points: 50, x: 0, y: 5 })],
+  ['a combo counting down', (e) => e.emit('comboCountdown', { left: 3 })],
   ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
-  ['a combo lost', (e) => e.emit('comboEnded', { bricks: 2 })],
+  ['a combo lost', (e) => e.emit('comboEnded', { bonus: 250, bricks: 2 })],
   ['a power-up', (e) => e.emit('powerUpCollected', { kind: PowerUpKind.Expand, x: 0, y: -8 })],
   ['a lost life', (e) => e.emit('lifeLost', { lives: 2 })],
   ['game over', (e) => e.emit('gameOver', { score: 100 })],
@@ -88,7 +89,7 @@ describe('AudioDirector', () => {
         name.endsWith('Voice') ? [{ name, when: audio.sampleOptions[i].when! }] : [],
       );
     audio.context.currentTime = 10;
-    events.emit('comboStarted', { multiplier: 1, bonus: 250, x: 0, y: 5 });
+    events.emit('comboStarted', { multiplier: 1, x: 0, y: 5 });
     events.emit('refraktStarted', { x: 0, y: 5 });
     expect(said().map((v) => v.name)).toEqual(['comboVoice', 'refraktVoice']);
     expect(said()[0].when).toBeCloseTo(10.08);

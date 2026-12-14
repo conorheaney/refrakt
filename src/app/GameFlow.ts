@@ -1,4 +1,4 @@
-import { REFRAKT, SIM } from '../gameplay/config';
+import { COMBO_START_HOLD, REFRAKT, SIM } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
@@ -26,6 +26,8 @@ export interface FlowView {
   pointerToFieldX(ndcX: number, ndcY: number): number | null;
   /** Where a field point appears on screen (normalised device coordinates), for popups. */
   project(x: number, y: number): { x: number; y: number };
+  /** Where in the field the combo's callouts sit. */
+  readonly comboCalloutAt: { readonly x: number; readonly y: number };
 }
 
 /** What the flow needs from the HUD and menus (UI fits this as it is). */
@@ -37,13 +39,15 @@ export interface FlowUi {
   banner(title: string, subtitle?: string, seconds?: number): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
   /**
-   * The combo started (COMBO, the multiplier it will pay at and its starting bonus), paid out at the end of its time
-   * (COMBO, its multiplier and what it paid) or was lost with a ball (it shatters), drawn at a screen point. A bonus
+   * The combo started (COMBO, the multiplier it will pay at), paid out at the end of its time
+   * (COMBO, its multiplier and what it paid) or was lost with a ball (it shatters), drawn at a screen point. The payout
    * flies from there to the score, which takes it as it lands.
    */
-  comboStarted(multiplier: number, bonus: number, ndcX: number, ndcY: number): void;
+  comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
+  /** Its last seconds: `left` of them, counted down. */
+  comboCountdown(left: number, ndcX: number, ndcY: number): void;
   comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
-  comboEnded(ndcX: number, ndcY: number): void;
+  comboEnded(bonus: number, ndcX: number, ndcY: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
@@ -94,6 +98,8 @@ export interface FlowPorts {
 
 /** Seconds the clear's banner holds over the scene before the rewards screen opens. */
 const TRANSITION_TIME = 1.5;
+/** A ball this far above or below the middle of the combo's starting callout is clear of it (world units). */
+const COMBO_CLEAR_HEIGHT = 4.5;
 /** The combo's gold, as its slots and callouts have it. */
 const COMBO_GOLD = 0xffd25a;
 /** Seconds the autopilot leaves a finished rewards count up before moving on. */
@@ -540,28 +546,36 @@ export class GameFlow {
       if (!world.demo) this.requestState('gameover');
     });
 
-    // No full-screen flashes, and hit-stop freezes only for Refrakt's light show (refraktStarted below): a
+    // Hit-stop freezes only for Refrakt's light show (refraktStarted below) and, briefly, a combo's start: a
     // freeze stops the paddle while the pointer keeps moving (simulate() holds its target for that reason).
-    // The combo's start, its payout and its loss each get a callout in the open middle of the ball area, between
-    // the bricks and the paddle; the HUD's slots count the combos done on the level.
-    ev.on('comboStarted', ({ multiplier, bonus }) => {
+    // The combo's start, its payout and its loss each get a callout up among the bricks, clear of a ball on its
+    // way down to the paddle; the HUD's slots count the combos done on the level.
+    ev.on('comboStarted', ({ multiplier }) => {
       if (world.demo) return;
-      const at = this.comboCalloutAt();
-      ui.comboStarted(multiplier, bonus, at.x, at.y);
+      // A beat for the player to find the ball (BallsView closes its ring in on it), then play eases back in.
+      this.timeFx.hitStop(COMBO_START_HOLD);
+      this.timeFx.slowMo(0.45, 0.3);
+      const at = this.comboStartAt();
+      ui.comboStarted(multiplier, at.x, at.y);
     });
     // What each brick adds to the payout, in gold where it broke.
     ev.on('comboHit', ({ points, x, y }) => {
       if (!world.demo) this.popup(`+${points}`, x, y, COMBO_GOLD, 'combo');
+    });
+    ev.on('comboCountdown', ({ left }) => {
+      if (world.demo) return;
+      const at = this.comboCalloutAt();
+      ui.comboCountdown(left, at.x, at.y);
     });
     ev.on('comboCompleted', ({ bonus, multiplier }) => {
       if (world.demo) return;
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, multiplier, at.x, at.y);
     });
-    ev.on('comboEnded', () => {
+    ev.on('comboEnded', ({ bonus }) => {
       if (world.demo) return;
       const at = this.comboCalloutAt();
-      ui.comboEnded(at.x, at.y);
+      ui.comboEnded(bonus, at.x, at.y);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {
@@ -581,11 +595,25 @@ export class GameFlow {
     });
   }
 
-  /** Where the combo callouts sit on screen: centred, a little under halfway up the ball area. */
+  /** Where the combo callouts sit on screen. */
   private comboCalloutAt(): { x: number; y: number } {
-    const { left, right, top } = this.world.boundary.bounds;
-    const floor = this.world.shieldY;
-    return this.view.project((left + right) / 2, floor + (top - floor) * 0.42);
+    const { x, y } = this.view.comboCalloutAt;
+    return this.view.project(x, y);
+  }
+
+  /**
+   * ...and where it starts: there too, or to one side when a ball is behind it, so the player can find the ball while
+   * play holds (the side left furthest from any ball).
+   */
+  private comboStartAt(): { x: number; y: number } {
+    const { x, y } = this.view.comboCalloutAt;
+    const { left, right } = this.world.boundary.bounds;
+    const width = right - left;
+    const near = this.world.balls.items.filter((ball) => ball.active && Math.abs(ball.y - y) < COMBO_CLEAR_HEIGHT);
+    const room = (at: number): number => Math.min(width, ...near.map((ball) => Math.abs(ball.x - at)));
+    if (room(x) > width * 0.2) return this.view.project(x, y);
+    const aside = [x - width * 0.25, x + width * 0.25];
+    return this.view.project(room(aside[0]) > room(aside[1]) ? aside[0] : aside[1], y);
   }
 
   private popup(text: string, x: number, y: number, color: number, style?: PopupStyle): void {

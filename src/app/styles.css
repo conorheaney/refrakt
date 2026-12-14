@@ -616,9 +616,9 @@ body {
 /* ------------------------------------------------------- combo callouts */
 
 /*
- * The combo starting (COMBO over x1 and its bonus) or paying out (COMBO x1 over its points): the big line slams in
+ * The combo starting (COMBO over x1) or paying out (COMBO x1 over its points): the big line slams in
  * as molten gold, split into red and cyan for an instant as it lands, with an anamorphic streak, a ring and slow
- * rays behind. Once read, the bonus lifts out of it and flies up to the score (.flights, moved by UI.updateCombo);
+ * rays behind. Once read, the payout lifts out of it and flies up to the score (.flights, moved by UI.updateCombo);
  * the rest drifts up and fades.
  */
 .combo-call,
@@ -633,7 +633,102 @@ body {
   white-space: nowrap;
 }
 .combo-call.show {
-  animation: cc-life 1.6s ease-out forwards;
+  animation: cc-life 1s ease-out forwards; /* gone as play is back to speed */
+}
+.combo-call.pay.show {
+  animation-duration: 1.9s;
+}
+/* A gold glow over the whole screen as a combo starts and as its payout lands: once, soft, and gone in a moment. */
+.combo-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 60% at 50% 30%, rgba(255, 226, 150, 0.75) 0%, rgba(255, 170, 40, 0.3) 40%, transparent 78%);
+}
+.combo-flash.show {
+  animation: combo-flash 0.5s ease-out forwards;
+}
+@keyframes combo-flash {
+  0% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* The countdown over a combo's last seconds: see-through, so the ball behind it never gets lost. */
+.combo-count {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  font-family: var(--display);
+  font-size: 250px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+  color: rgba(255, 214, 110, 0.2);
+  -webkit-text-stroke: 5px rgba(255, 226, 140, 0.95);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 22px rgba(255, 170, 40, 0.7));
+}
+.combo-count.hot {
+  color: rgba(255, 120, 50, 0.28);
+  -webkit-text-stroke-color: rgba(255, 150, 70, 0.95);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 30px rgba(255, 90, 20, 0.9));
+}
+.combo-count.show {
+  animation: combo-count 0.85s cubic-bezier(0.15, 0.8, 0.3, 1) forwards;
+}
+@keyframes combo-count {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  55% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+}
+/* A faintly dark slash (the ball and bricks stay clear through it) right across the screen behind the callout, edged in gold, that wipes open and closes again. */
+.cc-band {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2300px;
+  height: 250px;
+  opacity: 0;
+  translate: -50% -50%;
+  background: linear-gradient(90deg, transparent, rgba(24, 10, 0, 0.2) 25% 75%, transparent);
+  border: solid;
+  border-width: 3px 0;
+  border-image: linear-gradient(90deg, transparent 5%, #ffb21f 30%, #fff3c9 50%, #ffb21f 70%, transparent 95%) 1;
+}
+.combo-call.show:not(.pay) .cc-band,
+.combo-call.pay.landed .cc-band {
+  animation: cc-band 0.95s cubic-bezier(0.15, 0.85, 0.3, 1) forwards;
+}
+@keyframes cc-band {
+  0% {
+    opacity: 1;
+    transform: skewY(-3deg) scale(0.1, 0.02);
+  }
+  28%,
+  60% {
+    opacity: 1;
+    transform: skewY(-3deg) scale(1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: skewY(-3deg) scale(1.1, 0.02);
+  }
 }
 @keyframes cc-life {
   0%,
@@ -680,8 +775,39 @@ body {
 .combo-call.show .cc-word {
   animation: cc-word 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-/* The starting bonus, under the multiplier; the payout is the big line itself. */
-.cc-bonus,
+/* Starting, the word is the headline, spoken as it slams in. */
+.combo-call:not(.pay) .cc-word {
+  font-size: 92px;
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+  line-height: 1;
+  text-shadow:
+    0 0 26px rgba(255, 180, 40, 0.95),
+    0 0 70px rgba(255, 120, 20, 0.6),
+    0 4px 4px rgba(0, 0, 0, 0.75);
+}
+.combo-call.show:not(.pay) .cc-word {
+  animation: cc-headline 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes cc-headline {
+  0% {
+    opacity: 0;
+    transform: scale(4) skewX(-18deg);
+    filter: blur(12px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94);
+    filter: blur(0) drop-shadow(0 0 24px #fff);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0) drop-shadow(0 0 0 transparent);
+  }
+}
+/* A payout on its way up to the score, and the bonus a lost combo still pays. */
+.cb-bonus,
 .flights b {
   font-family: var(--display);
   font-size: 58px;
@@ -694,25 +820,8 @@ body {
     0 0 14px rgba(255, 176, 40, 0.9),
     0 3px 3px rgba(0, 0, 0, 0.75);
 }
-.cc-bonus:empty {
-  display: none;
-}
-.combo-call.show .cc-bonus {
-  animation: cc-bonus 0.32s 0.26s cubic-bezier(0.2, 1.5, 0.4, 1) both;
-}
-@keyframes cc-bonus {
-  0% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-/* The number has lifted out to fly: what it left behind is hidden (the big line, when that was the payout). */
-.combo-call.launched .cc-bonus,
-.combo-call.launched .cc-mult:has(+ .cc-bonus:empty) {
+/* The payout has lifted out to fly: what it left behind is hidden. */
+.combo-call.launched .cc-mult {
   visibility: hidden;
 }
 .flights {
@@ -742,6 +851,44 @@ body {
   animation:
     cc-slam 0.55s 0.04s cubic-bezier(0.2, 0.9, 0.3, 1.3) both,
     cc-shine 0.7s 0.45s ease-in-out forwards;
+}
+/* Paying out, the number swells as it counts up, then lands with a punch. */
+.combo-call.pay .cc-mult {
+  font-size: 150px;
+}
+.combo-call.pay.show .cc-mult {
+  animation: cc-gather 0.34s ease-in both;
+}
+.combo-call.pay.landed .cc-mult {
+  animation:
+    cc-punch 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both,
+    cc-shine 0.7s 0.3s ease-in-out forwards;
+}
+@keyframes cc-gather {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+}
+@keyframes cc-punch {
+  0% {
+    transform: scale(1.75);
+    filter: drop-shadow(0 0 26px #fff) drop-shadow(-10px 0 0 rgba(255, 40, 80, 0.8)) drop-shadow(10px 0 0 rgba(40, 220, 255, 0.8));
+  }
+  50% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 20px rgba(255, 176, 40, 0.95)) drop-shadow(0 0 0 transparent) drop-shadow(0 0 60px rgba(255, 120, 20, 0.6));
+  }
 }
 @keyframes cc-slam {
   0% {
@@ -786,7 +933,8 @@ body {
   background: radial-gradient(closest-side, #fff 0%, #ffe9a8 30%, rgba(255, 170, 40, 0.6) 60%, transparent 100%);
   box-shadow: 0 0 30px 6px rgba(255, 170, 40, 0.45);
 }
-.combo-call.show .cc-streak {
+.combo-call.show:not(.pay) .cc-streak,
+.combo-call.pay.landed .cc-streak {
   animation: cc-streak 0.75s 0.18s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
 }
 @keyframes cc-streak {
@@ -811,7 +959,8 @@ body {
     0 0 24px rgba(255, 180, 40, 0.8),
     inset 0 0 24px rgba(255, 180, 40, 0.6);
 }
-.combo-call.show .cc-ring {
+.combo-call.show:not(.pay) .cc-ring,
+.combo-call.pay.landed .cc-ring {
   animation: cc-ring 0.6s 0.2s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
 }
 @keyframes cc-ring {
@@ -834,7 +983,8 @@ body {
   background: repeating-conic-gradient(rgba(255, 200, 80, 0.32) 0deg 5deg, transparent 5deg 18deg);
   mask-image: radial-gradient(closest-side, #000 15%, transparent 100%);
 }
-.combo-call.show .cc-rays {
+.combo-call.show:not(.pay) .cc-rays,
+.combo-call.pay.landed .cc-rays {
   animation: cc-rays 1.5s 0.12s ease-out forwards;
 }
 @keyframes cc-rays {
@@ -983,13 +1133,8 @@ body {
     transform: none;
   }
 }
-.cb-bonus {
-  margin-top: 4px;
-  font-family: var(--mono);
-  font-size: 26px;
-  font-weight: 700;
-  color: #ffe08a;
-  text-shadow: 0 0 12px rgba(255, 180, 40, 0.6);
+.combo-break.launched .cb-bonus {
+  visibility: hidden;
 }
 .combo-break.show .cb-bonus {
   animation: cb-bonus 0.5s 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
@@ -1005,17 +1150,28 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .combo-call.show .cc-mult,
-  .combo-call.show .cc-word,
-  .combo-call.show .cc-bonus,
+  .combo-flash.show,
   .combo-break.show .cb-word,
   .combo-break.show .cb-bonus {
     animation: none;
   }
-  .combo-call.show .cc-streak,
-  .combo-call.show .cc-ring,
-  .combo-call.show .cc-rays {
-    animation: none;
+  /* Over every start, count and landing rule above, however specific. */
+  .combo-call .cc-mult,
+  .combo-call .cc-word,
+  .combo-call i {
+    animation: none !important;
+  }
+  .combo-count.show {
+    animation: combo-count-calm 0.85s linear forwards;
+  }
+  @keyframes combo-count-calm {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
   }
   .combo-break.show .cb-shard {
     animation: cb-crack 0.32s steps(1, end) forwards;
