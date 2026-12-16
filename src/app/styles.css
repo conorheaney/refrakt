@@ -613,13 +613,26 @@ body {
   }
 }
 
+/* Copies of the callouts run unseen while the game loads (UI.prewarm): on top and not quite transparent, so they are really drawn. */
+.warm-up {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------- combo callouts */
 
 /*
- * The combo starting (COMBO x1) or paying out (COMBO x1 over its points): the big line slams in
- * as molten gold, split into red and cyan for an instant as it lands, with an anamorphic streak, a ring and slow
- * rays behind. Once read, the payout lifts out of it and flies up to the score (.flights, moved by UI.updateCombo);
- * the rest drifts up and fades.
+ * The combo starting (one line, COMBO x1) or paying out (COMBO x1 over its points, counting up and landing) slams in
+ * on a banner, held and faded frame by frame by UI.drawCall, so a hitch in the browser can never play it out unseen.
+ * Once read, the payout lifts out of it and flies up to the score (.flights, moved by UI.updateCombo) as the banner
+ * closes.
+ *
+ * The text moves by transform and opacity alone. Animated filters (blur, drop-shadow) on type this big held the whole
+ * picture still for up to half a second as the browser set them up, and the callout was over before it was seen.
  */
 .combo-call,
 .combo-break {
@@ -631,31 +644,6 @@ body {
   pointer-events: none;
   opacity: 0;
   white-space: nowrap;
-}
-.combo-call.show {
-  animation: cc-life 1s ease-out forwards; /* gone as play is back to speed */
-}
-.combo-call.pay.show {
-  animation-duration: 1.9s;
-}
-/* A gold glow over the whole screen as a combo starts and as its payout lands: once, soft, and gone in a moment. */
-.combo-flash {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse 75% 60% at 50% 30%, rgba(255, 226, 150, 0.75) 0%, rgba(255, 170, 40, 0.3) 40%, transparent 78%);
-}
-.combo-flash.show {
-  animation: combo-flash 0.5s ease-out forwards;
-}
-@keyframes combo-flash {
-  0% {
-    opacity: 0.6;
-  }
-  100% {
-    opacity: 0;
-  }
 }
 /* The countdown over a combo's last seconds: see-through, so the ball behind it never gets lost. */
 .combo-count {
@@ -699,7 +687,10 @@ body {
     transform: translate(-50%, -50%) scale(0.82);
   }
 }
-/* A faintly dark slash (the ball and bricks stay clear through it) right across the screen behind the callout, edged in gold, that wipes open and closes again. */
+/*
+ * A faintly dark slash (the ball and bricks stay clear through it) right across the screen behind the callout, edged
+ * in gold, that wipes open and closes again (UI.drawCall).
+ */
 .cc-band {
   position: absolute;
   left: 50%;
@@ -712,36 +703,6 @@ body {
   border: solid;
   border-width: 3px 0;
   border-image: linear-gradient(90deg, transparent 5%, #ffb21f 30%, #fff3c9 50%, #ffb21f 70%, transparent 95%) 1;
-}
-.combo-call.show:not(.pay) .cc-band,
-.combo-call.pay.landed .cc-band {
-  animation: cc-band 0.95s cubic-bezier(0.15, 0.85, 0.3, 1) forwards;
-}
-@keyframes cc-band {
-  0% {
-    opacity: 1;
-    transform: skewY(-3deg) scale(0.1, 0.02);
-  }
-  28%,
-  60% {
-    opacity: 1;
-    transform: skewY(-3deg) scale(1, 1);
-  }
-  100% {
-    opacity: 0;
-    transform: skewY(-3deg) scale(1.1, 0.02);
-  }
-}
-@keyframes cc-life {
-  0%,
-  70% {
-    opacity: 1;
-    transform: translate(-50%, -50%);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -78%);
-  }
 }
 .cc-word {
   font-family: var(--display);
@@ -764,7 +725,7 @@ body {
   line-height: 0.95;
   letter-spacing: 0.02em;
   padding: 0 0.12em;
-  /* Gold, with a band of white light that sweeps across once it has landed. */
+  /* Gold, light through the middle. */
   background: linear-gradient(100deg, #ffb21f 0%, #ffe37a 30%, #ffffff 42%, #ffe37a 54%, #ff9a1a 80%, #ffcf4a 100%);
   background-size: 250% 100%;
   background-position: 100% 0;
@@ -774,11 +735,13 @@ body {
   filter: drop-shadow(0 0 16px rgba(255, 176, 40, 0.85)) drop-shadow(0 0 46px rgba(255, 120, 20, 0.5))
     drop-shadow(0 4px 3px rgba(0, 0, 0, 0.7));
 }
-.combo-call.show .cc-word {
-  animation: cc-word 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+/* The words: COMBO over the payout's number, or starting, one line, COMBO x1, with the word the headline. */
+.cc-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-/* Starting, it is one line, COMBO x1: the word is the headline, spoken as it slams in. */
-.combo-call:not(.pay) {
+.combo-call:not(.pay) .cc-line {
   flex-direction: row;
   align-items: baseline;
   gap: 18px;
@@ -795,26 +758,6 @@ body {
     0 0 26px rgba(255, 180, 40, 0.95),
     0 0 70px rgba(255, 120, 20, 0.6),
     0 4px 4px rgba(0, 0, 0, 0.75);
-}
-.combo-call.show:not(.pay) .cc-word {
-  animation: cc-headline 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-@keyframes cc-headline {
-  0% {
-    opacity: 0;
-    transform: scale(4) skewX(-18deg);
-    filter: blur(12px);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(0.94);
-    filter: blur(0) drop-shadow(0 0 24px #fff);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-    filter: blur(0) drop-shadow(0 0 0 transparent);
-  }
 }
 /* A payout on its way up to the score, and the bonus a lost combo still pays. */
 .cb-bonus,
@@ -845,170 +788,9 @@ body {
   white-space: nowrap;
   will-change: transform;
 }
-@keyframes cc-word {
-  0% {
-    opacity: 0;
-    letter-spacing: 1.6em;
-    filter: blur(6px);
-  }
-  100% {
-    opacity: 1;
-    letter-spacing: 0.5em;
-    filter: blur(0);
-  }
-}
-.combo-call.show .cc-mult {
-  animation:
-    cc-slam 0.55s 0.04s cubic-bezier(0.2, 0.9, 0.3, 1.3) both,
-    cc-shine 0.7s 0.45s ease-in-out forwards;
-}
-/* Paying out, the number swells as it counts up, then lands with a punch. */
+/* Paying out, the number is bigger: it swells as it counts up, then lands with a punch (UI.drawCall). */
 .combo-call.pay .cc-mult {
   font-size: 150px;
-}
-.combo-call.pay.show .cc-mult {
-  animation: cc-gather 0.34s ease-in both;
-}
-.combo-call.pay.landed .cc-mult {
-  animation:
-    cc-punch 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both,
-    cc-shine 0.7s 0.3s ease-in-out forwards;
-}
-@keyframes cc-gather {
-  0% {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-    transform: scale(0.8);
-  }
-}
-@keyframes cc-punch {
-  0% {
-    transform: scale(1.75);
-    filter: drop-shadow(0 0 26px #fff) drop-shadow(-10px 0 0 rgba(255, 40, 80, 0.8)) drop-shadow(10px 0 0 rgba(40, 220, 255, 0.8));
-  }
-  50% {
-    transform: scale(0.95);
-  }
-  100% {
-    transform: scale(1);
-    filter: drop-shadow(0 0 20px rgba(255, 176, 40, 0.95)) drop-shadow(0 0 0 transparent) drop-shadow(0 0 60px rgba(255, 120, 20, 0.6));
-  }
-}
-@keyframes cc-slam {
-  0% {
-    opacity: 0;
-    transform: scale(3.2);
-    filter: blur(10px) drop-shadow(-14px 0 0 rgba(255, 40, 80, 0.9)) drop-shadow(14px 0 0 rgba(40, 220, 255, 0.9));
-  }
-  45% {
-    opacity: 1;
-    transform: scale(0.9);
-    filter: blur(0) drop-shadow(-5px 0 0 rgba(255, 40, 80, 0.8)) drop-shadow(5px 0 0 rgba(40, 220, 255, 0.8));
-  }
-  70% {
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-    filter: drop-shadow(0 0 16px rgba(255, 176, 40, 0.85)) drop-shadow(0 0 46px rgba(255, 120, 20, 0.5))
-      drop-shadow(0 4px 3px rgba(0, 0, 0, 0.7));
-  }
-}
-@keyframes cc-shine {
-  to {
-    background-position: 0% 0;
-  }
-}
-.cc-streak,
-.cc-ring,
-.cc-rays {
-  position: absolute;
-  left: 50%;
-  top: 58%;
-  opacity: 0;
-  translate: -50% -50%;
-}
-/* A lens streak: a thin white-gold line with a wide soft glow, flung out to both sides on the slam. */
-.cc-streak {
-  width: 900px;
-  height: 6px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #fff 0%, #ffe9a8 30%, rgba(255, 170, 40, 0.6) 60%, transparent 100%);
-  box-shadow: 0 0 30px 6px rgba(255, 170, 40, 0.45);
-}
-.combo-call.show:not(.pay) .cc-streak,
-.combo-call.pay.landed .cc-streak {
-  animation: cc-streak 0.75s 0.18s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
-}
-@keyframes cc-streak {
-  0% {
-    opacity: 1;
-    transform: scaleX(0.05) scaleY(2);
-  }
-  35% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: scaleX(1) scaleY(0.4);
-  }
-}
-.cc-ring {
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  border: 4px solid rgba(255, 226, 140, 0.95);
-  box-shadow:
-    0 0 24px rgba(255, 180, 40, 0.8),
-    inset 0 0 24px rgba(255, 180, 40, 0.6);
-}
-.combo-call.show:not(.pay) .cc-ring,
-.combo-call.pay.landed .cc-ring {
-  animation: cc-ring 0.6s 0.2s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
-}
-@keyframes cc-ring {
-  0% {
-    opacity: 1;
-    transform: scale(0.3);
-    border-width: 10px;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.2);
-    border-width: 1px;
-  }
-}
-/* God rays: a slow-turning fan of gold light behind the number, fading out towards its edge. */
-.cc-rays {
-  width: 520px;
-  height: 520px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(rgba(255, 200, 80, 0.32) 0deg 5deg, transparent 5deg 18deg);
-  mask-image: radial-gradient(closest-side, #000 15%, transparent 100%);
-}
-.combo-call.show:not(.pay) .cc-rays,
-.combo-call.pay.landed .cc-rays {
-  animation: cc-rays 1.5s 0.12s ease-out forwards;
-}
-@keyframes cc-rays {
-  0% {
-    opacity: 0;
-    transform: scale(0.4) rotate(0deg);
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.15) rotate(40deg);
-  }
 }
 
 /*
@@ -1160,16 +942,9 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .combo-flash.show,
   .combo-break.show .cb-word,
   .combo-break.show .cb-bonus {
     animation: none;
-  }
-  /* Over every start, count and landing rule above, however specific. */
-  .combo-call .cc-mult,
-  .combo-call .cc-word,
-  .combo-call i {
-    animation: none !important;
   }
   .combo-count.show {
     animation: combo-count-calm 0.85s linear forwards;

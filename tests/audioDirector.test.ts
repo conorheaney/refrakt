@@ -111,7 +111,7 @@ describe('AudioDirector', () => {
     events.emit('comboStarted', { multiplier: 1, x: 0, y: 5 });
     events.emit('refraktStarted', { x: 0, y: 5 });
     expect(said().map((v) => v.name)).toEqual(['comboVoice', 'refraktVoice']);
-    expect(said()[0].when).toBeCloseTo(10.08);
+    expect(said()[0].when).toBeCloseTo(10.3); // after the combo's stab has been heard
     expect(said()[1].when - said()[0].when).toBeGreaterThanOrEqual(0.9); // the first line's length
     // Later on there is nothing to wait for.
     audio.context.currentTime = 30;

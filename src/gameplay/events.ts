@@ -45,6 +45,8 @@ export interface GameEvents {
   laserFired: { x: number; y: number };
   laserHit: { x: number; y: number };
   lifeLost: { lives: number };
+  /** After a life was lost, a new ball appeared on the paddle at (x, y). */
+  ballRespawned: { x: number; y: number };
   gameOver: { score: number };
   /**
    * Every brick is gone. `bonus` is the clear bonus, made of `parts` (gameplay/scoring.ts); `time` is the game

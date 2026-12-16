@@ -45,6 +45,8 @@ export class FakeAudio {
   setAmbienceDuck(level: number): void {
     this.duck = level;
   }
+  duckMusic(): void {}
+  muffleMusic(): void {}
   addSamples(urls: Record<string, string>): void {
     for (const name of Object.keys(urls)) this.registered.add(name);
   }

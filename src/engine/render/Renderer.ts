@@ -161,11 +161,9 @@ export class Renderer {
     u.uHue.value = hue;
   }
 
-  /** Light to add round the screen's edges (linear RGB; null: none). */
-  setEdgeLight(color: THREE.Color | null): void {
-    const edge = this.chain?.screenMaterial.uniforms.uEdge.value as THREE.Color | undefined;
-    if (color) edge?.copy(color);
-    else edge?.setRGB(0, 0, 0);
+  /** How far the frame is dimmed and drained of colour (0..1; a lost life). */
+  setDim(amount: number): void {
+    if (this.chain) this.chain.screenMaterial.uniforms.uDim.value = amount;
   }
 
   /** How far the frame's colours are split apart towards its corners (screen UV; 0: not at all). */

@@ -1,4 +1,4 @@
-import { COMBO_START_HOLD, REFRAKT, SIM } from '../gameplay/config';
+import { COMBO_COUNT_UP, COMBO_START_HOLD, REFRAKT, SIM } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
@@ -102,6 +102,10 @@ const TRANSITION_TIME = 1.5;
 const COMBO_GOLD = 0xffd25a;
 /** Seconds the autopilot leaves a finished rewards count up before moving on. */
 const AUTOPILOT_REWARDS_WAIT = 1.2;
+/** Seconds play holds still as a combo's payout lands (COMBO_COUNT_UP after it is paid): the hit's one frozen beat. */
+const PAYOUT_IMPACT = 0.07;
+/** Losing a life: how slow play runs, and for how long (seconds), as the ball goes and the screen dims. */
+const LIFE_LOST_SLOW = { scale: 0.3, seconds: 0.55 } as const;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
 function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): number | null {
@@ -565,6 +569,7 @@ export class GameFlow {
     });
     ev.on('comboCompleted', ({ bonus, multiplier }) => {
       if (world.demo) return;
+      this.timeFx.hitStop(PAYOUT_IMPACT, COMBO_COUNT_UP);
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, multiplier, at.x, at.y);
     });
@@ -572,6 +577,10 @@ export class GameFlow {
       if (world.demo) return;
       const at = this.comboCalloutAt();
       ui.comboEnded(bonus, at.x, at.y);
+    });
+    // A life lost: everything slows for a moment as the ball goes (GameView dims the screen, AudioDirector muffles the music).
+    ev.on('lifeLost', () => {
+      if (!world.demo) this.timeFx.slowMo(LIFE_LOST_SLOW.scale, LIFE_LOST_SLOW.seconds);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {

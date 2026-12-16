@@ -328,6 +328,8 @@ export class World implements WorldContext {
       if (this.respawnTimer <= 0) {
         this.phase = 'serve';
         this.ballPhysics.serve();
+        const ball = this.balls.items.find((b) => b.active);
+        if (ball) this.events.emit('ballRespawned', { x: ball.x, y: ball.y });
       }
     }
     if (input.action) this.ballPhysics.launchStuck();

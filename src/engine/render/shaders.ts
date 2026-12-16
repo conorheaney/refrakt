@@ -308,9 +308,9 @@ const SCREEN_VIGNETTE = 0.32;
 
 /**
  * Final screen pass, straight to the canvas: the frame and its bloom added, then a gentle vignette, the colour
- * split (only for Refrakt's and the combo's big moments), the combo's light round the edges and Refrakt's spectrum (a rainbow of light round the screen edges, its
- * hues wheeling slowly round the frame), then ACES tone mapping and sRGB output (three's own chunks, from the
- * renderer's settings, as its OutputPass would apply them).
+ * split (only for Refrakt's big moments), a lost life's dimming and Refrakt's spectrum (a rainbow of light round the
+ * screen edges, its hues wheeling slowly round the frame), then ACES tone mapping and sRGB output (three's own chunks,
+ * from the renderer's settings, as its OutputPass would apply them).
  */
 export const SCREEN_FX_SHADER = {
   name: 'RefraktScreenFx',
@@ -321,7 +321,7 @@ export const SCREEN_FX_SHADER = {
     uVignette: { value: SCREEN_VIGNETTE },
     uSpectrum: { value: 0 },
     uHue: { value: 0 },
-    uEdge: { value: new THREE.Color(0, 0, 0) },
+    uDim: { value: 0 },
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
@@ -336,7 +336,7 @@ uniform float uChroma;
 uniform float uVignette;
 uniform float uSpectrum;
 uniform float uHue;
-uniform vec3 uEdge;
+uniform float uDim;
 varying vec2 vUv;
 vec3 hue2rgb(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -356,18 +356,18 @@ void main() {
     col = frame(vUv);
   }
   col *= 1.0 - uVignette * smoothstep(0.18, 0.75, d);
+  if (uDim > 0.001) {
+    // A lost life: colour drains to grey and the edges close in, darkest at the corners.
+    float grey = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(grey), 0.75 * uDim);
+    col *= 1.0 - uDim * (0.2 + 0.5 * smoothstep(0.05, 0.6, d));
+  }
   if (uSpectrum > 0.001) {
     // Hue runs round the frame (one full spectrum per turn), rippling gently inwards.
     float turn = atan(c.y, c.x) / 6.2831853;
     float edge = smoothstep(0.06, 0.5, d);
     float ripple = 0.75 + 0.25 * sin(d * 40.0 - uHue * 25.0);
     col += hue2rgb(fract(turn + uHue)) * edge * ripple * uSpectrum * 0.6;
-  }
-  if (uEdge.r > 0.001) {
-    // A soft frame of light hugging all four edges.
-    vec2 q = abs(c) * 2.0;
-    float rim = 1.0 - (1.0 - smoothstep(0.82, 1.0, q.x)) * (1.0 - smoothstep(0.7, 1.0, q.y));
-    col += uEdge * rim * rim * rim;
   }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

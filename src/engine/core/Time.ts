@@ -55,6 +55,8 @@ export function stepFraction(index: number, step: number, carry: number, frameDt
 /** Game-feel time warping: hit-stop freezes and smooth slow motion. */
 export class TimeFx {
   private hitStopLeft = 0;
+  /** A hit-stop still to come: seconds until it starts, and how long it lasts. */
+  private hitStopNext: { in: number; seconds: number } | null = null;
   private slowLeft = 0;
   private slowScale = 1;
   private current = 1;
@@ -64,8 +66,10 @@ export class TimeFx {
     return this.hitStopLeft > 0;
   }
 
-  hitStop(seconds: number): void {
-    this.hitStopLeft = Math.max(this.hitStopLeft, seconds);
+  /** Freezes the simulation for `seconds`, now or `delay` seconds (real time) from now. */
+  hitStop(seconds: number, delay = 0): void {
+    if (delay > 0) this.hitStopNext = { in: delay, seconds };
+    else this.hitStopLeft = Math.max(this.hitStopLeft, seconds);
   }
 
   slowMo(scale: number, seconds: number): void {
@@ -75,12 +79,21 @@ export class TimeFx {
 
   reset(): void {
     this.hitStopLeft = 0;
+    this.hitStopNext = null;
     this.slowLeft = 0;
     this.current = 1;
   }
 
   /** Converts real elapsed time into simulation time. */
   apply(realDt: number): number {
+    const next = this.hitStopNext;
+    if (next) {
+      next.in -= realDt;
+      if (next.in <= 0) {
+        this.hitStopNext = null;
+        this.hitStop(next.seconds);
+      }
+    }
     if (this.hitStopLeft > 0) {
       this.hitStopLeft -= realDt;
       return 0;

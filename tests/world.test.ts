@@ -455,6 +455,7 @@ describe('World', () => {
     world.newGame(3);
     const events: string[] = [];
     world.events.on('lifeLost', () => events.push('life'));
+    world.events.on('ballRespawned', () => events.push('respawn'));
     world.events.on('gameOver', () => events.push('over'));
     // Hide in the corner so every serve is lost.
     const input: StepInput = { targetX: -FIELD.halfWidth, axis: 0, action: false };
@@ -468,6 +469,9 @@ describe('World', () => {
     expect(world.phase).toBe('over');
     expect(world.lives).toBe(0);
     expect(events.filter((e) => e === 'life').length).toBe(PLAYER.lives);
+    // A new ball after every life lost but the last.
+    expect(events.filter((e) => e === 'respawn').length).toBe(PLAYER.lives - 1);
+    expect(events.indexOf('respawn')).toBeGreaterThan(events.indexOf('life'));
     expect(events[events.length - 1]).toBe('over');
   });
 

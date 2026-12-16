@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BackdropAccent } from '../content/backdropAccents';
-import { COMBO, DROP } from '../gameplay/config';
+import { DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
 import { damp, lerp } from '../engine/core/math';
@@ -32,6 +32,7 @@ import type { AmbienceSettings } from '../gameplay/ambience/settings';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { createGlowTexture } from '../engine/render/textures';
 import { ComboFx } from '../gameplay/combo/ComboFx';
+import { LossFx } from '../gameplay/balls/LossFx';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
@@ -71,6 +72,9 @@ export class GameView {
   private readonly flashes: ImpactFlashPool;
   private readonly refrakt: RefraktFx;
   private readonly combo: ComboFx;
+  private readonly loss: LossFx;
+  /** Where along the floor the last ball to go out went (its life's loss goes off there). */
+  private lastLostX = 0;
   private readonly particles = new ParticleSystem(5000);
   /** Coloured dust blended over the scene (a crushed scarab's red puff). */
   private readonly dustPuffs = new ParticleSystem(400, 'dust');
@@ -168,9 +172,8 @@ export class GameView {
     this.dustPuffs.points.renderOrder = 8;
     scene.add(this.particles.points, this.dustPuffs.points, this.debris.mesh);
     this.refrakt = new RefraktFx(scene, glow, this.shockwaves, this.flashes, this.particles, this.debris);
-    this.combo = new ComboFx(scene, this.shockwaves, this.flashes, this.particles, this.debris, (trauma) =>
-      this.impact(trauma),
-    );
+    this.combo = new ComboFx(scene, this.shockwaves, this.flashes, this.particles, (trauma) => this.impact(trauma));
+    this.loss = new LossFx(scene, this.shockwaves, this.flashes, this.particles, (trauma) => this.impact(trauma));
     this.rig.setAspect(STAGE_ASPECT);
     this.bindEvents();
   }
@@ -200,14 +203,14 @@ export class GameView {
     this.hazards.wisps.showFields = on;
   }
 
+  /** How far a lost life dims the screen and drains its colour (0..1), for the renderer's final pass. */
+  get lossDim(): number {
+    return this.loss.dim;
+  }
+
   /** Refrakt's screen-wide light (edge spectrum, colour split), for the renderer's final pass. */
   get refraktScreen(): { readonly screenGlow: number; readonly chroma: number; readonly hue: number } {
     return this.refrakt;
-  }
-
-  /** The combo's light round the screen edges and its colour split, for the same pass (none over the menu's demo). */
-  get comboScreen(): { readonly edge: THREE.Color; readonly chroma: number } | null {
-    return this.world.demo ? null : this.combo;
   }
 
   resize(aspect: number, bufferHeight: number): void {
@@ -281,6 +284,7 @@ export class GameView {
     ev.on('levelLoaded', ({ index }) => {
       this.refrakt.clear();
       this.combo.clear();
+      this.loss.clear();
       const campaign = world.campaign;
       this.worldAccents = campaign.worldAt(index).accents ?? [];
       this.showBackdrop(campaign.worldIndexOf(index));
@@ -340,13 +344,11 @@ export class GameView {
       if (!cut) this.refrakt.end(world.balls.items);
     });
 
-    // The combo starting, counting down and paying out (gameplay/combo/ComboFx.ts). The payout goes off behind its
-    // callout.
+    // The combo starting and paying out (gameplay/combo/ComboFx.ts). The payout goes off behind its callout.
     ev.on('comboStarted', ({ x, y }) => this.combo.start(x, y));
-    ev.on('comboCountdown', ({ left }) => this.combo.countdown(left, COMBO.countdown));
     ev.on('comboCompleted', ({ bricks }) => {
       const at = this.comboCalloutAt;
-      this.combo.complete(at.x, at.y, bricks, world.balls.items);
+      this.combo.complete(at.x, at.y, bricks);
     });
 
     // Each brick broken during it: a small gold flash and a few sparks off the brick.
@@ -359,7 +361,6 @@ export class GameView {
     // Lost with the last ball: gold shards breaking off where the paddle is, a cold ring, and a kick, heavier the
     // more bricks it had broken.
     ev.on('comboEnded', ({ bricks }) => {
-      this.combo.lose();
       const x = world.paddle.x;
       const y = world.paddle.y + 1.2;
       const weight = Math.min(1, bricks / COMBO_HEAVY);
@@ -376,14 +377,19 @@ export class GameView {
     });
 
     ev.on('ballLost', ({ x }) => {
+      this.lastLostX = x;
       p.burst(x, world.shieldY + 0.2, this.white, 8, 4, 0.35, 0.5, 0.8);
     });
 
+    // A life lost: light erupts where the last ball went out and the screen dims (LossFx), and the paddle takes the
+    // hit, throwing chrome. The new ball arrives in a flash of white.
     ev.on('lifeLost', () => {
+      if (!world.demo) this.loss.lost(this.lastLostX, world.shieldY + 0.2);
       p.burst(world.paddle.x, world.paddle.y, this.red, 20, 8, 0.45, 0.8, 1);
       this.debris.spawn(world.paddle.x, world.paddle.y, this.chromeShard, 8, 6, world.paddle.width / 2, 0.3, 0, 1);
-      this.shockwaves.spawn(world.paddle.x, world.paddle.y, this.red, 3.5, 0.8);
-      this.impact(0.25);
+    });
+    ev.on('ballRespawned', ({ x, y }) => {
+      if (!world.demo) this.loss.respawned(x, y);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {
@@ -446,7 +452,8 @@ export class GameView {
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
-    this.combo.update(fxDt, realDt, world.comboActive);
+    this.combo.update(fxDt);
+    this.loss.update(fxDt, realDt);
 
     // Level-clear: a few slow, soft confetti puffs (no flashes).
     if (this.celebrate > 0) {

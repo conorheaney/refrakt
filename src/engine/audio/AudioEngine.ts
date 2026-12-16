@@ -63,6 +63,8 @@ export interface NoiseBed {
 
 /** Crossfade length when a recording is turned into a seamless loop (see `setLoop`). */
 const LOOP_CROSSFADE = 1.5;
+/** The music's low-pass when nothing muffles it (Hz): above hearing, so it changes nothing. */
+const MUSIC_OPEN = 20000;
 
 /** A looped sample, blended so that its stretch from `start` to `end` (seconds) repeats with no seam. */
 interface LoopRegion {
@@ -94,6 +96,10 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicBus: GainNode | null = null;
+  /** Between the music bus and the master, at 1 but for duckMusic. */
+  private musicDuck: GainNode | null = null;
+  /** ...then a low-pass, wide open but for muffleMusic. */
+  private musicFilter: BiquadFilterNode | null = null;
   private sfxBus: GainNode | null = null;
   private echoBus: GainNode | null = null;
   private ambienceBus: GainNode | null = null;
@@ -161,7 +167,14 @@ export class AudioEngine {
     const master = ctx.createGain();
     master.connect(compressor);
     const musicBus = ctx.createGain();
-    musicBus.connect(master);
+    const musicDuck = ctx.createGain();
+    const musicFilter = ctx.createBiquadFilter();
+    musicFilter.type = 'lowpass';
+    musicFilter.frequency.value = MUSIC_OPEN;
+    musicFilter.Q.value = 0.9;
+    musicBus.connect(musicDuck);
+    musicDuck.connect(musicFilter);
+    musicFilter.connect(master);
     const sfxBus = ctx.createGain();
     sfxBus.connect(master);
     const ambienceBus = ctx.createGain();
@@ -187,6 +200,8 @@ export class AudioEngine {
     this.ctx = ctx;
     this.master = master;
     this.musicBus = musicBus;
+    this.musicDuck = musicDuck;
+    this.musicFilter = musicFilter;
     this.sfxBus = sfxBus;
     this.echoBus = echoBus;
     this.ambienceBus = ambienceBus;
@@ -436,6 +451,30 @@ export class AudioEngine {
   setAmbienceDuck(level: number): void {
     this.ambienceDuck = level;
     this.applyVolumes(0.25);
+  }
+
+  /** Drops the music to `level` (0-1) of its volume for `hold` seconds, then eases it back, to let a big moment through. */
+  duckMusic(level: number, hold: number): void {
+    const gain = this.musicDuck?.gain;
+    if (!this.ctx || !gain) return;
+    const t = this.ctx.currentTime;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(level, t, 0.03);
+    gain.setTargetAtTime(1, t + hold, 0.3);
+  }
+
+  /**
+   * Muffles the music, as if heard through a wall: down to `cutoff` Hz in a moment, held for `hold` seconds, then
+   * opened back up over about `release` seconds (short: a drop, the music bursting back in; long: coming round).
+   */
+  muffleMusic(cutoff: number, hold: number, release: number): void {
+    const freq = this.musicFilter?.frequency;
+    if (!this.ctx || !freq) return;
+    const t = this.ctx.currentTime;
+    freq.cancelScheduledValues(t);
+    freq.setValueAtTime(freq.value, t);
+    freq.setTargetAtTime(cutoff, t, 0.04);
+    freq.setTargetAtTime(MUSIC_OPEN, t + hold, Math.max(0.01, release / 3));
   }
 
   toggleMute(): boolean {

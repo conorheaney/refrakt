@@ -17,7 +17,7 @@ import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
 import { WispDebugPanel } from './WispDebugPanel';
 import { PerfReadout } from './debug/PerfReadout';
 
-/** The longest the game waits for its shaders before starting anyway (see Game.ready). */
+/** The longest the game waits for its shaders and callouts (UI.prewarm) before starting anyway (see Game.ready). */
 const PREWARM_CAP_MS = 5000;
 
 /**
@@ -124,7 +124,8 @@ export class Game {
     this.renderer.onContextRestored = () => this.onResize();
     this.onResize();
     const built = this.view.prewarm((scene, camera) => this.renderer.compile(scene, camera));
-    this.ready = Promise.race([built, new Promise((resolve) => setTimeout(resolve, PREWARM_CAP_MS))]).then(() => {});
+    const drawn = Promise.all([built, this.ui.prewarm()]);
+    this.ready = Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, PREWARM_CAP_MS))]).then(() => {});
   }
 
   start(): void {
@@ -191,10 +192,9 @@ export class Game {
       this.flow.update(realDt);
       this.director.frame(this.world);
       const refrakt = this.view.refraktScreen;
-      const combo = this.view.comboScreen;
       this.renderer.setRefrakt(refrakt.screenGlow, refrakt.hue);
-      this.renderer.setEdgeLight(combo?.edge ?? null);
-      this.renderer.setColorSplit(Math.max(refrakt.chroma, combo?.chroma ?? 0));
+      this.renderer.setColorSplit(refrakt.chroma);
+      this.renderer.setDim(this.view.lossDim);
       if (this.renderer.render(realDt)) this.onResize();
       this.perf?.frame(interval, performance.now() - start);
     } catch (err) {
