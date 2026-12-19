@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMBO, SCORING } from '../src/gameplay/config';
 import { clearBonus } from '../src/gameplay/scoring';
+import { BrickKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import type { GameEvents } from '../src/gameplay/events';
 import { CLASSIC } from './support/worlds';
@@ -249,7 +250,7 @@ describe('the combo', () => {
     expect(world.comboBricks).toBe(1);
   });
 
-  it('builds up through returns that broke a brick, and starts over after one that broke none', () => {
+  it('builds up through breaks and starts over after an empty return or last ball loss', () => {
     const world = playing();
     for (let i = 0; i < 3; i++) {
       world.brickBroken(50, 0, 5);
@@ -263,13 +264,70 @@ describe('the combo', () => {
     expect(world.combo).toBe(0);
   });
 
-  it('does not count a brick cracked but not broken', () => {
+  it('holds four pips through two armoured cracks and opens the combo only on the break', () => {
     const world = playing();
+    const brick = world.bricks.find((b) => b.alive)!;
+    Object.assign(brick, { kind: BrickKind.Armoured, hp: 3, maxHp: 3 });
+    const hit = () => world.brickField.damage(brick, 1, 'ball', brick.x, brick.y, 0, -1);
+    let holds = 0;
+    world.events.on('comboHeld', () => holds++);
+    breaks(world, 4);
+    world.paddleReturn();
+    const score = world.score;
+    for (let i = 1; i <= 2; i++) {
+      hit();
+      world.paddleReturn();
+      expect(holds).toBe(i);
+      expect(world.combo).toBe(4);
+      expect(world.comboActive).toBe(false);
+      expect(world.score).toBe(score);
+    }
+    hit();
+    expect(world.comboActive).toBe(true);
+    expect(world.comboBricks).toBe(0);
+    expect(world.score).toBe(score + 160);
+    world.paddleReturn();
+    world.brickDamaged();
+    world.paddleReturn();
+    expect(world.comboTime).toBe(COMBO.seconds);
+    expect(world.comboBricks).toBe(0);
+    expect(holds).toBe(2);
+  });
+
+  it('resolves mixed hits once per return and carries no protection into a steel-only return', () => {
+    const world = playing();
+    const brick = world.bricks.find((b) => b.alive)!;
+    Object.assign(brick, { kind: BrickKind.Armoured, hp: 3, maxHp: 3 });
+    let holds = 0;
+    world.events.on('comboHeld', () => holds++);
+    world.brickDamaged();
+    breaks(world, 1);
+    world.brickDamaged();
+    world.paddleReturn();
+    expect(holds).toBe(0);
+    world.brickField.damage(brick, 1, 'laser', brick.x, brick.y, 0, -1);
+    world.brickField.damage(brick, 1, 'explosion', brick.x, brick.y, 0, -1);
+    world.paddleReturn();
+    expect(holds).toBe(1);
+    expect(world.combo).toBe(1);
+    brick.kind = BrickKind.Steel;
+    world.brickField.damage(brick, 1, 'ball', brick.x, brick.y, 0, -1);
+    world.paddleReturn();
+    expect(world.combo).toBe(0);
+    expect(holds).toBe(1);
+  });
+
+  it('stays quiet when a crack has no progress to preserve', () => {
+    const world = playing();
+    let holds = 0;
+    world.events.on('comboHeld', () => holds++);
     const brick = world.bricks.find((b) => b.alive && b.hp > 1);
     expect(brick).toBeDefined();
     world.brickField.damage(brick!, 1, 'ball', brick!.x, brick!.y, 0, -1);
     expect(brick!.alive).toBe(true);
+    world.paddleReturn();
     expect(world.combo).toBe(0);
+    expect(holds).toBe(0);
   });
 
   it('pays out when the level is cleared with it running', () => {

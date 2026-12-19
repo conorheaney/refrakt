@@ -20,6 +20,8 @@ export interface GameEvents {
   refraktStarted: { x: number; y: number };
   /** Refrakt ran out (`cut` when a lost life or a level change ended it early, with no send-off). */
   refraktEnded: { cut: boolean };
+  /** Damage alone preserved existing combo pips on a paddle return at x. */
+  comboHeld: { x: number };
   /**
    * COMBO.start bricks broken in a row: the combo started, its clock running; it will pay `multiplier` times its
    * bricks' points. (x, y) is the brick that started it.

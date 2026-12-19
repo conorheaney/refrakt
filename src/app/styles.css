@@ -626,13 +626,13 @@ body {
   }
 }
 
-/* Copies of the callouts run unseen while the game loads (UI.prewarm): on top and not quite transparent, so they are really drawn. */
+/* Mask the composited layer so the browser can paint the callouts without showing them during startup. */
 .warm-up {
   position: absolute;
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  opacity: 0.01;
+  mask-image: linear-gradient(transparent, transparent);
   pointer-events: none;
 }
 
@@ -648,6 +648,8 @@ body {
  * picture still for up to half a second as the browser set them up, and the callout was over before it was seen.
  */
 .combo-call {
+  /* Size the type directly so the score flight inherits the displayed payout size. */
+  --combo-scale: 0.8;
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -712,8 +714,8 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 1120px;
-  height: 238px;
+  width: calc(1120px * var(--combo-scale));
+  height: calc(238px * var(--combo-scale));
   opacity: 0;
   translate: -50% -50%;
   background: linear-gradient(90deg, transparent, rgba(9, 12, 24, 0.42) 34% 66%, transparent);
@@ -722,9 +724,7 @@ body {
   border-image: linear-gradient(90deg, transparent, var(--rim) 30%, var(--shine) 50%, var(--rim) 70%, transparent) 1;
 }
 .combo-call.pay .cc-word {
-  color: var(--shine);
-  letter-spacing: 0.25em;
-  text-shadow: 0 2px 3px #041e18, 0 0 15px #00bd91;
+  display: none;
 }
 .cc-word {
   font-family: var(--display);
@@ -741,7 +741,7 @@ body {
 }
 .cc-mult {
   font-family: var(--display);
-  font-size: 112px;
+  font-size: calc(112px * var(--combo-scale, 1));
   font-style: italic;
   font-weight: 900;
   line-height: 0.95;
@@ -757,23 +757,18 @@ body {
   filter: drop-shadow(0 0 16px rgba(255, 176, 40, 0.85)) drop-shadow(0 0 46px rgba(255, 120, 20, 0.5))
     drop-shadow(0 4px 3px rgba(0, 0, 0, 0.7));
 }
-/* The words: COMBO over the payout's number, or starting, one line, COMBO x1, with the word the headline. */
+/* The opening puts the title and multiplier on one baseline. The payout shows only the points. */
 .cc-line {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.combo-call:not(.pay) .cc-line {
-  flex-direction: row;
   align-items: baseline;
-  gap: 18px;
+  gap: calc(18px * var(--combo-scale));
 }
 .combo-call:not(.pay) .cc-band {
-  height: 190px;
+  height: calc(190px * var(--combo-scale));
 }
 .combo-call:not(.pay) .cc-word {
-  font-size: 92px;
+  font-size: calc(92px * var(--combo-scale));
   letter-spacing: 0.14em;
   padding-left: 0.14em;
   line-height: 1;
@@ -845,7 +840,7 @@ body {
 }
 /* Paying out, the number is bigger: it swells as it counts up, then lands with a punch (UI.drawCall). */
 .combo-call.pay .cc-mult {
-  font-size: 132px;
+  font-size: calc(132px * var(--combo-scale));
   -webkit-text-stroke: 2px rgba(255, 242, 188, 0.85);
   filter: drop-shadow(0 5px 2px #321703) drop-shadow(0 0 22px rgba(255, 176, 40, 0.7));
 }
@@ -892,6 +887,15 @@ body {
 }
 .screen.menu {
   background: radial-gradient(ellipse 60% 55% at 50% 48%, rgba(12, 15, 21, 0.55), rgba(12, 15, 21, 0.1));
+}
+/* Show the title in its final position. Menu controls stay hidden until the game accepts input. */
+#ui.starting .screen.menu {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+#ui.starting .menu :is(.logo, .tagline) {
+  visibility: visible;
 }
 .screen.panel {
   backdrop-filter: blur(12px) saturate(1.1);

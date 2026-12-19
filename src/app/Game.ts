@@ -123,6 +123,8 @@ export class Game {
     this.renderer.onContextLost = () => this.flow.autoPause();
     this.renderer.onContextRestored = () => this.onResize();
     this.onResize();
+    // Show the menu title while the first frame is prepared. Editor previews skip the menu.
+    if (!options.editorPreview) this.uiRoot.classList.add('starting');
     const built = this.view.prewarm((scene, camera) => this.renderer.compile(scene, camera));
     const drawn = Promise.all([built, this.ui.prewarm()]);
     this.ready = Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, PREWARM_CAP_MS))]).then(() => {});
@@ -130,6 +132,7 @@ export class Game {
 
   start(): void {
     this.flow.start();
+    this.uiRoot.classList.remove('starting');
     this.running = true;
     this.lastTime = performance.now();
     requestAnimationFrame(this.frame);

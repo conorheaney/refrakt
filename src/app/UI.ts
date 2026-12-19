@@ -124,7 +124,7 @@ const TEMPLATE = /* html */ `
 <b class="combo-count" data-ref="comboCount" aria-hidden="true"></b>
 <div class="combo-call" data-ref="comboCall" aria-hidden="true">
   <i class="cc-band"></i>
-  <span class="cc-line"><span class="cc-word" data-ref="comboCallWord">Combo</span><b class="cc-mult" data-ref="comboCallMult">x3</b></span>
+  <span class="cc-line"><span class="cc-word">Combo</span><b class="cc-mult" data-ref="comboCallMult">x3</b></span>
 </div>
 <div class="flights" data-ref="flights" aria-hidden="true"></div>
 <div class="combo-loss" data-ref="comboLoss" aria-hidden="true">
@@ -161,7 +161,7 @@ const TEMPLATE = /* html */ `
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
       </ul>
       <h3>Scoring</h3>
-      <p>Break ${COMBO.start} bricks in a row to start a combo. An empty paddle return or losing the last ball resets the count. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose the last ball early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second under two minutes, and with no ball lost.</p>
+      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose the last ball early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second under two minutes, and with no ball lost.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -922,6 +922,21 @@ export class UI {
     el.classList.add('show');
   }
 
+  /** Re-light only the pips the player kept, without moving them or filling another slot. */
+  comboHeld(): void {
+    if (reducedMotion()) return;
+    for (const pip of this.ref('comboPips').querySelectorAll('i.full')) {
+      pip.animate(
+        [
+          { filter: 'none' },
+          { filter: 'brightness(1.45) drop-shadow(0 0 5px #ffd25a)', offset: 0.25 },
+          { filter: 'none' },
+        ],
+        { duration: 360, easing: 'ease-out' },
+      );
+    }
+  }
+
   /**
    * The combo started: COMBO and the multiplier it will pay at (x1, x2, ...) slam in at (ndcX, ndcY).
    */
@@ -931,20 +946,19 @@ export class UI {
     this.bannerTimer = 0;
     // Right away, as play pauses for it, even over the last payout: what that still had to fly joins the score now.
     this.flights.settle();
-    this.showCall('Combo', `×${multiplier}`, ndcX, ndcY, false, 0);
+    this.showCall(`×${multiplier}`, ndcX, ndcY, false, 0);
   }
 
-  /** The combo's time is up and it paid: COMBO and its multiplier over what it paid, counting up, then flying to the score. */
-  comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void {
+  /** The payout counts up on its own, then flies to the score. */
+  comboCompleted(bonus: number, ndcX: number, ndcY: number): void {
     this.flights.settle();
     this.flights.add(bonus, PAYOUT_READ);
     this.hideCount();
-    this.showCall(`Combo ×${multiplier}`, '+0', ndcX, ndcY, true, bonus);
+    this.showCall('+0', ndcX, ndcY, true, bonus);
   }
 
-  private showCall(word: string, big: string, ndcX: number, ndcY: number, pay: boolean, total: number): void {
+  private showCall(big: string, ndcX: number, ndcY: number, pay: boolean, total: number): void {
     const el = this.ref('comboCall');
-    this.ref('comboCallWord').textContent = word;
     this.ref('comboCallMult').textContent = big;
     el.classList.remove('launched');
     el.classList.toggle('pay', pay);
@@ -1001,12 +1015,13 @@ export class UI {
       band.style.transform = line.style.transform = mult.style.transform = '';
       return;
     }
-    band.style.transform = `skewY(-3deg) scale(${0.1 + 0.9 * open + 0.1 * close}, ${(0.02 + 0.98 * open) * (1 - 0.98 * close)})`;
+    const tilt = 'skewY(-3deg)';
+    band.style.transform = `${tilt} scale(${0.1 + 0.9 * open + 0.1 * close}, ${(0.02 + 0.98 * open) * (1 - 0.98 * close)})`;
     // The title and multiplier snap in from opposite sides, then settle together.
     const settle = Math.max(0, Math.min(1, (age - CALL_IN) / CALL_IN));
     const scale = age < CALL_IN ? 1.32 - 0.38 * open : 0.94 + 0.06 * (1 - (1 - settle) ** 2);
     const slide = pay ? 0 : 240 * (1 - open);
-    line.style.transform = `translateX(${-slide}px) scale(${scale}) skewX(${-12 * (1 - open)}deg)`;
+    line.style.transform = `${pay ? '' : tilt} translateX(${-slide}px) scale(${scale}) skewX(${-12 * (1 - open)}deg)`;
     if (!pay) {
       mult.style.transform = `translateX(${slide * 1.8}px)`;
       return;
@@ -1024,13 +1039,14 @@ export class UI {
   }
 
   /**
-   * Plays a copy of every callout once, all but transparent, while the game loads. The first time the browser draws
+   * Plays a copy of every callout once inside a masked layer while the game loads. The first time the browser draws
    * their glows, blurs and gradient text it builds GPU programs for them, which can hold the whole picture still for
    * over a second: long enough, in play, for a combo's banner to come and go unseen.
    */
   prewarm(): Promise<void> {
     const layer = document.createElement('div');
     layer.className = 'warm-up';
+    layer.inert = true;
     const copy = (ref: string, classes: string, text?: string) => {
       const el = this.ref(ref).cloneNode(true) as HTMLElement;
       el.removeAttribute('data-ref');

@@ -45,11 +45,15 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.banners.push(title);
       this.subtitles.push(subtitle);
     },
+    holds: 0,
+    comboHeld() {
+      this.holds++;
+    },
     comboStarted(multiplier: number) {
       this.popups.push(`COMBO x${multiplier}`);
     },
-    comboCompleted(bonus: number, multiplier: number) {
-      this.popups.push(`COMBO x${multiplier} +${bonus}`);
+    comboCompleted(bonus: number) {
+      this.popups.push(`+${bonus}`);
     },
     comboCountdown(left: number) {
       this.popups.push(`COMBO ${left}`);
@@ -160,6 +164,22 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
 }
 
 describe('GameFlow', () => {
+  it('pulses the saved pips once on return, only in player games', () => {
+    const { flow, play, world, ui } = harness();
+    flow.start();
+    play();
+    world.brickBroken(50, 0, 5);
+    world.paddleReturn();
+    world.brickDamaged();
+    expect(ui.holds).toBe(0);
+    world.paddleReturn();
+    expect(ui.holds).toBe(1);
+    world.demo = true;
+    world.brickDamaged();
+    world.paddleReturn();
+    expect(ui.holds).toBe(1);
+  });
+
   it('shows the full missed payout once, including the base and multiplied brick points', () => {
     const { flow, play, world, ui } = harness();
     flow.start();

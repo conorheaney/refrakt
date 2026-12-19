@@ -154,8 +154,8 @@ export class World implements WorldContext {
   combosCompleted = 0;
   /** The points of the bricks the running combo has broken: it pays comboMultiplier times this. */
   private comboPot = 0;
-  /** Bricks broken since a ball last came off the paddle (or since the serve). */
-  private returnHits = 0;
+  /** Best result since the last paddle return or serve, shared by all balls. */
+  private returnResult: 'empty' | 'damaged' | 'broken' = 'empty';
   /** A ball was lost on this level: no perfect bonus for it. */
   private ballLostThisLevel = false;
   /** Where the current level's points came from so far (the rewards screen shows it once it is cleared). */
@@ -446,7 +446,6 @@ export class World implements WorldContext {
     this.paddle.hitTime = -10;
     if (resetHazards) for (const system of this.hazardSystems) system.reset();
     this.resetCombo();
-    this.returnHits = 0;
   }
 
   /** What the next (or running) combo pays its bricks' points times: COMBO.payout, one more per combo done here. */
@@ -456,6 +455,7 @@ export class World implements WorldContext {
 
   /** Clears the combo without a word: its run of breaks, and the combo itself if one was running. */
   private resetCombo(): void {
+    this.returnResult = 'empty';
     this.combo = 0;
     this.comboWait = false;
     this.comboActive = false;
@@ -478,7 +478,7 @@ export class World implements WorldContext {
     if (active) this.events.emit('comboEnded', { lost, bricks, x });
   }
 
-  /** The running combo reached its end: it pays, and fills one of the level's slots. */
+  /** Pay the current multiplier before advancing it for the next combo on this level. */
   private completeCombo(): void {
     const multiplier = this.comboMultiplier;
     const bricks = this.comboBricks;
@@ -510,7 +510,7 @@ export class World implements WorldContext {
     this.score += base;
     this.tally.bricks++;
     this.tally.brickPoints += base;
-    this.returnHits++;
+    this.returnResult = 'broken';
     if (this.comboActive) {
       this.comboBricks++;
       this.comboPot += base;
@@ -531,11 +531,18 @@ export class World implements WorldContext {
     this.tally.pickups += points;
   }
 
-  /** A ball came back off the paddle: an empty return (no brick broken since the last) loses the run towards a combo. */
+  brickDamaged(): void {
+    if (this.returnResult === 'empty') this.returnResult = 'damaged';
+  }
+
+  /** A crack saves the current pips for this return only. A break already earned its pip. */
   paddleReturn(): void {
-    if (this.returnHits === 0 && !this.comboActive) this.combo = 0;
+    if (!this.comboActive && this.combo > 0) {
+      if (this.returnResult === 'empty') this.combo = 0;
+      else if (this.returnResult === 'damaged') this.events.emit('comboHeld', { x: this.paddle.x });
+    }
     this.comboWait = false;
-    this.returnHits = 0;
+    this.returnResult = 'empty';
   }
 
   // ------------------------------------------------------------------ outcome

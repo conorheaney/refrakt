@@ -137,6 +137,11 @@ export class AudioDirector {
     events.on('brickHit', ({ x }) => this.brickStruck(x));
     events.on('brickDestroyed', ({ brick }) => this.brickStruck(brick.x));
 
+    // A soft glass note just behind the paddle hit when a crack saved the lit pips.
+    events.on('comboHeld', ({ x }) => {
+      if (this.gate('comboHeld', 0.12)) this.glass(880, 0.07, (audio.context?.currentTime ?? 0) + 0.06, panOf(x));
+    });
+
     // Let the impact land first, then a short brass stab and the announcer.
     events.on('comboStarted', ({ x }) => {
       if (!this.enabled) return;

@@ -38,15 +38,14 @@ export interface FlowUi {
   openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
   banner(title: string, subtitle?: string, seconds?: number): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
+  comboHeld(): void;
   /**
-   * The combo started (COMBO, the multiplier it will pay at), paid out at the end of its time
-   * (COMBO, its multiplier and what it paid), drawn at a screen point. The payout
-   * flies from there to the score, which takes it as it lands.
+   * Show the combo and its multiplier where play is clear of the paddle.
    */
   comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
   /** Its last seconds: `left` of them, counted down in the middle of the screen. */
   comboCountdown(left: number): void;
-  comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
+  comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
   lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
@@ -570,8 +569,10 @@ export class GameFlow {
 
     // Hit-stop freezes only for Refrakt's light show (refraktStarted below) and, briefly, a combo's start: a
     // freeze stops the paddle while the pointer keeps moving (simulate() holds its target for that reason).
-    // The combo's start and its payout get a callout up among the bricks, clear of a ball on its
-    // way down to the paddle; the HUD's slots count the combos done on the level.
+    ev.on('comboHeld', () => {
+      if (!world.demo) ui.comboHeld();
+    });
+    // Keep the opening and payout up among the bricks, clear of the ball on its way down.
     ev.on('comboStarted', ({ multiplier }) => {
       if (world.demo) return;
       // A beat for the player to find the ball (BallsView closes its ring in on it), then play eases back in.
@@ -590,11 +591,11 @@ export class GameFlow {
     ev.on('comboCountdown', ({ left }) => {
       if (!world.demo) ui.comboCountdown(left);
     });
-    ev.on('comboCompleted', ({ bonus, multiplier }) => {
+    ev.on('comboCompleted', ({ bonus }) => {
       if (world.demo) return;
       this.timeFx.hitStop(PAYOUT_IMPACT, COMBO_COUNT_UP);
       const at = this.comboCalloutAt();
-      ui.comboCompleted(bonus, multiplier, at.x, at.y);
+      ui.comboCompleted(bonus, at.x, at.y);
     });
     ev.on('comboEnded', ({ lost }) => {
       if (!world.demo) missedPoints = lost;

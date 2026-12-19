@@ -34,6 +34,7 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a wall bounce', (e) => e.emit('ballWall', { x: 13, y: 0, nx: -1, ny: 0 })],
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
   ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
+  ['a crack preserving a combo', (e) => e.emit('comboHeld', { x: 2 })],
   ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
   ['a combo hit', (e) => e.emit('comboHit', { bricks: 1, points: 50, x: 2, y: 3 })],
   ['a brick holding', (e) => e.emit('brickHit', { brick, x: 0, y: 5, nx: 0, ny: 1 })],

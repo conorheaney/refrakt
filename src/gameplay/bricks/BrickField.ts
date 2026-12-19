@@ -108,7 +108,10 @@ export class BrickField {
     }
     brick.hp -= amount;
     if (brick.hp <= 0) this.destroy(brick, cause);
-    else world.events.emit('brickHit', { brick, x, y, nx, ny });
+    else {
+      if (amount > 0) world.brickDamaged();
+      world.events.emit('brickHit', { brick, x, y, nx, ny });
+    }
   }
 
   destroy(brick: Brick, cause: DamageCause): void {

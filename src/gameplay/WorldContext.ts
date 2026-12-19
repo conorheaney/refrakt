@@ -32,9 +32,11 @@ export interface WorldContext {
    * combo or fills one of its slots. Returns the points scored.
    */
   brickBroken(base: number, x: number, y: number): number;
+  /** A brick lost health and survived. This protects progress until the next paddle return. */
+  brickDamaged(): void;
   /** A power-up was caught: its points go to the score (and the level's tally). */
   addPickupPoints(points: number): void;
-  /** A ball came back off the paddle: one that broke no brick since the last return loses the run towards a combo. */
+  /** A return without brick damage resets progress towards the next combo. */
   paddleReturn(): void;
   /** Ends the current life (every ball is gone). */
   loseLife(): void;
