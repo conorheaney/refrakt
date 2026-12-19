@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AudioDirector } from '../src/app/audio/AudioDirector';
+import { Music } from '../src/app/audio/Music';
 import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { EventBus } from '../src/engine/core/EventBus';
 import type { GameEvents } from '../src/gameplay/events';
+import { COMBO_SHATTER_AT, lossTime } from '../src/gameplay/config';
 import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 import { BrickKind, PowerUpKind, type Brick } from '../src/gameplay/types';
 import { FakeAudio } from './support/fakeAudio';
@@ -10,7 +12,10 @@ import { FakeAudio } from './support/fakeAudio';
 function harness() {
   const audio = new FakeAudio();
   const events = new EventBus<GameEvents>();
-  const director = new AudioDirector(audio as unknown as AudioEngine, events);
+  const engine = audio as unknown as AudioEngine;
+  const music = new Music(engine);
+  music.mode = 'game';
+  const director = new AudioDirector(engine, events, music);
   /** Sounds played while running `fn`, with the clock moved well past every rate limit first. */
   const soundsFrom = (fn: () => void): number => {
     audio.context.currentTime += 10;
@@ -18,7 +23,7 @@ function harness() {
     fn();
     return audio.played.length - before;
   };
-  return { audio, events, director, soundsFrom };
+  return { audio, events, director, music, soundsFrom };
 }
 
 const brick = { kind: BrickKind.Glass, x: 0, y: 5, col: 6, row: 0, hp: 0, maxHp: 1 } as Brick;
@@ -30,12 +35,16 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a paddle hit', (e) => e.emit('ballPaddle', { x: 0, y: -8, offset: 0, caught: false })],
   ['a brick breaking', (e) => e.emit('brickDestroyed', { brick, cause: 'ball', points: 10 })],
   ['a combo starting', (e) => e.emit('comboStarted', { multiplier: 1, x: 0, y: 5 })],
+  ['a combo hit', (e) => e.emit('comboHit', { bricks: 1, points: 50, x: 2, y: 3 })],
   ['a brick holding', (e) => e.emit('brickHit', { brick, x: 0, y: 5, nx: 0, ny: 1 })],
   ['a combo counting down', (e) => e.emit('comboCountdown', { left: 3 })],
   ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
-  ['a combo lost', (e) => e.emit('comboEnded', { bonus: 250, bricks: 2 })],
+  ['a combo lost', (e) => e.emit('comboEnded', { lost: 350, bricks: 2, x: -3 })],
   ['a power-up', (e) => e.emit('powerUpCollected', { kind: PowerUpKind.Expand, x: 0, y: -8 })],
   ['a lost life', (e) => e.emit('lifeLost', { lives: 2 })],
+  ['a lost spare', (e) => e.emit('ballLost', { x: 4, remaining: 1 })],
+  ['the last ball dropping', (e) => e.emit('ballLost', { x: -4, remaining: 0 })],
+  ['a respawn', (e) => e.emit('ballRespawned', { x: 3, y: -8 })],
   ['game over', (e) => e.emit('gameOver', { score: 100 })],
   [
     'a cleared level',
@@ -93,12 +102,82 @@ describe('AudioDirector', () => {
     const steel = { ...brick, kind: BrickKind.Steel, col: 2 } as Brick;
     expect(heard(() => events.emit('brickHit', { brick: steel, x: 3, y: 5, nx: 0, ny: 1 }))).toEqual(first);
     for (let col = 0; col < 5; col++) {
-      const inCombo = () => {
-        events.emit('comboHit', { bricks: col + 1, points: 50, x: 0, y: 5 });
+      // The separate combo chime must not change the underlying brick strike.
+      events.emit('comboHit', { bricks: col + 1, points: 50, x: 0, y: 5 });
+      const inCombo = () =>
         events.emit('brickDestroyed', { brick: { ...brick, col } as Brick, cause: 'ball', points: 10 });
-      };
       expect(heard(inCombo)).toEqual(first);
     }
+  });
+
+  it('climbs on successive combo breaks, sounding a single chime per simultaneous volley', () => {
+    const { audio, events } = harness();
+    const hit = (bricks: number) => events.emit('comboHit', { bricks, points: 50, x: 5, y: 3 });
+    hit(1);
+    const first = audio.tones.length;
+    expect(first).toBeGreaterThan(0);
+    hit(2);
+    hit(3);
+    expect(audio.tones).toHaveLength(first);
+    audio.context.currentTime += 0.1;
+    hit(4);
+    expect(audio.tones[first]).toBeGreaterThan(audio.tones[0]);
+    for (let i = 5; i <= 50; i++) {
+      audio.context.currentTime += 0.1;
+      hit(i);
+    }
+    expect(Math.max(...audio.tones)).toBeLessThan(4000);
+  });
+
+  it('keeps the last ball audible even if a spare dropped in the same frame', () => {
+    const { audio, events } = harness();
+    events.emit('ballLost', { remaining: 1, x: -7 });
+    const spare = audio.tones.length;
+    events.emit('ballLost', { remaining: 0, x: 7 });
+    expect(audio.tones.length).toBeGreaterThan(spare);
+    expect(audio.tones[spare]).toBeLessThan(audio.tones[0]);
+  });
+
+  it('doubles the opening of the loss tune in glass when a combo breaks', () => {
+    const { audio, events } = harness();
+    events.emit('comboEnded', { bricks: 4, lost: 450, x: -3 });
+    expect(audio.tones).toHaveLength(4); // two notes, each with a short upper partial
+    events.emit('lifeLost', { lives: 1 });
+    const lead = audio.swells.filter((s) => s.source === 'triangle');
+    expect(audio.tones[0]).toBeCloseTo(lead[0].freq! * 2, 0);
+    expect(audio.tones[2]).toBeCloseTo(lead[1].freq! * 2, 0);
+    expect(audio.samples).toEqual(['refraktShatter', 'rewardThud']);
+    expect(audio.sampleOptions[0].when).toBeCloseTo(COMBO_SHATTER_AT);
+  });
+
+  it.each([
+    ['forest', 120],
+    ['crystal', 132],
+  ] as const)('plays the loss melody in time with %s', (track, bpm) => {
+    const { audio, events, music } = harness();
+    music.track = track;
+    music.update();
+    audio.context.currentTime = 0.09;
+    events.emit('lifeLost', { lives: 2 });
+    const lead = audio.swells.filter((s) => s.source === 'triangle' && s.freq! >= 329);
+    expect(lead.map((note) => Math.round(note.freq!))).toEqual([659, 523, 494, 440, 330]);
+    const step = 60 / bpm / 4;
+    // At 90 ms the first sixteenth is too close to the impact. Pick the next one.
+    for (const [i, offset] of [0, 2, 4, 5.5, 8].entries()) {
+      expect(lead[i].when).toBeCloseTo(2 * step + lossTime(offset * step));
+    }
+    expect(lead[4].release).toBeGreaterThan(1);
+  });
+
+  it('skips the tune for a spare and gives the final life a low closing note', () => {
+    const { audio, events } = harness();
+    events.emit('ballLost', { remaining: 1, x: -7 });
+    expect(audio.swells).toHaveLength(0);
+    events.emit('lifeLost', { lives: 0 });
+    expect(audio.swells.length).toBeGreaterThan(0);
+    events.emit('gameOver', { score: 100 });
+    expect(audio.swells.at(-1)?.freq).toBe(110);
+    expect(audio.swells.at(-1)?.when).toBeGreaterThan(1.2);
   });
 
   it('announces a combo and Refrakt, one line after the other when one brick starts both', () => {

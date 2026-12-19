@@ -97,11 +97,16 @@ export const PADDLE = {
   maxBounceAngle: 1.1,
 } as const;
 
+/** Stretch the whole lost-life sequence together, including the simulation delay and real-time cues. */
+export function lossTime(seconds: number): number {
+  return seconds * 1.2;
+}
+
 export const PLAYER = {
   lives: 3,
   /** The most lives a player can hold; the HUD always shows this many slots. */
   maxLives: 5,
-  respawnDelay: 1.0,
+  respawnDelay: lossTime(1),
 } as const;
 
 /**
@@ -110,7 +115,7 @@ export const PLAYER = {
  * with `seconds` on its clock. It runs until the clock runs out (or the level is cleared), then pays `bonus` points
  * whatever it broke, plus `payout` times the points of every brick broken during it, on top of what they scored, one
  * more times for each combo already completed on the level (x1, x2, x3, ... with no limit). Losing the last ball in
- * play ends it with the `bonus` alone (spare balls from multiball can be lost freely). Once one pays out, the run towards the
+ * play forfeits the full payout (spare balls from multiball can be lost freely). Once one pays out, the run towards the
  * next starts only after a ball comes back to the paddle or is lost. Its last `countdown` seconds are counted down.
  */
 export const COMBO = {
@@ -123,6 +128,10 @@ export const COMBO = {
 
 /** Seconds a combo's payout counts up for before it lands: its number, light and sound share it. */
 export const COMBO_COUNT_UP = 0.34;
+
+/** Seconds to read the missed payout before it shatters, and total time including the falling glass. */
+export const COMBO_SHATTER_AT = lossTime(0.56);
+export const COMBO_DROP_TIME = lossTime(1.24);
 
 /** Seconds play holds still as a combo starts, for the player to find the ball; it then eases back up to speed. */
 export const COMBO_START_HOLD = 0.5;

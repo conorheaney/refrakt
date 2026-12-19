@@ -102,7 +102,7 @@ uniform float uRim;
 uniform float uTime;
 varying vec3 vLocalPos;
 #ifdef USE_INSTANCE_FX
-flat varying vec3 vFx;
+flat varying vec4 vFx;
 #endif
 
 float starMask(vec2 p, float r) {
@@ -159,8 +159,8 @@ export function applySurfaceFx(material: THREE.Material, fx: SurfaceFx, time?: {
         `#include <common>
 varying vec3 vLocalPos;
 #ifdef USE_INSTANCE_FX
-attribute vec3 aFx;
-flat varying vec3 vFx;
+attribute vec4 aFx;
+flat varying vec4 vFx;
 #endif`,
       )
       .replace(
@@ -203,7 +203,7 @@ vFx = aFx;
 #ifdef USE_INSTANCE_FX
   {
     float crack = crackMask(vLocalPos.xy, vFx.x, vFx.z) * step(${faceZ}, vLocalPos.z);
-    diffuseColor.rgb *= 1.0 - crack * 0.6;
+    diffuseColor.rgb *= (1.0 - crack * 0.6) * (1.0 - 0.8 * vFx.w);
   }
 #endif`,
       )
@@ -246,6 +246,11 @@ vFx = aFx;
     float isFace = step(${faceZ}, vLocalPos.z);
     vec3 vColor_ = tint;
     ${faceCode.replace(/vColor\.rgb/g, 'vColor_')}
+#ifdef USE_INSTANCE_FX
+    // Leave the environment reflections on the facets as the inner light goes out.
+    vec3 unlit = vec3(0.012, 0.016, 0.024) * (1.0 + 1.8 * smoothstep(0.74, 1.0, edge));
+    totalEmissiveRadiance = mix(totalEmissiveRadiance, unlit, vFx.w);
+#endif
   }`,
       );
   };
@@ -356,18 +361,21 @@ void main() {
     col = frame(vUv);
   }
   col *= 1.0 - uVignette * smoothstep(0.18, 0.75, d);
-  if (uDim > 0.001) {
-    // A lost life: colour drains to grey and the edges close in, darkest at the corners.
-    float grey = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(col, vec3(grey), 0.75 * uDim);
-    col *= 1.0 - uDim * (0.2 + 0.5 * smoothstep(0.05, 0.6, d));
-  }
   if (uSpectrum > 0.001) {
     // Hue runs round the frame (one full spectrum per turn), rippling gently inwards.
     float turn = atan(c.y, c.x) / 6.2831853;
     float edge = smoothstep(0.06, 0.5, d);
     float ripple = 0.75 + 0.25 * sin(d * 40.0 - uHue * 25.0);
     col += hue2rgb(fract(turn + uHue)) * edge * ripple * uSpectrum * 0.6;
+  }
+  if (uDim > 0.001) {
+    // The light left behind at the edges is silver. A narrow rim diffuses into a wider halo.
+    float grey = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(grey), 0.6 * uDim) * (1.0 - 0.24 * uDim);
+    vec2 inset = (0.5 - abs(c)) * vec2(1.6, 1.0);
+    vec2 halo = exp(-inset * 16.0);
+    vec2 rim = exp(-inset * 65.0);
+    col += vec3(0.88, 0.93, 1.0) * dot(halo * 0.135 + rim * 0.15, vec2(1.0)) * uDim;
   }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

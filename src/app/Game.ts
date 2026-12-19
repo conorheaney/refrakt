@@ -76,7 +76,7 @@ export class Game {
       this.audio.retain(keep);
       this.audio.want(worldSamples(entry));
     });
-    this.director = new AudioDirector(this.audio, this.world.events);
+    this.director = new AudioDirector(this.audio, this.world.events, this.music);
 
     this.ui = new UI(uiRoot, this.settings, campaign, {
       onAction: (action) => this.flow.onUiAction(action),

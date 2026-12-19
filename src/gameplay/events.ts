@@ -34,8 +34,8 @@ export interface GameEvents {
   comboCountdown: { left: number };
   /** The combo's clock ran out (or the level was cleared): it paid `bonus`: COMBO.bonus, plus `multiplier` times its `bricks`' points. */
   comboCompleted: { bonus: number; multiplier: number; bricks: number };
-  /** The last ball was lost with the combo running: it paid only `bonus` (COMBO.bonus), none of its `bricks`' points. */
-  comboEnded: { bonus: number; bricks: number };
+  /** The last ball went out at x, forfeiting the entire pending combo payout. */
+  comboEnded: { lost: number; bricks: number; x: number };
   powerUpCollected: { kind: PowerUpKind; x: number; y: number };
   /** A timed power ran out; x is the paddle's position. */
   powerUpExpired: { kind: PowerUpKind; x: number };

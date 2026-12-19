@@ -6,7 +6,8 @@ export class FakeAudio {
   readonly samples: string[] = [];
   /** The options each sample and swell was played with, in order (start time, length, envelope). */
   readonly sampleOptions: { when?: number; dur?: number }[] = [];
-  readonly swells: { when?: number; attack: number; hold: number; release: number }[] = [];
+  readonly swells: { freq?: number; source?: string; when?: number; attack: number; hold: number; release: number }[] =
+    [];
   readonly loops = new Map<string, number>();
   /** Recordings registered (addSamples) and asked to load (want). */
   readonly registered = new Set<string>();

@@ -1,4 +1,4 @@
-import { COMBO_COUNT_UP, COMBO_START_HOLD, REFRAKT, SIM } from '../gameplay/config';
+import { COMBO_COUNT_UP, COMBO_DROP_TIME, COMBO_START_HOLD, lossTime, REFRAKT, SIM } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
@@ -40,14 +40,14 @@ export interface FlowUi {
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
   /**
    * The combo started (COMBO, the multiplier it will pay at), paid out at the end of its time
-   * (COMBO, its multiplier and what it paid) or was lost with a ball (it shatters), drawn at a screen point. The payout
+   * (COMBO, its multiplier and what it paid), drawn at a screen point. The payout
    * flies from there to the score, which takes it as it lands.
    */
   comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
   /** Its last seconds: `left` of them, counted down in the middle of the screen. */
   comboCountdown(left: number): void;
   comboCompleted(bonus: number, multiplier: number, ndcX: number, ndcY: number): void;
-  comboEnded(bonus: number, ndcX: number, ndcY: number): void;
+  lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
@@ -105,7 +105,7 @@ const AUTOPILOT_REWARDS_WAIT = 1.2;
 /** Seconds play holds still as a combo's payout lands (COMBO_COUNT_UP after it is paid): the hit's one frozen beat. */
 const PAYOUT_IMPACT = 0.07;
 /** Losing a life: how slow play runs, and for how long (seconds), as the ball goes and the screen dims. */
-const LIFE_LOST_SLOW = { scale: 0.3, seconds: 0.55 } as const;
+const LIFE_LOST_SLOW = { scale: 0.3, seconds: lossTime(0.55) } as const;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
 function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): number | null {
@@ -145,7 +145,11 @@ export class GameFlow {
   /** Best scores by world and best clear times by level; real runs only (not the autopilot or the editor's test play). */
   private records: Records;
   private alpha = 0;
+  /** Nearby brick awards in the same frame share a popup so blasts stay legible. */
+  private readonly comboHits: { x: number; y: number; points: number }[] = [];
   private transitionTimer = 0;
+  /** Let the final missed combo leave the screen before covering it with the result. */
+  private resultDelay = 0;
   /** The cleared level's rewards: made when it clears, counted on the rewards screen. */
   private rewards: RewardSummary | null = null;
   private rewardTimeline: RewardTimeline | null = null;
@@ -283,6 +287,10 @@ export class GameFlow {
     const simDt = this.timeFx.apply(realDt);
     this.paddle.frame(this.timeFx.frozen, simDt, this.stepper.pending);
     this.alpha = this.stepper.advance(simDt, this.tick);
+    if (this.world.comboActive) {
+      for (const hit of this.comboHits) this.popup(`+${hit.points}`, hit.x, hit.y, COMBO_GOLD, 'combo');
+    }
+    this.comboHits.length = 0;
     // During a hit-stop the effects keep moving on real time; only the game itself holds still.
     this.view.update(realDt, simDt, this.alpha, this.timeFx.frozen ? realDt : simDt);
   }
@@ -429,6 +437,10 @@ export class GameFlow {
       },
     });
 
+    const showResult = (screen: 'gameover' | 'victory'): void => {
+      ui.setHudVisible(false);
+      ui.showScreen(screen);
+    };
     const endScreen = (screen: 'gameover' | 'victory') => ({
       enter: (): void => {
         const name = this.campaign.worldDefAt(world.levelIndex).name;
@@ -441,12 +453,17 @@ export class GameFlow {
           level: world.levelIndex + 1,
           combos: world.combosCompleted,
         });
-        ui.setHudVisible(false);
-        ui.showScreen(screen);
+        if (this.resultDelay <= 0) showResult(screen);
         audio.setMusicMode('menu');
         audio.setMusicIntensity(screen === 'victory' ? 0.6 : 0.08);
       },
-      update: (dt: number): void => this.simulate(dt),
+      update: (dt: number): void => {
+        this.simulate(dt);
+        if (this.resultDelay <= 0) return;
+        this.updateHud(dt);
+        this.resultDelay -= dt;
+        if (this.resultDelay <= 0) showResult(screen);
+      },
     });
     fsm.register('gameover', endScreen('gameover'));
     fsm.register('victory', endScreen('victory'));
@@ -517,8 +534,11 @@ export class GameFlow {
   private bindWorldEvents(): void {
     const { world, ui } = this;
     const ev = world.events;
+    // The last ball ends its combo before the physics step reports the lost life.
+    let missedPoints = 0;
 
     ev.on('levelLoaded', ({ index }) => {
+      missedPoints = this.resultDelay = 0;
       if (world.demo) return;
       ui.setLevel(index);
       this.audio.setMusicTrack(this.campaign.musicTrackOf(index));
@@ -550,7 +570,7 @@ export class GameFlow {
 
     // Hit-stop freezes only for Refrakt's light show (refraktStarted below) and, briefly, a combo's start: a
     // freeze stops the paddle while the pointer keeps moving (simulate() holds its target for that reason).
-    // The combo's start, its payout and its loss each get a callout up among the bricks, clear of a ball on its
+    // The combo's start and its payout get a callout up among the bricks, clear of a ball on its
     // way down to the paddle; the HUD's slots count the combos done on the level.
     ev.on('comboStarted', ({ multiplier }) => {
       if (world.demo) return;
@@ -562,7 +582,10 @@ export class GameFlow {
     });
     // What each brick adds to the payout, in gold where it broke.
     ev.on('comboHit', ({ points, x, y }) => {
-      if (!world.demo) this.popup(`+${points}`, x, y, COMBO_GOLD, 'combo');
+      if (world.demo) return;
+      const near = this.comboHits.find((hit) => Math.abs(hit.x - x) < 3.2 && Math.abs(hit.y - y) < 1.6);
+      if (near) near.points += points;
+      else this.comboHits.push({ x, y, points });
     });
     ev.on('comboCountdown', ({ left }) => {
       if (!world.demo) ui.comboCountdown(left);
@@ -573,14 +596,15 @@ export class GameFlow {
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, multiplier, at.x, at.y);
     });
-    ev.on('comboEnded', ({ bonus }) => {
-      if (world.demo) return;
-      const at = this.comboCalloutAt();
-      ui.comboEnded(bonus, at.x, at.y);
+    ev.on('comboEnded', ({ lost }) => {
+      if (!world.demo) missedPoints = lost;
     });
-    // A life lost: everything slows for a moment as the ball goes (GameView dims the screen, AudioDirector muffles the music).
-    ev.on('lifeLost', () => {
-      if (!world.demo) this.timeFx.slowMo(LIFE_LOST_SLOW.scale, LIFE_LOST_SLOW.seconds);
+    ev.on('lifeLost', ({ lives }) => {
+      if (world.demo) return;
+      this.timeFx.slowMo(LIFE_LOST_SLOW.scale, LIFE_LOST_SLOW.seconds);
+      if (lives === 0 && missedPoints > 0) this.resultDelay = COMBO_DROP_TIME;
+      ui.lifeLost(missedPoints);
+      missedPoints = 0;
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {

@@ -187,15 +187,19 @@ export class World implements WorldContext {
   private worldDefValue: WorldDef;
   private respawnTimer = 0;
 
+  /** Seconds until the next serve, or zero outside the respawn sequence. */
+  get respawnRemaining(): number {
+    return this.phase === 'respawn' ? this.respawnTimer : 0;
+  }
+
   constructor(campaign: Campaign) {
     this.campaignValue = campaign;
     this.worldDefValue = campaign.worldDefAt(0);
     this.boundaryArea = campaign.worlds[0].playAreas.ball;
     this.boundary = new PolygonBoundary(this.boundaryArea);
-    // Any ball that is not returned loses the combo, even with others still in play.
     // Only the last ball in play counts for the combo: spare balls (multiball) can be lost freely.
-    this.events.on('ballLost', ({ remaining }) => {
-      if (remaining === 0) this.loseCombo();
+    this.events.on('ballLost', ({ remaining, x }) => {
+      if (remaining === 0) this.loseCombo(x);
     });
   }
 
@@ -460,25 +464,25 @@ export class World implements WorldContext {
     this.comboPot = 0;
   }
 
-  /**
-   * Losing the last ball in play ends the running combo with only its COMBO.bonus, and starts the run towards the next one
-   * again (a combo that paid out waits for a return or a lost ball before that run can begin).
-   */
-  private loseCombo(): void {
+  /** The full amount at stake, including the base bonus even before the first combo hit. */
+  private get comboValue(): number {
+    return COMBO.bonus + this.comboMultiplier * this.comboPot;
+  }
+
+  /** Losing the last ball forfeits the whole pending payout. Ordinary brick points were already scored. */
+  private loseCombo(x: number): void {
     const bricks = this.comboBricks;
+    const lost = this.comboValue;
     const active = this.comboActive;
     this.resetCombo();
-    if (!active) return;
-    this.score += COMBO.bonus;
-    this.tally.comboPoints += COMBO.bonus;
-    this.events.emit('comboEnded', { bonus: COMBO.bonus, bricks });
+    if (active) this.events.emit('comboEnded', { lost, bricks, x });
   }
 
   /** The running combo reached its end: it pays, and fills one of the level's slots. */
   private completeCombo(): void {
     const multiplier = this.comboMultiplier;
     const bricks = this.comboBricks;
-    const bonus = COMBO.bonus + multiplier * this.comboPot;
+    const bonus = this.comboValue;
     this.score += bonus;
     this.tally.comboPoints += bonus;
     this.combosDone++;

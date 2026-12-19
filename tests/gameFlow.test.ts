@@ -4,7 +4,7 @@ import { DEFAULT_LAUNCH_OPTIONS, type LaunchOptions } from '../src/app/launchOpt
 import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
-import { REFRAKT } from '../src/gameplay/config';
+import { COMBO, REFRAKT } from '../src/gameplay/config';
 import { PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { CLASSIC } from './support/worlds';
@@ -54,8 +54,10 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     comboCountdown(left: number) {
       this.popups.push(`COMBO ${left}`);
     },
-    comboEnded() {
-      this.popups.push('COMBO lost');
+    losses: 0,
+    lifeLost(missedPoints: number) {
+      this.losses++;
+      if (missedPoints > 0) this.popups.push(`LOST ${missedPoints}`);
     },
     popup(text: string) {
       this.popups.push(text);
@@ -158,6 +160,70 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
 }
 
 describe('GameFlow', () => {
+  it('shows the full missed payout once, including the base and multiplied brick points', () => {
+    const { flow, play, world, ui } = harness();
+    flow.start();
+    play();
+    world.combosDone = 1;
+    for (let i = 0; i < COMBO.start; i++) world.brickBroken(50, 0, 5);
+    world.brickBroken(80, 2, 5);
+    world.events.emit('ballLost', { x: 7, remaining: 1 });
+    expect(ui.losses).toBe(0);
+    expect(ui.popups).toEqual(['COMBO x2']);
+    const score = world.score;
+    world.events.emit('ballLost', { x: -3, remaining: 0 });
+    world.loseLife();
+    expect(world.score).toBe(score);
+    flow.update(FRAME);
+    expect(ui.losses).toBe(1);
+    expect(ui.popups).toEqual(['COMBO x2', 'LOST 410']);
+    world.loseLife();
+    expect(ui.popups).toEqual(['COMBO x2', 'LOST 410']);
+  });
+
+  it('leaves room for the falling shards and relights the ball around 1.67 seconds after a loss', () => {
+    const { flow, play, world, run } = harness();
+    flow.start();
+    play();
+    world.loseLife();
+    run(1.6);
+    expect(world.phase).toBe('respawn');
+    run(0.1);
+    expect(world.phase).toBe('serve');
+  });
+
+  it('records the final result immediately but lets a missed combo fall before showing it', () => {
+    const { flow, play, world, ui, run } = harness();
+    flow.start();
+    play();
+    world.lives = 1;
+    for (let i = 0; i < COMBO.start + 2; i++) world.brickBroken(50, 0, 5);
+    world.events.emit('ballLost', { x: 1, remaining: 0 });
+    world.loseLife();
+    flow.update(FRAME);
+    expect(ui.popups).toEqual(['COMBO x1', 'LOST 350']);
+    expect(ui.results[0].score).toBe(350);
+    expect(ui.screen).toBeNull();
+    run(1.4);
+    expect(ui.screen).toBeNull();
+    run(0.1);
+    expect(ui.screen).toBe('gameover');
+  });
+
+  it('groups nearby combo points for one frame and keeps distant hits separate', () => {
+    const { flow, play, world, ui } = harness();
+    flow.start();
+    play();
+    for (let i = 0; i < COMBO.start; i++) world.brickBroken(50, 0, 5);
+    world.brickBroken(50, 0, 5);
+    world.brickBroken(70, 1.76, 5);
+    world.brickBroken(80, 8, 5);
+    flow.update(FRAME);
+    world.brickBroken(30, 0, 5);
+    flow.update(FRAME);
+    expect(ui.popups).toEqual(['COMBO x1', '+120', '+80', '+30']);
+  });
+
   it('opens on the menu, with the attract-mode demo playing quietly', () => {
     const { flow, world, ui, audio, view, run } = harness();
     expect(flow.state).toBeNull();

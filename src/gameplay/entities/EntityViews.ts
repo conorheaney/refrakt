@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { BALL, COMBO, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
 import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
+import { reducedMotion } from '../../engine/reducedMotion';
 import { POWERUP_KIND_COUNT, PowerUpKind, type Paddle } from '../types';
 import { paddleSlope } from '../paddle';
 import type { HazardSystem, PaddleTint } from '../hazards/hazards';
@@ -204,7 +205,7 @@ function createSpectrumTexture(): THREE.DataTexture {
 
 /**
  * The combo's clock as a faint ring round each ball (BallsView): an arc from the top, clockwise, as long as the time
- * left (`uFill`, 0-1), with soft edges and a soft end. Additive, so it only ever adds a little light.
+ * left (`uFill`, 0-1), with a bright moving tip and a faint afterglow on the spent arc.
  */
 const COMBO_RING_VERTEX = /* glsl */ `
 varying vec2 vPos;
@@ -225,13 +226,14 @@ void main() {
   a = a < 0.0 ? a + 1.0 : a;
   float arc = 1.0 - smoothstep(uFill - 0.015, uFill, a);
   float band = 1.0 - smoothstep(uHalf * 0.35, uHalf, abs(length(vPos) - uRadius));
-  float alpha = arc * band * uOpacity;
+  float tip = smoothstep(uFill - 0.06, uFill, a) * arc;
+  float alpha = (0.12 + 0.88 * arc + 1.4 * tip) * band * uOpacity;
   gl_FragColor = vec4(uColor * alpha, alpha);
 }
 `;
 /** The ring's radius and half its width, world units (the ball's radius is BALL.radius). */
 const COMBO_RING_RADIUS = BALL.radius * 1.62;
-const COMBO_RING_HALF = BALL.radius * 0.1;
+const COMBO_RING_HALF = BALL.radius * 0.13;
 /** Seconds left at which the ring starts to warm and pulse. */
 const COMBO_RING_WARN = 3;
 /** As a combo starts its ring closes in on the ball from this many times its size, over this many seconds. */
@@ -269,7 +271,8 @@ export class BallsView {
   private ringAge = COMBO_RING_CLOSE;
   private ringScale = 1;
   private ringFill = 1;
-  private ringClock = 0;
+  private lastComboBricks = 0;
+  private hitPulse = 0;
   private readonly trails: Trail[] = [];
   private readonly wasActive: boolean[] = [];
   // Satin pearl rather than a mirror: soft, broad highlights that don't crawl or trip the bloom, plus a
@@ -363,18 +366,23 @@ export class BallsView {
     const on = world.comboActive;
     if (on && this.ringShow === 0) this.ringAge = 0;
     this.ringAge = Math.min(COMBO_RING_CLOSE, this.ringAge + dt);
-    const open = Math.pow(1 - this.ringAge / COMBO_RING_CLOSE, 2);
-    this.ringScale = 1 + (COMBO_RING_FROM - 1) * open;
+    const calm = reducedMotion();
+    const open = calm ? 0 : Math.pow(1 - this.ringAge / COMBO_RING_CLOSE, 2);
+    // A volley of breaks within one frame gives a single kick.
+    this.hitPulse = on && world.comboBricks > this.lastComboBricks && !calm ? 1 : Math.max(0, this.hitPulse - dt * 5);
+    this.lastComboBricks = world.comboBricks;
+    this.ringScale = 1 + (COMBO_RING_FROM - 1) * open + 0.22 * this.hitPulse ** 2;
     this.ringShow = clamp(this.ringShow + (on ? dt * 6 : -dt * 4), 0, 1);
     if (on) this.ringFill = world.comboTime / COMBO.seconds;
-    this.ringClock += dt;
-    const left = this.ringFill * COMBO.seconds;
+    const left = world.comboTime;
     const warn = on ? clamp(1 - left / COMBO_RING_WARN, 0, 1) : 0;
     const u = this.ringMaterial.uniforms;
     u.uFill.value = this.ringFill;
     (u.uColor.value as THREE.Color).copy(this.ringGold).lerp(this.ringHot, warn);
-    const pulse = 1 + warn * 0.8 * Math.sin(this.ringClock * 14);
-    u.uOpacity.value = (0.42 + 0.5 * Math.min(1, open * 3)) * this.ringShow * pulse;
+    // Keep the pulse on the same downbeat as the countdown, including through slow motion.
+    const beat = on && !calm && left <= COMBO.countdown ? Math.max(0, 1 - (Math.ceil(left) - left) * 4) : 0;
+    const accent = Math.max(this.hitPulse, beat, Math.min(1, open * 3));
+    u.uOpacity.value = (0.6 + 0.65 * accent) * this.ringShow;
   }
 
   /** Where ball i is drawn this frame, or null when it is not in play. */

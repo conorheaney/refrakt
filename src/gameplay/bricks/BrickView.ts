@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLASS_COLOURS, glassColourByRow, GRID, PHASE_BRICK, WALL_Z } from '../config';
 import { clamp, easeOutCubic } from '../../engine/core/math';
+import { reducedMotion } from '../../engine/reducedMotion';
 import { BRICK_KIND_COUNT, BrickKind, type Brick } from '../types';
 import type { World } from '../World';
 import { CAMERA_HOME } from '../CameraRig';
@@ -95,7 +96,7 @@ function metal(shape: BrickShape, color: number, roughness: number, emblem = 0):
  * Draws every brick with one InstancedMesh per brick kind (7 draw calls for
  * the whole wall, plus one for the coloured light the glass casts on the back
  * wall). Instance matrices, colours and the `aFx` data (damage cracks, heat,
- * seed) are written straight into the GPU buffers each frame.
+ * seed, lost light) are written straight into the GPU buffers each frame.
  *
  * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed terracotta, armoured = finely veined silver glass
  * in a silver metal frame, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
@@ -145,7 +146,7 @@ export class BrickView {
     const white = new THREE.Color(0xffffff);
     for (let kind = 0; kind < BRICK_KIND_COUNT; kind++) {
       const geo = geometry.clone();
-      const fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+      const fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
       fx.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aFx', fx);
       const mesh = new THREE.InstancedMesh(geo, this.looks[kind].materials, capacity);
@@ -202,7 +203,7 @@ export class BrickView {
     }
   }
 
-  update(world: World): void {
+  update(world: World, dim: number): void {
     const time = world.time;
     this.time.value = time;
     const counts = this.counts;
@@ -216,6 +217,7 @@ export class BrickView {
     const camY = CAMERA_HOME.y;
     const camZ = CAMERA_HOME.z;
     const along = (WALL_Z - camZ) / -camZ;
+    const sweep = dim > 0 && !reducedMotion();
 
     for (let i = 0; i < bricks.length; i++) {
       const b = bricks[i];
@@ -279,12 +281,11 @@ export class BrickView {
         c[k + 1] = tmp.g * gain;
         c[k + 2] = tmp.b * gain;
       }
-      const fx = this.fxAttrs[b.kind].array as Float32Array;
-      fx[slot * 3] = damage;
-      fx[slot * 3 + 1] = heat;
-      fx[slot * 3 + 2] = (b.index * 0.6180339) % 1;
+      // Lower rows go out first. On the way back the light runs down towards the new ball.
+      const loss = sweep ? smooth01((dim - (1 - b.row / (GRID.rows - 1)) * 0.65) / 0.35) : dim;
+      this.fxAttrs[b.kind].setXYZW(slot, damage, heat, (b.index * 0.6180339) % 1, loss);
 
-      const wallGlow = this.looks[b.kind].wallGlow * (1 - ghost * 0.7) * spawn;
+      const wallGlow = this.looks[b.kind].wallGlow * (1 - ghost * 0.7) * spawn * (1 - loss);
       if (wallGlow > 0 && glowColor) {
         const g = glowCount * 16;
         const gx = b.x * along;
@@ -312,7 +313,7 @@ export class BrickView {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       const fx = this.fxAttrs[kind];
       fx.clearUpdateRanges();
-      fx.addUpdateRange(0, counts[kind] * 3);
+      fx.addUpdateRange(0, counts[kind] * 4);
       fx.needsUpdate = true;
     }
     this.glowMesh.count = glowCount;

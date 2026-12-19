@@ -1,16 +1,30 @@
-import { COMBO_COUNT_UP, FIELD, POWER_WARN } from '../../gameplay/config';
+import { COMBO_COUNT_UP, COMBO_SHATTER_AT, COMBO_START_HOLD, FIELD, lossTime, POWER_WARN } from '../../gameplay/config';
 import type { EventBus } from '../../engine/core/EventBus';
 import type { GameEvents } from '../../gameplay/events';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import type { World } from '../../gameplay/World';
 import { HAZARD_SOUNDS, type HazardSound, type SoundKit } from '../../gameplay/hazards/hazardSounds';
 import type { RewardCue } from '../rewards';
+import { Music } from './Music';
 
 /** Share of the ambience volume that plays while the game is paused, so the pause screen is calm. */
 const PAUSE_AMBIENCE = 0.3;
 
 /** The note of a brick being struck (Hz): an A, so it sits inside the soundtrack's key. */
 const BRICK_NOTE = 440;
+/** Start on the soundtrack's grid, then stretch the phrase with the falling glass while keeping its pitch. */
+function lossTiming(music: Music): { start: number; step: number } {
+  const { start, step } = music.cueTiming(lossTime(0.06));
+  return { start, step: lossTime(step) };
+}
+/** Sixteenths after impact. E–C–B–A, then down to the E below as the light returns. */
+const LOSS_MELODY = [
+  { freq: 659.3, offset: 0, vol: 0.164, pan: -0.25, length: 1.15 },
+  { freq: 523.25, offset: 2, vol: 0.155, pan: 0.2, length: 1.08 },
+  { freq: 493.88, offset: 4, vol: 0.14, pan: 0.12, length: 0.91 },
+  { freq: BRICK_NOTE, offset: 5.5, vol: 0.153, pan: -0.18, length: 1.3 },
+  { freq: 329.63, offset: 8, vol: 0.135, pan: 0.08, length: 1.65 },
+] as const;
 /** Refrakt's brighter colour: the major pentatonic, for its sparkles and its climbing shatter chimes. */
 const MAJOR_PENTATONIC: readonly number[] = [0, 2, 4, 7, 9];
 /** The chord that blooms when a prism breaks: A major add 9, spread over three octaves. */
@@ -54,6 +68,8 @@ export class AudioDirector {
   private hushed = false;
   /** When (audio time) the announcer will have finished speaking. */
   private voiceFreeAt = 0;
+  /** Hold a simultaneous level-clear fanfare until the payout chord has landed. */
+  private payoutFreeAt = 0;
   /** Bricks shattered in this Refrakt so far: each chimes one step higher. */
   private refraktStreak = 0;
 
@@ -99,6 +115,7 @@ export class AudioDirector {
   constructor(
     private readonly audio: AudioEngine,
     events: EventBus<GameEvents>,
+    music = new Music(audio),
   ) {
     events.on('ballLaunched', ({ x }) => {
       if (this.gate('launch', 0.05))
@@ -120,16 +137,13 @@ export class AudioDirector {
     events.on('brickHit', ({ x }) => this.brickStruck(x));
     events.on('brickDestroyed', ({ brick }) => this.brickStruck(brick.x));
 
-    // The combo starting: a crack on a trailer boom, a heavy thud and a deep boom, landing alone, then a bright
-    // detuned brass stab just after it (STAB_DELAY, so it never covers the hit), and the announcer's voice over the
-    // stab as it rings (VOICE). Big, but over in about a second, so play is never waiting on it.
+    // Let the impact land first, then a short brass stab and the announcer.
     events.on('comboStarted', ({ x }) => {
       if (!this.enabled) return;
       const t = audio.context?.currentTime ?? 0;
       this.announce('comboVoice');
       audio.duckMusic(0.45, 1.1);
-      audio.sample('rewardTotal', { vol: 0.5, dur: 1.6, fadeOut: 0.9 });
-      audio.sample('rewardThud', { vol: 0.9, rate: 0.7 });
+      audio.sample('rewardThud', { vol: 0.8, rate: 0.76, pan: panOf(x) });
       audio.tone({ freq: 160, endFreq: 42, dur: 0.45, vol: 0.5 });
       audio.noise({ dur: 0.16, vol: 0.22, filterType: 'highpass', filter: 1800, endFilter: 9000, pan: panOf(x) * 0.5 });
       // D major with the 9th, an octave stack, two saws a voice spread across the field.
@@ -139,54 +153,64 @@ export class AudioDirector {
             source: 'sawtooth',
             freq: f * detune,
             filter: 1400,
-            endFilter: 6500,
+            endFilter: 4200,
             q: 2,
-            vol: 0.09,
+            vol: 0.052,
             attack: 0.015,
-            hold: 0.4,
-            release: 1.1,
+            hold: 0.16,
+            release: 0.65,
             pan: (i % 2 === 0 ? -0.5 : 0.5) * (detune < 1 ? 1 : 0.4),
             when: t + STAB_DELAY,
           });
         }
       });
+      // The glass pickup follows the closing ring back into play.
+      [440, 659.3, 880].forEach((freq, i) =>
+        this.glass(freq, 0.13, t + COMBO_START_HOLD - (2 - i) * 0.07, panOf(x) * (1 - i / 2)),
+      );
     });
 
-    // Its last seconds, one clear chime each, steady then climbing over the last three (E6, E6, G6, A6, C7), where
-    // a softer one between them quickens the beat.
+    // Let the brick attack through first. One pitched reply per volley, even for an entire explosion.
+    events.on('comboHit', ({ bricks, x }) => {
+      if (!this.gate('comboHit', 0.075)) return;
+      const step = bricks <= 10 ? bricks : 6 + ((bricks - 1) % 5);
+      this.glass(majorNote(step, BRICK_NOTE), 0.15, (audio.context?.currentTime ?? 0) + 0.035, panOf(x));
+    });
+
+    // The final three beats have a low double tap under the climbing bell.
     events.on('comboCountdown', ({ left }) => {
       if (!this.enabled) return;
       const t = audio.context?.currentTime ?? 0;
-      const freq = left === 1 ? 2093 : left === 2 ? 1760 : left === 3 ? 1568 : 1318.5;
-      const vol = left <= 3 ? 0.36 : 0.28;
-      audio.duckMusic(0.6, 0.25);
-      const chime = (when: number, v: number) => {
-        audio.tone({ freq, dur: 0.3, vol: v, when });
-        audio.tone({ freq: freq * 2, dur: 0.14, vol: v * 0.35, when });
-        audio.noise({ dur: 0.018, vol: v * 0.6, filterType: 'bandpass', filter: 4200, when });
-      };
-      chime(t, vol);
-      if (left <= 3) chime(t + 0.5, vol * 0.4);
+      const freq = majorNote(Math.max(3, 8 - left), BRICK_NOTE);
+      audio.duckMusic(0.74, 0.16);
+      this.glass(freq, left <= 3 ? 0.24 : 0.18, t, 0);
+      audio.tone({ freq: 155, endFreq: 62, dur: 0.15, vol: 0.26 });
+      if (left <= 3) audio.tone({ freq: 120, endFreq: 55, dur: 0.14, vol: 0.18, when: t + 0.09 + left * 0.035 });
     });
 
-    // Its time up, the payout: the music sinks as if behind a wall while a run of coins climbs the pentatonic, C6 to
-    // G7, as the total counts up; landing (COMBO_COUNT_UP, a frozen beat: GameFlow) on a trailer boom, a heavy thud and
-    // a C major brass chord, the start's stab resolved, it bursts back in. The more bricks, the bigger.
+    // The count accelerates into an A major landing. Reserve the biggest roll for long runs.
     events.on('comboCompleted', ({ bricks }) => {
       if (!this.enabled) return;
       const t = audio.context?.currentTime ?? 0;
       const land = t + COMBO_COUNT_UP;
+      this.payoutFreeAt = land + 0.24;
       const size = 0.6 + 0.4 * Math.min(1, bricks / 12);
       audio.duckMusic(0.45, COMBO_COUNT_UP + 1.2);
       audio.muffleMusic(450, COMBO_COUNT_UP, 0.15);
-      for (let i = 0; i < 9; i++) {
-        const when = t + (i * COMBO_COUNT_UP) / 9;
-        if (!audio.sample('rewardTick', { vol: 0.3, rate: majorNote(i, 1), when, pan: -0.3 + i * 0.075 }))
-          audio.tone({ freq: majorNote(i, 1046.5), dur: 0.2, vol: 0.06, when });
+      const ticks = 4 + Math.min(5, Math.floor(bricks / 2));
+      for (let i = 0; i < ticks; i++) {
+        const k = i / ticks;
+        const when = t + COMBO_COUNT_UP * (1 - (1 - k) ** 1.4);
+        const pan = (i % 2 ? 0.55 : -0.55) * (1 - k);
+        if (!audio.sample('rewardTick', { vol: 0.27, rate: majorNote(i, 1), when, pan }))
+          audio.tone({ freq: majorNote(i, 440), dur: 0.15, vol: 0.09, when, pan });
       }
       audio.sample('rewardTotal', { vol: 0.62 * size, when: land });
       audio.sample('rewardThud', { vol: 0.7 * size, rate: 0.75, when: land });
-      [130.8, 196, 261.6, 329.6, 392, 523.3].forEach((freq, i) =>
+      [880, 1108.7, 1318.5, 1760].forEach((freq, i) =>
+        this.glass(freq, 0.16 * size, land + i * 0.055, i % 2 ? 0.35 : -0.35),
+      );
+      [110, 164.8, 220, 277.2, 329.6, 440].forEach((freq, i) =>
         audio.swell({
           source: 'sawtooth',
           freq,
@@ -203,23 +227,15 @@ export class AudioDirector {
       );
     });
 
-    // ...and lost with the last ball, so always over a lost life's sound (lifeLost, below): the combo's own part,
-    // glass shattering (the Refrakt shatter, slowed and darkened) and three notes falling.
-    events.on('comboEnded', () => {
+    // A broken combo doubles the first two notes in glass, an octave up at the point of loss.
+    events.on('comboEnded', ({ x }) => {
       if (!this.enabled) return;
-      const t = audio.context?.currentTime ?? 0;
-      if (!audio.sample('refraktShatter', { vol: 0.75, rate: 0.62, filter: 5200 })) {
-        audio.noise({ dur: 0.4, vol: 0.2, filterType: 'highpass', filter: 3000, endFilter: 900 });
+      const { start, step } = lossTiming(music);
+      for (const { freq, offset } of LOSS_MELODY.slice(0, 2)) {
+        this.glass(freq * 2, offset === 0 ? 0.075 : 0.06, start + offset * step, panOf(x));
       }
-      [7, 3, 0].forEach((s, i) =>
-        audio.tone({
-          freq: 587.3 * Math.pow(2, s / 12),
-          dur: 0.28,
-          vol: 0.05,
-          type: 'triangle',
-          when: t + 0.12 + i * 0.09,
-        }),
-      );
+      const when = (audio.context?.currentTime ?? 0) + COMBO_SHATTER_AT;
+      audio.sample('refraktShatter', { when, vol: 0.22, rate: 0.86, dur: lossTime(0.57), fadeOut: lossTime(0.32) });
     });
 
     events.on('explosion', ({ x }) => {
@@ -379,58 +395,60 @@ export class AudioDirector {
         audio.tone({ freq: 1500, endFreq: 280, dur: 0.09, vol: 0.08, type: 'sawtooth', filter: 4000, pan: panOf(x) });
     });
 
-    // A life lost: the music drops away as if heard through a wall and comes round as the new ball appears; under it
-    // a heavy thud and a sub drop with a rush of air, and an A minor chord powering down an octave through a closing
-    // filter.
-    events.on('lifeLost', () => {
-      if (!this.enabled) return;
-      const t = audio.context?.currentTime ?? 0;
-      audio.duckMusic(0.6, 1);
-      audio.muffleMusic(380, 1, 1.2);
-      audio.sample('rewardThud', { vol: 1, rate: 0.55 });
-      audio.tone({ freq: 110, endFreq: 32, dur: 0.9, vol: 0.55 });
-      audio.noise({ dur: 0.7, vol: 0.28, filter: 1400, endFilter: 120 });
-      [110, 220, 261.6, 329.6, 440].forEach((f, i) =>
-        audio.swell({
-          source: 'sawtooth',
-          freq: f,
-          endFreq: f * 0.5,
-          filter: 3200,
-          endFilter: 180,
-          q: 2.5,
-          vol: i === 0 ? 0.06 : 0.04,
-          attack: 0.01,
-          hold: 0.15,
-          release: 1.1,
-          pan: i === 0 ? 0 : i % 2 === 0 ? -0.4 : 0.4,
-          when: t + 0.02,
-        }),
-      );
+    // A spare is a small, high tap. The last ball gets a single low, spatial impact.
+    events.on('ballLost', ({ x, remaining }) => {
+      const spare = remaining > 0;
+      if (!this.gate(spare ? 'spare' : 'lastBall', 0.08)) return;
+      const pan = panOf(x);
+      if (spare) {
+        audio.tone({ freq: 660, endFreq: 330, type: 'triangle', dur: 0.14, vol: 0.1, pan });
+        return;
+      }
+      audio.tone({ freq: 220, endFreq: 74, type: 'triangle', dur: 0.26, vol: 0.27, pan });
+      audio.noise({ dur: 0.12, vol: 0.12, filter: 2600, endFilter: 420, pan });
     });
 
-    // ...and the new ball appearing on the paddle: a soft rush of air and three quick rising glass notes (E6, G6, C7).
+    events.on('lifeLost', ({ lives }) => {
+      if (!this.enabled) return;
+      audio.duckMusic(0.2, lossTime(lives === 1 ? 1.58 : 1.37));
+      audio.sample('rewardThud', { vol: 0.36, rate: 0.8, dur: 0.3, fadeOut: 0.19 });
+      this.lossTune(music);
+    });
+
     events.on('ballRespawned', ({ x }) => {
       if (!this.enabled) return;
-      const t = audio.context?.currentTime ?? 0;
-      const pan = panOf(x);
-      audio.noise({ dur: 0.35, vol: 0.06, filterType: 'highpass', filter: 2500, pan });
-      [1318.5, 1568, 2093].forEach((freq, i) => {
-        audio.tone({ freq, dur: 0.35, vol: 0.07, type: 'triangle', when: t + i * 0.06, pan });
-        audio.tone({ freq: freq * 2, dur: 0.15, vol: 0.02, when: t + i * 0.06, pan });
+      audio.swell({
+        source: 'sine',
+        freq: 659.3,
+        filter: 2000,
+        vol: 0.065,
+        attack: 0.024,
+        hold: 0.02,
+        release: 0.74,
+        pan: panOf(x),
       });
     });
 
     events.on('gameOver', () => {
       if (!this.enabled) return;
-      const t = (audio.context?.currentTime ?? 0) + 0.5;
-      [7, 3, 0, -5].forEach((s, i) =>
-        audio.tone({ freq: 220 * Math.pow(2, s / 12), dur: 0.5, vol: 0.2, type: 'triangle', when: t + i * 0.28 }),
-      );
+      // No new ball to answer the low E. Close the phrase on a low A instead.
+      const { start, step } = lossTiming(music);
+      this.glass(220, 0.12, start + 11 * step, 0);
+      audio.swell({
+        source: 'triangle',
+        freq: 110,
+        filter: 490,
+        vol: 0.15,
+        attack: 0.045,
+        hold: 0.14,
+        release: lossTime(1.65),
+        when: start + 11 * step,
+      });
     });
 
     events.on('levelCleared', () => {
       if (!this.enabled) return;
-      const t = audio.context?.currentTime ?? 0;
+      const t = Math.max(audio.context?.currentTime ?? 0, this.payoutFreeAt);
       [0, 4, 7, 12, 16, 19, 24].forEach((s, i) =>
         audio.tone({
           freq: 330 * Math.pow(2, s / 12),
@@ -627,6 +645,78 @@ export class AudioDirector {
 
   uiClick(): void {
     this.audio.tone({ freq: 660, endFreq: 880, dur: 0.07, vol: 0.12, type: 'triangle' });
+  }
+
+  /** Glass over a slowly closing minor chord. The next serve answers the last note an octave up. */
+  private lossTune(music: Music): void {
+    const { start, step } = lossTiming(music);
+    for (const { freq, offset, vol, pan, length } of LOSS_MELODY) {
+      const when = start + offset * step;
+      const duration = lossTime(length);
+      this.audio.swell({
+        source: 'triangle',
+        freq,
+        filter: freq * 3.2,
+        endFilter: freq * 0.8,
+        attack: 0.019,
+        hold: duration * 0.07,
+        release: duration * 0.93,
+        vol,
+        pan,
+        when,
+      });
+      this.audio.tone({ freq: freq * 2.01, dur: 0.34, vol: vol * 0.19, when, pan: -pan });
+      // A quiet, slightly detuned reflection on the other side of the stereo field.
+      this.audio.swell({
+        source: 'sine',
+        freq: freq * 0.996,
+        filter: freq * 3,
+        attack: 0.085,
+        hold: 0,
+        release: duration * 1.16,
+        vol: vol * 0.32,
+        pan: -pan,
+        when: when + 0.024,
+      });
+    }
+    const land = start + LOSS_MELODY[3].offset * step;
+    this.audio.swell({
+      source: 'triangle',
+      freq: 220,
+      filter: 840,
+      vol: 0.11,
+      attack: 0.095,
+      hold: lossTime(0.2),
+      release: lossTime(1.6),
+      when: start,
+    });
+    this.audio.swell({
+      source: 'triangle',
+      freq: 261.63,
+      filter: 900,
+      vol: 0.08,
+      attack: 0.12,
+      hold: lossTime(0.13),
+      release: lossTime(1.62),
+      pan: 0.29,
+      when: start + step,
+    });
+    this.audio.swell({
+      source: 'sine',
+      freq: 110,
+      filter: 500,
+      vol: 0.135,
+      attack: 0.06,
+      hold: lossTime(0.23),
+      release: lossTime(1.82),
+      when: land,
+    });
+  }
+
+  /** Short glass mallet with a slightly sharp, fast-decaying upper partial. */
+  private glass(freq: number, vol: number, when: number, pan: number): void {
+    this.audio.tone({ freq, dur: 0.34, vol, when, pan });
+    this.audio.tone({ freq: freq * 2.01, dur: 0.095, vol: vol * 0.32, when, pan });
   }
 
   private brickStruck(x: number): void {

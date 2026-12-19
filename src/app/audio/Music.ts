@@ -867,6 +867,18 @@ export class Music {
     this.targetIntensity = Math.max(0, Math.min(1, value));
   }
 
+  private get stepDuration(): number {
+    return 60 / TRACKS[this.currentTrack].tempo[this.mode] / 4;
+  }
+
+  /** First sixteenth after the requested delay. Work back from the end of the look-ahead window. */
+  cueTiming(delay: number): { start: number; step: number } {
+    const earliest = (this.audio.context?.currentTime ?? 0) + delay;
+    const step = this.stepDuration;
+    const stepsBack = Math.max(0, Math.floor((this.nextTime - earliest) / step));
+    return { start: Math.max(earliest, this.nextTime - stepsBack * step), step };
+  }
+
   /** Call once per frame; schedules any steps that fall inside the look-ahead window. */
   update(): void {
     const ctx = this.audio.context;
@@ -874,7 +886,7 @@ export class Music {
     const now = ctx.currentTime;
     if (this.nextTime < now - 0.2) this.nextTime = now + 0.06; // resync after a stall
     const track = TRACKS[this.currentTrack];
-    const stepDur = 60 / track.tempo[this.mode] / 4;
+    const stepDur = this.stepDuration;
     while (this.nextTime < now + LOOKAHEAD) {
       this.intensity += (this.targetIntensity - this.intensity) * 0.1;
       track.schedule({

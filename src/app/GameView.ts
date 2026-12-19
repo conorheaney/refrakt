@@ -48,9 +48,6 @@ const CELEBRATE_HUES: readonly number[] = [0.07, 0.6, 0.93];
  * frame (with interpolation) and turns simulation events into VFX. It never
  * mutates the World.
  */
-/** Bricks a lost combo had broken for its shattering to be at its heaviest. */
-const COMBO_HEAVY = 12;
-
 export class GameView {
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
@@ -90,8 +87,6 @@ export class GameView {
   private readonly tmp = new THREE.Color();
   private readonly white = new THREE.Color(1, 1, 1);
   private readonly spark = new THREE.Color(1, 0.62, 0.25);
-  private readonly red = new THREE.Color(0xff3040);
-  private readonly chromeShard = new THREE.Color(0.75, 0.78, 0.82);
   private readonly ballLightFire = new THREE.Color(0xff7a2a);
   private clock = 0;
   private celebrate = 0;
@@ -229,7 +224,13 @@ export class GameView {
   get comboCalloutAt(): { x: number; y: number } {
     const { left, right, top } = this.world.boundary.bounds;
     const floor = this.world.shieldY;
-    return { x: (left + right) / 2, y: floor + (top - floor) * 0.74 };
+    const x = (left + right) / 2;
+    const height = top - floor;
+    const y = floor + height * 0.74;
+    // If the ball is under the lettering at the freeze, move the callout to the other side of it.
+    const ball = this.world.balls.items.find((b) => b.active && Math.abs(b.x - x) < 7 && Math.abs(b.y - y) < 2.5);
+    if (!ball) return { x, y };
+    return { x, y: floor + height * (ball.y > y ? 0.57 : 0.88) };
   }
 
   private impact(trauma: number): void {
@@ -351,24 +352,12 @@ export class GameView {
       this.combo.complete(at.x, at.y, bricks);
     });
 
-    // Each brick broken during it: a small gold flash and a few sparks off the brick.
-    ev.on('comboHit', ({ x, y }) => {
-      tmp.set(0xffc93b);
-      this.flashes.spawn(x, y, 1.4, 0.25, 0.7);
-      p.burst(x, y, tmp, 10, 6, 0.3, 0.5, 0.9);
-    });
+    ev.on('comboHit', ({ x, y, bricks }) => this.combo.hit(x, y, bricks));
 
-    // Lost with the last ball: gold shards breaking off where the paddle is, a cold ring, and a kick, heavier the
-    // more bricks it had broken.
-    ev.on('comboEnded', ({ bricks }) => {
-      const x = world.paddle.x;
-      const y = world.paddle.y + 1.2;
-      const weight = Math.min(1, bricks / COMBO_HEAVY);
-      tmp.set(0xffc93b);
-      this.debris.spawn(x, y, tmp, 8 + Math.round(10 * weight), 7, 1.2, 0.4, 0, 1, 0.8);
-      this.shockwaves.spawn(x, y, tmp.set(0x8fb6d8), 2.6 + 1.6 * weight, 0.6);
-      p.burst(x, y, tmp, 14, 6, 0.35, 0.6, 0.9);
-      this.impact(0.16 + 0.12 * weight);
+    // Let the gold from the combo fall away at exactly the point the ball went out.
+    ev.on('comboEnded', ({ x, bricks }) => {
+      if (world.demo || reducedMotion()) return;
+      this.debris.spawn(x, world.shieldY + 0.6, tmp.set(0xffc93b), 5 + Math.min(bricks, 7), 5, 0.45, 0.2, 0, 1, 0.7);
     });
 
     ev.on('ballsSplit', ({ x, y }) => {
@@ -376,17 +365,13 @@ export class GameView {
       p.burst(x, y, tmp.setHSL(0.6, 0.6, 0.65), 8, 7, 0.35, 0.5, 0.9);
     });
 
-    ev.on('ballLost', ({ x }) => {
+    ev.on('ballLost', ({ x, remaining }) => {
       this.lastLostX = x;
-      p.burst(x, world.shieldY + 0.2, this.white, 8, 4, 0.35, 0.5, 0.8);
+      if (remaining > 0) this.loss.spare(x, world.shieldY + 0.2);
     });
 
-    // A life lost: light erupts where the last ball went out and the screen dims (LossFx), and the paddle takes the
-    // hit, throwing chrome. The new ball arrives in a flash of white.
     ev.on('lifeLost', () => {
       if (!world.demo) this.loss.lost(this.lastLostX, world.shieldY + 0.2);
-      p.burst(world.paddle.x, world.paddle.y, this.red, 20, 8, 0.45, 0.8, 1);
-      this.debris.spawn(world.paddle.x, world.paddle.y, this.chromeShard, 8, 6, world.paddle.width / 2, 0.3, 0, 1);
     });
     ev.on('ballRespawned', ({ x, y }) => {
       if (!world.demo) this.loss.respawned(x, y);
@@ -442,7 +427,8 @@ export class GameView {
     const world = this.world;
     this.clock += realDt;
 
-    this.bricks.update(world);
+    this.loss.update(fxDt, realDt, world);
+    this.bricks.update(world, this.loss.dim);
     this.balls.update(world, alpha, simDt, this.particles, fxDt);
     this.paddle.update(world, alpha, realDt);
     this.drops.update(world, alpha);
@@ -452,8 +438,7 @@ export class GameView {
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
-    this.combo.update(fxDt);
-    this.loss.update(fxDt, realDt);
+    this.combo.update(fxDt, fxDt > 0 ? realDt : 0);
 
     // Level-clear: a few slow, soft confetti puffs (no flashes).
     if (this.celebrate > 0) {
