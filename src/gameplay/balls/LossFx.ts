@@ -1,14 +1,14 @@
 import * as THREE from 'three';
+import type { FrameTime } from '../../engine/core/Time';
 import { reducedMotion } from '../../engine/reducedMotion';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import { BALL, lossTime, PADDLE } from '../config';
+import { LIFE_LOST } from '../moments';
 import type { World } from '../World';
 import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
 import { LightRays } from '../entities/LightRays';
 
-const DIM_IN = lossTime(0.42);
-const RELIGHT = lossTime(0.46);
-const FORM_BALL = lossTime(0.42);
+const { dimIn: DIM_IN, relight: RELIGHT, formBall: FORM_BALL } = LIFE_LOST;
 
 /**
  * The last ball takes the light with it. A silver edge lingers while the wall goes dark,
@@ -65,12 +65,9 @@ export class LossFx {
     this.particles.burst(x, y, this.cool, 22, 6, 0.3, 0.5, 1.2);
   }
 
-  /**
-   * @param fxDt   time for the effects
-   * @param realDt wall-clock time, for the screen's dimming
-   */
-  update(fxDt: number, realDt: number, world: World): void {
-    this.rays.update(fxDt);
+  /** The rays on the effects' clock; the screen's dimming at its own pace, on present time, through slow motion. */
+  update(time: FrameTime, world: World): void {
+    this.rays.update(time.fx);
     // Follow the moving paddle as a new ball forms. The respawn clock slows with play.
     const { paddle, respawnRemaining } = world;
     if (!world.demo && respawnRemaining > 0 && respawnRemaining < FORM_BALL && !reducedMotion()) {
@@ -84,9 +81,9 @@ export class LossFx {
       }
     }
     if (this.dimAge === Infinity) return;
-    if (fxDt > 0) this.dimAge += realDt;
+    this.dimAge += time.present;
     // Follow the serve clock back to full brightness, even if a hit-stop extended the loss.
-    const remaining = world.phase === 'over' ? lossTime(1.4) - this.dimAge : respawnRemaining;
+    const remaining = world.phase === 'over' ? LIFE_LOST.gameOverRelight - this.dimAge : respawnRemaining;
     const k = Math.max(0, Math.min(1, this.dimAge / DIM_IN, remaining / RELIGHT));
     this.dim = (reducedMotion() ? 0.52 : 1) * k * k * (3 - 2 * k);
     if (remaining <= 0) this.dimAge = Infinity;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BALL, COMBO, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
+import { COMBO_START } from '../moments';
 import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
 import { reducedMotion } from '../../engine/reducedMotion';
@@ -237,8 +238,8 @@ const COMBO_RING_HALF = BALL.radius * 0.13;
 /** Seconds left at which the ring starts to warm and pulse. */
 const COMBO_RING_WARN = 3;
 /** As a combo starts its ring closes in on the ball from this many times its size, over this many seconds. */
-const COMBO_RING_FROM = 7;
-const COMBO_RING_CLOSE = 0.45;
+const COMBO_RING_FROM: number = COMBO_START.ring.from;
+const COMBO_RING_CLOSE: number = COMBO_START.ring.close;
 
 export class BallsView {
   /** Interpolated position of the lowest ball, used for lighting and camera focus. */

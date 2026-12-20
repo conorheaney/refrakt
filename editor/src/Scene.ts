@@ -4,6 +4,7 @@ import { Campaign } from '../../src/content/campaign';
 import { authoredEntry, type AuthoredWorld } from '../../src/content/authoredWorlds';
 import { GameView } from '../../src/app/GameView';
 import { Renderer } from '../../src/engine/render/Renderer';
+import { frameTime } from '../../src/engine/core/Time';
 import { World } from '../../src/gameplay/World';
 import type { Point } from '../../src/gameplay/arena/playAreas';
 import { STAGE_ASPECT, STAGE_MIN_ASPECT } from '../../src/engine/Stage';
@@ -95,7 +96,7 @@ export class EditorScene {
     for (const snake of this.world.snakes.items) snake.presence = snake.pPresence = 1;
     this.world.time = 10;
     this.view.rig.update(100);
-    this.view.update(0, 0, 1);
+    this.view.update(frameTime(0, 0), 1);
     this.renderer.render(0.1);
     this.view.rig.camera.updateMatrixWorld();
     this.onLayout();

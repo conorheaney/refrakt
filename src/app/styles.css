@@ -250,7 +250,7 @@ body {
 /* A combo's bonus landing: the score kicks, flashes gold and throws a ring. */
 .readout.score.hit b,
 .readout.score.hit b.bump {
-  animation: hud-hit 0.55s cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: hud-hit var(--score-hit) cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 @keyframes hud-hit {
   0% {

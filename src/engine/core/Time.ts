@@ -107,3 +107,24 @@ export class TimeFx {
     return realDt * this.current;
   }
 }
+
+/**
+ * One frame's time on each of the game's clocks, in seconds. Which part of a moment runs on which clock is set out in
+ * gameplay/moments.ts.
+ */
+export interface FrameTime {
+  /** Wall-clock time. */
+  readonly real: number;
+  /** The game's time: slowed by slow motion, stopped by a hit-stop, and 0 while play is not stepped (a pause). */
+  readonly sim: number;
+  /** The effects' time: the game's, except that it runs on through a hit-stop so a frozen moment still moves. */
+  readonly fx: number;
+  /** Wall-clock time while the effects run, 0 while they are held: for an effect that keeps its own pace in slow motion. */
+  readonly present: number;
+}
+
+/** The frame's clocks from wall-clock and game time; `frozen`: a hit-stop holds the game. */
+export function frameTime(real: number, sim: number, frozen = false): FrameTime {
+  const fx = frozen ? real : sim;
+  return { real, sim, fx, present: fx > 0 ? real : 0 };
+}

@@ -125,16 +125,6 @@ export const COMBO = {
   countdown: 5,
 } as const;
 
-/** Seconds a combo's payout counts up for before it lands: its number, light and sound share it. */
-export const COMBO_COUNT_UP = 0.34;
-
-/** Seconds to read the missed payout before it shatters, and total time including the falling glass. */
-export const COMBO_SHATTER_AT = lossTime(0.56);
-export const COMBO_DROP_TIME = lossTime(1.24);
-
-/** Seconds play holds still as a combo starts, for the player to find the ball; it then eases back up to speed. */
-export const COMBO_START_HOLD = 0.5;
-
 /**
  * What clearing a level pays (gameplay/scoring.ts): per breakable brick, so it keeps pace with what they score, plus
  * a time bonus for every second under a flat baseline. The same in every world.

@@ -1,5 +1,7 @@
+import { COMBO_PAYOUT } from '../gameplay/moments';
+
 /** Seconds a bonus takes to fly from where it was read up to the HUD's score. */
-export const FLIGHT_TIME = 0.42;
+export const FLIGHT_TIME: number = COMBO_PAYOUT.flight;
 
 /** Bonus points on their way to the HUD's score: read where they appeared for `hold` seconds, then flying up. */
 export interface ScoreFlight {

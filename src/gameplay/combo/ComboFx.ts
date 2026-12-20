@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import type { FrameTime } from '../../engine/core/Time';
 import { reducedMotion } from '../../engine/reducedMotion';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
-import { COMBO_COUNT_UP, COMBO_START_HOLD } from '../config';
+import { COMBO_PAYOUT, COMBO_START } from '../moments';
 import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
 import { LightRays } from '../entities/LightRays';
 
@@ -42,7 +43,7 @@ export class ComboFx {
     // A horizontal glint as the targeting ring seats on the ball and play resumes.
     if (!reducedMotion()) {
       for (const angle of [0, Math.PI])
-        this.rays.add(x, y, angle, 0, 9, 0.32, this.pale, 0.33, COMBO_START_HOLD - 0.08);
+        this.rays.add(x, y, angle, 0, 9, 0.32, this.pale, 0.33, COMBO_START.hold - COMBO_START.raysLead);
     }
     this.flashes.spawn(x, y, 5, 0.4, 0.7);
     this.particles.burst(x, y, this.gold, 70, 17, 0.4, 0.95, 1.6);
@@ -68,10 +69,10 @@ export class ComboFx {
   }
 
   /** Rays follow the scene. The payout follows the HUD clock even in slow motion. */
-  update(fxDt: number, hudDt: number): void {
+  update(time: Pick<FrameTime, 'fx' | 'present'>): void {
     const pay = this.payout;
-    if (pay) pay.age += hudDt;
-    if (pay && pay.age >= COMBO_COUNT_UP) {
+    if (pay) pay.age += time.present;
+    if (pay && pay.age >= COMBO_PAYOUT.countUp) {
       this.payout = null;
       const { x, y, size } = pay;
       this.wheel(x, y, 16, 11, 0.9);
@@ -81,11 +82,11 @@ export class ComboFx {
       this.particles.burst(x, y, this.mint, Math.round(30 * size), 10, 0.35, 0.8, 1.5);
       this.impact(0.12 + 0.1 * size);
     }
-    this.rays.update(fxDt);
+    this.rays.update(time.fx);
     // Wind the streaks into the number while it counts, before the outward burst on the final tick.
     if (!this.payout || reducedMotion()) return;
     const { x, y, age } = this.payout;
-    const k = age / COMBO_COUNT_UP;
+    const k = age / COMBO_PAYOUT.countUp;
     for (let i = 0; i < INWARD_RAYS; i++) {
       const a = (i * Math.PI * 2) / INWARD_RAYS + k * 0.45;
       const r = HUB + (1 - k * k) * (i % 2 ? 4 : 7);

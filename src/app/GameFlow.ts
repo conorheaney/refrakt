@@ -1,11 +1,12 @@
-import { COMBO_COUNT_UP, COMBO_DROP_TIME, COMBO_START_HOLD, lossTime, REFRAKT, SIM } from '../gameplay/config';
+import { REFRAKT, SIM } from '../gameplay/config';
+import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START } from '../gameplay/moments';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
 import type { MusicTrackId } from '../content/musicTracks';
 import { levelNumber, STAGES_PER_WORLD } from '../content/worlds';
 import { StateMachine } from '../engine/core/StateMachine';
-import { FixedStepper, TimeFx } from '../engine/core/Time';
+import { FixedStepper, frameTime, TimeFx, type FrameTime } from '../engine/core/Time';
 import type { World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
 import type { MusicMode } from './audio/Music';
@@ -20,8 +21,8 @@ export type GameState = 'menu' | 'loadout' | 'playing' | 'paused' | 'transition'
 export interface FlowView {
   /** How strongly effects play: subdued in the menu's attract mode, full in a run. */
   intensity: number;
-  /** Advances the view: `alpha` interpolates between steps; `effectsDt` keeps effects moving during a hit-stop. */
-  update(realDt: number, simDt: number, alpha: number, effectsDt?: number): void;
+  /** Advances the view by this frame's clocks; `alpha` interpolates between simulation steps. */
+  update(time: FrameTime, alpha: number): void;
   /** The field X under a pointer position (normalised device coordinates), or null off the play plane. */
   pointerToFieldX(ndcX: number, ndcY: number): number | null;
   /** Where a field point appears on screen (normalised device coordinates), for popups. */
@@ -101,10 +102,6 @@ const TRANSITION_TIME = 1.5;
 const COMBO_GOLD = 0xffd25a;
 /** Seconds the autopilot leaves a finished rewards count up before moving on. */
 const AUTOPILOT_REWARDS_WAIT = 1.2;
-/** Seconds play holds still as a combo's payout lands (COMBO_COUNT_UP after it is paid): the hit's one frozen beat. */
-const PAYOUT_IMPACT = 0.07;
-/** Losing a life: how slow play runs, and for how long (seconds), as the ball goes and the screen dims. */
-const LIFE_LOST_SLOW = { scale: 0.3, seconds: lossTime(0.55) } as const;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
 function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): number | null {
@@ -291,7 +288,7 @@ export class GameFlow {
     }
     this.comboHits.length = 0;
     // During a hit-stop the effects keep moving on real time; only the game itself holds still.
-    this.view.update(realDt, simDt, this.alpha, this.timeFx.frozen ? realDt : simDt);
+    this.view.update(frameTime(realDt, simDt, this.timeFx.frozen), this.alpha);
   }
 
   private readonly tick = (step: number): void => {
@@ -358,7 +355,7 @@ export class GameFlow {
         ui.openLoadout(world.levelIndex, this.lastLoadout ?? []);
       },
       update: (dt) => {
-        view.update(dt, 0, this.alpha);
+        view.update(frameTime(dt, 0), this.alpha);
         this.updateHud(dt);
       },
     });
@@ -383,7 +380,7 @@ export class GameFlow {
         audio.setPaused(true);
       },
       exit: () => audio.setPaused(false),
-      update: (dt) => view.update(dt, 0, this.alpha),
+      update: (dt) => view.update(frameTime(dt, 0), this.alpha),
     });
 
     fsm.register('transition', {
@@ -579,8 +576,8 @@ export class GameFlow {
     ev.on('comboStarted', ({ multiplier }) => {
       if (world.demo) return;
       // A beat for the player to find the ball (BallsView closes its ring in on it), then play eases back in.
-      this.timeFx.hitStop(COMBO_START_HOLD);
-      this.timeFx.slowMo(0.45, 0.3);
+      this.timeFx.hitStop(COMBO_START.hold);
+      this.timeFx.slowMo(COMBO_START.slowMo.scale, COMBO_START.slowMo.seconds);
       const at = this.comboCalloutAt();
       ui.comboStarted(multiplier, at.x, at.y);
     });
@@ -596,7 +593,7 @@ export class GameFlow {
     });
     ev.on('comboCompleted', ({ bonus }) => {
       if (world.demo) return;
-      this.timeFx.hitStop(PAYOUT_IMPACT, COMBO_COUNT_UP);
+      this.timeFx.hitStop(COMBO_PAYOUT.impact, COMBO_PAYOUT.countUp);
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, at.x, at.y);
     });
@@ -605,8 +602,8 @@ export class GameFlow {
     });
     ev.on('lifeLost', ({ lives }) => {
       if (world.demo) return;
-      this.timeFx.slowMo(LIFE_LOST_SLOW.scale, LIFE_LOST_SLOW.seconds);
-      if (lives === 0 && missedPoints > 0) this.resultDelay = COMBO_DROP_TIME;
+      this.timeFx.slowMo(LIFE_LOST.slowMo.scale, LIFE_LOST.slowMo.seconds);
+      if (lives === 0 && missedPoints > 0) this.resultDelay = COMBO_LOSS.drop;
       ui.lifeLost(missedPoints);
       missedPoints = 0;
     });
@@ -621,7 +618,7 @@ export class GameFlow {
       // The moment the prism breaks, everything holds still while its light show plays out; then play eases
       // back in from slow motion.
       this.timeFx.hitStop(REFRAKT.freeze);
-      this.timeFx.slowMo(0.45, 0.5);
+      this.timeFx.slowMo(REFRAKT_START.slowMo.scale, REFRAKT_START.slowMo.seconds);
       const { left, right, top } = world.boundary.bounds;
       const at = this.view.project((left + right) / 2, (top + world.shieldY) / 2);
       this.ui.popup('REFRAKT', at.x, at.y, 0xffffff, 'grand');

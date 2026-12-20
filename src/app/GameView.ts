@@ -4,6 +4,7 @@ import { DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
 import { damp, lerp } from '../engine/core/math';
+import type { FrameTime } from '../engine/core/Time';
 import { PowerUpKind } from '../gameplay/types';
 import type { World } from '../gameplay/World';
 import { STAGE_ASPECT } from '../engine/Stage';
@@ -417,17 +418,16 @@ export class GameView {
   }
 
   /**
-   * @param realDt wall-clock frame time (camera, UI-ish motion)
-   * @param simDt  simulation time elapsed this frame (0 while paused / in hit-stop)
-   * @param fxDt   time for the effects (sparks, rings, flashes, shards, Refrakt's light): simulation time,
-   *               except during a hit-stop, when they play on while the game holds still
-   * @param alpha  interpolation factor between the last two simulation steps
+   * @param time  this frame on each clock: wall-clock (camera, UI-ish motion), the game's, and the effects' (sparks,
+   *              rings, flashes, shards, Refrakt's light), which play on through a hit-stop
+   * @param alpha interpolation factor between the last two simulation steps
    */
-  update(realDt: number, simDt: number, alpha: number, fxDt = simDt): void {
+  update(time: FrameTime, alpha: number): void {
     const world = this.world;
+    const { real: realDt, sim: simDt, fx: fxDt } = time;
     this.clock += realDt;
 
-    this.loss.update(fxDt, realDt, world);
+    this.loss.update(time, world);
     this.bricks.update(world, this.loss.dim);
     this.balls.update(world, alpha, simDt, this.particles, fxDt);
     this.paddle.update(world, alpha, realDt);
@@ -438,7 +438,7 @@ export class GameView {
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
-    this.combo.update(fxDt, fxDt > 0 ? realDt : 0);
+    this.combo.update(time);
 
     // Level-clear: a few slow, soft confetti puffs (no flashes).
     if (this.celebrate > 0) {

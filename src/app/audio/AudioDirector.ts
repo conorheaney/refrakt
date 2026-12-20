@@ -1,4 +1,5 @@
-import { COMBO_COUNT_UP, COMBO_SHATTER_AT, COMBO_START_HOLD, FIELD, lossTime, POWER_WARN } from '../../gameplay/config';
+import { FIELD, lossTime, POWER_WARN } from '../../gameplay/config';
+import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START } from '../../gameplay/moments';
 import type { EventBus } from '../../engine/core/EventBus';
 import type { GameEvents } from '../../gameplay/events';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
@@ -45,7 +46,7 @@ function panOf(x: number): number {
 }
 
 /** Seconds the combo's brass stab waits after its thud, for the hit to be heard on its own first. */
-const STAB_DELAY = 0.08;
+const STAB_DELAY = COMBO_START.stab;
 
 /**
  * The announcer's lines: how loud, how long after the sound they are over (seconds; the combo's waits for its stab
@@ -171,7 +172,7 @@ export class AudioDirector {
       });
       // The glass pickup follows the closing ring back into play.
       [440, 659.3, 880].forEach((freq, i) =>
-        this.glass(freq, 0.13, t + COMBO_START_HOLD - (2 - i) * 0.07, panOf(x) * (1 - i / 2)),
+        this.glass(freq, 0.13, t + COMBO_START.hold - (2 - i) * COMBO_START.glassStep, panOf(x) * (1 - i / 2)),
       );
     });
 
@@ -197,15 +198,15 @@ export class AudioDirector {
     events.on('comboCompleted', ({ bricks }) => {
       if (!this.enabled) return;
       const t = audio.context?.currentTime ?? 0;
-      const land = t + COMBO_COUNT_UP;
+      const land = t + COMBO_PAYOUT.countUp;
       this.payoutFreeAt = land + 0.24;
       const size = 0.6 + 0.4 * Math.min(1, bricks / 12);
-      audio.duckMusic(0.45, COMBO_COUNT_UP + 1.2);
-      audio.muffleMusic(450, COMBO_COUNT_UP, 0.15);
+      audio.duckMusic(0.45, COMBO_PAYOUT.countUp + 1.2);
+      audio.muffleMusic(450, COMBO_PAYOUT.countUp, 0.15);
       const ticks = 4 + Math.min(5, Math.floor(bricks / 2));
       for (let i = 0; i < ticks; i++) {
         const k = i / ticks;
-        const when = t + COMBO_COUNT_UP * (1 - (1 - k) ** 1.4);
+        const when = t + COMBO_PAYOUT.countUp * (1 - (1 - k) ** 1.4);
         const pan = (i % 2 ? 0.55 : -0.55) * (1 - k);
         if (!audio.sample('rewardTick', { vol: 0.27, rate: majorNote(i, 1), when, pan }))
           audio.tone({ freq: majorNote(i, 440), dur: 0.15, vol: 0.09, when, pan });
@@ -239,7 +240,7 @@ export class AudioDirector {
       for (const { freq, offset } of LOSS_MELODY.slice(0, 2)) {
         this.glass(freq * 2, offset === 0 ? 0.075 : 0.06, start + offset * step, panOf(x));
       }
-      const when = (audio.context?.currentTime ?? 0) + COMBO_SHATTER_AT;
+      const when = (audio.context?.currentTime ?? 0) + COMBO_LOSS.shatterAt;
       audio.sample('refraktShatter', { when, vol: 0.22, rate: 0.86, dur: lossTime(0.57), fadeOut: lossTime(0.32) });
     });
 

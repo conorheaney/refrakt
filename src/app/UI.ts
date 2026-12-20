@@ -1,12 +1,5 @@
-import {
-  COMBO,
-  COMBO_COUNT_UP,
-  COMBO_DROP_TIME,
-  COMBO_SHATTER_AT,
-  LOADOUT_SIZE,
-  lossTime,
-  PLAYER,
-} from '../gameplay/config';
+import { COMBO, LOADOUT_SIZE, lossTime, PLAYER } from '../gameplay/config';
+import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST } from '../gameplay/moments';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { levelNumber } from '../content/worlds';
 import { clock } from './clock';
@@ -388,21 +381,18 @@ function hexCss(hex: number): string {
 
 /** Seconds for the callouts' unseen first run. */
 const PREWARM_TIME = 1.2;
-/** Seconds a combo's payout can be read in its callout before flying up to the score. */
-const PAYOUT_READ = 1.1;
+// The combo's moments, as gameplay/moments.ts times them.
+const { countUp: COMBO_COUNT_UP, read: PAYOUT_READ, punch: PUNCH_TIME, scoreHit: SCORE_HIT_TIME } = COMBO_PAYOUT;
+const { shatterAt: COMBO_SHATTER_AT, drop: COMBO_DROP_TIME } = COMBO_LOSS;
 /**
  * The combo's callout on its banner (UI.drawCall), starting or paying out: seconds to slam in as the banner wipes
  * open, then until it starts to go and until it is gone. The payout goes as its number flies up to the score.
  */
-const CALL_IN = 0.15;
+const CALL_IN = COMBO_START.callIn;
 const CALL_TIMES = {
-  start: { hold: 1, end: 1.2 },
-  pay: { hold: PAYOUT_READ, end: PAYOUT_READ + 0.2 },
+  start: { hold: COMBO_START.callHold, end: COMBO_START.callEnd },
+  pay: { hold: PAYOUT_READ, end: PAYOUT_READ + COMBO_PAYOUT.callFade },
 } as const;
-/** Seconds the payout's number punches in for as it lands (COMBO_COUNT_UP). */
-const PUNCH_TIME = 0.5;
-/** The score's kick as a bonus lands (hud-hit in styles.css). */
-const SCORE_HIT_TIME = 0.55;
 /** Copies trailing a flying bonus: how far behind each is (share of the flight) and how solid. */
 const FLIGHT_TRAIL: readonly { readonly lag: number; readonly opacity: number }[] = [
   { lag: 0, opacity: 1 },
@@ -551,8 +541,10 @@ export class UI {
     private readonly callbacks: UiCallbacks,
   ) {
     root.innerHTML = TEMPLATE;
-    root.style.setProperty('--life-drain', `${lossTime(0.7)}s`);
-    root.style.setProperty('--combo-break', `${lossTime(0.42)}s`);
+    // The stylesheet's share of the moments' timing.
+    root.style.setProperty('--life-drain', `${LIFE_LOST.slotDrain}s`);
+    root.style.setProperty('--combo-break', `${COMBO_LOSS.slotsDrain}s`);
+    root.style.setProperty('--score-hit', `${SCORE_HIT_TIME}s`);
     root.querySelectorAll<HTMLElement>('[data-ref]').forEach((el) => this.refs.set(el.dataset.ref ?? '', el));
     root
       .querySelectorAll<HTMLElement>('[data-screen]')
@@ -1179,7 +1171,7 @@ export class UI {
     if (this.dropAge >= COMBO_DROP_TIME) return this.clearLoss();
     const t = Math.max(0, (this.dropAge - COMBO_SHATTER_AT) / (COMBO_DROP_TIME - COMBO_SHATTER_AT));
     const calm = this.shards.length === 0;
-    this.ref('comboLoss').style.opacity = String(Math.min(1, this.dropAge / lossTime(0.14)) * (calm ? 1 - t : 1));
+    this.ref('comboLoss').style.opacity = String(Math.min(1, this.dropAge / COMBO_LOSS.fadeIn) * (calm ? 1 - t : 1));
     if (t === 0 || calm) return;
     const layer = this.ref('shards');
     if (!layer.hasChildNodes()) {

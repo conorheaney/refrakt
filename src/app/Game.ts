@@ -149,7 +149,7 @@ export class Game {
       set intensity(value: number) {
         view.intensity = value;
       },
-      update: (realDt, simDt, alpha, effectsDt) => view.update(realDt, simDt, alpha, effectsDt),
+      update: (time, alpha) => view.update(time, alpha),
       pointerToFieldX: (ndcX, ndcY) => view.rig.pointerToFieldX(ndcX, ndcY),
       project: (x, y) => {
         view.rig.project(x, y, ndc);

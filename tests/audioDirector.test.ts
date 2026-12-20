@@ -4,7 +4,8 @@ import { Music } from '../src/app/audio/Music';
 import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { EventBus } from '../src/engine/core/EventBus';
 import type { GameEvents } from '../src/gameplay/events';
-import { COMBO_SHATTER_AT, lossTime } from '../src/gameplay/config';
+import { lossTime } from '../src/gameplay/config';
+import { COMBO_LOSS } from '../src/gameplay/moments';
 import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 import { BrickKind, PowerUpKind, type Brick } from '../src/gameplay/types';
 import { FakeAudio } from './support/fakeAudio';
@@ -148,7 +149,7 @@ describe('AudioDirector', () => {
     expect(audio.tones[0]).toBeCloseTo(lead[0].freq! * 2, 0);
     expect(audio.tones[2]).toBeCloseTo(lead[1].freq! * 2, 0);
     expect(audio.samples).toEqual(['refraktShatter', 'rewardThud']);
-    expect(audio.sampleOptions[0].when).toBeCloseTo(COMBO_SHATTER_AT);
+    expect(audio.sampleOptions[0].when).toBeCloseTo(COMBO_LOSS.shatterAt);
   });
 
   it.each([
