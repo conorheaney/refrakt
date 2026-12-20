@@ -11,6 +11,16 @@ import { LightRays } from '../entities/LightRays';
 const { dimIn: DIM_IN, relight: RELIGHT, formBall: FORM_BALL } = LIFE_LOST;
 
 /**
+ * How dark a lost life leaves the screen (0..1), `age` seconds after the loss (present time) with `remaining` seconds
+ * until the new ball serves: down over DIM_IN, held, and back up over the last RELIGHT before the serve, smoothly at
+ * both ends. Reduced motion (`calm`) dims only halfway.
+ */
+export function lossDim(age: number, remaining: number, calm = false): number {
+  const k = Math.max(0, Math.min(1, age / DIM_IN, remaining / RELIGHT));
+  return (calm ? 0.52 : 1) * k * k * (3 - 2 * k);
+}
+
+/**
  * The last ball takes the light with it. A silver edge lingers while the wall goes dark,
  * then the light returns as the new ball forms above the paddle.
  */
@@ -84,8 +94,7 @@ export class LossFx {
     this.dimAge += time.present;
     // Follow the serve clock back to full brightness, even if a hit-stop extended the loss.
     const remaining = world.phase === 'over' ? LIFE_LOST.gameOverRelight - this.dimAge : respawnRemaining;
-    const k = Math.max(0, Math.min(1, this.dimAge / DIM_IN, remaining / RELIGHT));
-    this.dim = (reducedMotion() ? 0.52 : 1) * k * k * (3 - 2 * k);
+    this.dim = lossDim(this.dimAge, remaining, reducedMotion());
     if (remaining <= 0) this.dimAge = Infinity;
   }
 

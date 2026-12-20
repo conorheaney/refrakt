@@ -5,7 +5,7 @@ import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { EventBus } from '../src/engine/core/EventBus';
 import type { GameEvents } from '../src/gameplay/events';
 import { lossTime } from '../src/gameplay/config';
-import { COMBO_LOSS } from '../src/gameplay/moments';
+import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START } from '../src/gameplay/moments';
 import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 import { BrickKind, PowerUpKind, type Brick } from '../src/gameplay/types';
 import { FakeAudio } from './support/fakeAudio';
@@ -217,5 +217,77 @@ describe('AudioDirector', () => {
     director.setPaused(false);
     expect(audio.loops.get('refraktHum')).toBeGreaterThan(0);
     expect(audio.duck).toBe(1);
+  });
+
+  describe("a combo's cues, on its timeline (gameplay/moments.ts)", () => {
+    it('stabs after the impact, and brings the glass in to land as play resumes', () => {
+      const { audio, events } = harness();
+      audio.context.currentTime = 10;
+      events.emit('comboStarted', { multiplier: 1, x: 0, y: 5 });
+      const stab = audio.swells.filter((s) => s.source === 'sawtooth');
+      expect(stab).toHaveLength(12); // six notes, two detuned voices each
+      for (const voice of stab) expect(voice.when).toBeCloseTo(10 + COMBO_START.stab);
+      // The glass pickup: its three notes (each with an upper partial), the last as the hold ends.
+      const glass = audio.toneTimes.filter((when) => when !== undefined) as number[];
+      expect(glass).toHaveLength(6);
+      const { hold, glassStep } = COMBO_START;
+      expect([glass[0], glass[2], glass[4]].map((w) => w - 10)).toEqual([
+        expect.closeTo(hold - 2 * glassStep),
+        expect.closeTo(hold - glassStep),
+        expect.closeTo(hold),
+      ]);
+    });
+
+    it('rolls the payout up to its number and lands with it', () => {
+      const { audio, events } = harness();
+      audio.context.currentTime = 5;
+      events.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 });
+      const at = (name: string) => audio.sampleOptions.filter((_, i) => audio.samples[i] === name).map((o) => o.when!);
+      expect(at('rewardTotal')).toEqual([expect.closeTo(5 + COMBO_PAYOUT.countUp)]);
+      expect(at('rewardThud')).toEqual([expect.closeTo(5 + COMBO_PAYOUT.countUp)]);
+      // The roll's ticks run inside the count, quickening as they go.
+      const ticks = at('rewardTick');
+      expect(ticks).toHaveLength(4 + 3);
+      expect(ticks[0]).toBe(5);
+      expect(ticks.at(-1)!).toBeLessThan(5 + COMBO_PAYOUT.countUp);
+      const gaps = ticks.slice(1).map((w, i) => w - ticks[i]);
+      for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeLessThan(gaps[i - 1]);
+    });
+
+    it('gives a longer combo a longer roll, up to a limit', () => {
+      const ticks = (bricks: number) => {
+        const { audio, events } = harness();
+        events.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks });
+        return audio.samples.filter((name) => name === 'rewardTick').length;
+      };
+      expect(ticks(2)).toBeLessThan(ticks(8));
+      expect(ticks(10)).toBe(9);
+      expect(ticks(40)).toBe(9);
+    });
+
+    it('climbs the countdown, with a second low tap over the last three', () => {
+      const { audio, events } = harness();
+      const bell = (left: number) => {
+        const from = audio.tones.length;
+        audio.context.currentTime += 1;
+        events.emit('comboCountdown', { left });
+        return audio.tones.slice(from);
+      };
+      const five = bell(5);
+      const four = bell(4);
+      const three = bell(3);
+      expect(five).toHaveLength(3); // the bell, its partial and the low tap
+      expect(three).toHaveLength(4);
+      expect(four[0]).toBeGreaterThan(five[0]);
+      expect(three[0]).toBeGreaterThan(four[0]);
+    });
+
+    it('sends a bonus off with a swish and lands it with a ping on a thud', () => {
+      const { audio, director } = harness();
+      director.scoreFlight('launch');
+      expect(audio.samples).toEqual(['rewardRow']);
+      director.scoreFlight('land');
+      expect(audio.samples).toEqual(['rewardRow', 'rewardPing', 'rewardThud']);
+    });
   });
 });
