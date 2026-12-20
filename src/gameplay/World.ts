@@ -45,8 +45,9 @@ export interface StepInput {
  *
  * - Advances only through `step(dt, input)` with a fixed dt, so it is
  *   deterministic for a given seed and input stream.
- * - Owns every entity in preallocated pools; no allocation happens per step
- *   apart from event payloads.
+ * - Owns every entity in preallocated pools, so the game logic creates no objects
+ *   per step beyond event payloads (the engine may still box numbers, a few KB a
+ *   step, which the collector takes in its stride).
  * - Communicates outward exclusively through `events`.
  *
  * World runs the level (loading, the paddle, scoring, lives and the outcome) and coordinates its systems,

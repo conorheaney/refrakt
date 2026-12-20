@@ -1,4 +1,10 @@
+// The overlay's stylesheets, in cascade order: the page and stage, the HUD, its callouts, then the screens.
 import './styles.css';
+import './hud/hud.css';
+import './hud/callouts.css';
+import './screens/screens.css';
+import './screens/loadout.css';
+import './screens/rewards.css';
 import { Game } from './Game';
 import { authoredEntry, readLibrary, validateWorld, type AuthoredWorld } from '../content/authoredWorlds';
 import { Campaign } from '../content/campaign';

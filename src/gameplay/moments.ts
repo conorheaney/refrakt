@@ -50,7 +50,7 @@ export const COMBO_PAYOUT = {
   callFade: 0.2,
   /** Seconds the bonus takes to fly up to the score. */
   flight: 0.42,
-  /** The score's kick as a bonus lands (hud-hit in styles.css, as --score-hit). */
+  /** The score's kick as a bonus lands (hud-hit in app/hud/hud.css, as --score-hit). */
   scoreHit: 0.55,
 } as const;
 
@@ -62,7 +62,7 @@ export const COMBO_LOSS = {
   shatterAt: lossTime(0.56),
   /** ...and its glass has fallen away this long after the ball went. Game over waits for it. */
   drop: lossTime(1.24),
-  /** The combo's slots drain over this long (combo-pip-drain in styles.css, as --combo-break). */
+  /** The combo's slots drain over this long (combo-pip-drain in app/hud/hud.css, as --combo-break). */
   slotsDrain: lossTime(0.42),
 } as const;
 
@@ -83,6 +83,6 @@ export const LIFE_LOST = {
   gameOverRelight: lossTime(1.4),
   /** The new ball forms in a flash of light over the last this-long of the wait for it. */
   formBall: lossTime(0.42),
-  /** The lost life's slot drains over this long (pip-drain in styles.css, as --life-drain). */
+  /** The lost life's slot drains over this long (pip-drain in app/hud/hud.css, as --life-drain). */
   slotDrain: lossTime(0.7),
 } as const;

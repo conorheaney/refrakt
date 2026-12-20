@@ -1,0 +1,398 @@
+/* ------------------------------------------------------- banner / popups */
+
+.banner {
+  position: absolute;
+  top: 35%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.banner.show {
+  animation: banner-in 0.7s ease-out forwards;
+}
+.banner.below-combo {
+  top: 66%;
+}
+.banner h2 {
+  margin: 0;
+  font-size: 104px;
+  line-height: 1.05;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  text-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.2),
+    0 0 40px rgba(255, 190, 130, 0.25);
+}
+.banner p {
+  margin: 14px 0 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  color: rgba(240, 244, 250, 0.82);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+@keyframes banner-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.popups span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 800;
+  font-style: italic;
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  opacity: 0;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+.popups span.show {
+  animation: popup 1.2s ease-out forwards;
+}
+/* What a brick adds to a combo's payout: snaps in where it broke, then rises and goes. */
+.popups span.combo {
+  font-family: var(--display);
+  font-size: 39px;
+  -webkit-text-stroke: 4px #351802;
+  paint-order: stroke fill;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 12px rgba(255, 150, 20, 0.95),
+    0 2px 3px rgba(0, 0, 0, 0.85);
+}
+.popups span.combo.show {
+  animation: popup-combo 0.85s ease-out forwards;
+}
+@keyframes popup-combo {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.35);
+  }
+  30% {
+    transform: translate(-50%, -70%) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -170%) scale(0.9);
+  }
+}
+/* Refrakt's title: big, with the spectrum sweeping through the letters and a white glow behind. */
+.popups span.grand {
+  font-size: 84px;
+  letter-spacing: 0.22em;
+  background: linear-gradient(90deg, #ff4f6d, #ffb02e, #f4ff4a, #3dff9a, #3fa9ff, #b45cff, #ff4f6d);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  text-shadow: none;
+  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 40px rgba(190, 140, 255, 0.6)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.7));
+}
+.popups span.grand.show {
+  /* Gone by the time play resumes (REFRAKT.freeze). Two sweeps outlast the popup: an infinite one kept running on
+   * the hidden, pooled span until it was reused. */
+  animation: popup-grand 1.45s cubic-bezier(0.2, 0.8, 0.2, 1) forwards, spectrum-sweep 0.8s linear 2;
+}
+@keyframes popup-grand {
+  0% {
+    opacity: 0;
+    letter-spacing: 1.2em;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    letter-spacing: 0.22em;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  26% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.4em;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+@keyframes spectrum-sweep {
+  to {
+    background-position: 200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popups span.grand.show {
+    animation: popup-grand 1.45s ease-out forwards;
+  }
+}
+@keyframes popup {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%);
+  }
+  20% {
+    opacity: 0.9;
+    transform: translate(-50%, -60%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -180%);
+  }
+}
+
+/* Mask the composited layer so the browser can paint the callouts without showing them during startup. */
+.warm-up {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, transparent);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------- combo callouts */
+
+/*
+ * The combo starting (one line, COMBO x1) or paying out (COMBO x1 over its points, counting up and landing) slams in
+ * on a banner, held and faded frame by frame by drawCall (hud/ComboCallouts.ts), so a hitch in the browser can never play it out unseen.
+ * Once read, the payout lifts out of it and flies up to the score (.flights, moved by ComboCallouts.update) as the banner
+ * closes.
+ *
+ * The text moves by transform and opacity alone. Animated filters (blur, drop-shadow) on type this big held the whole
+ * picture still for up to half a second as the browser set them up, and the callout was over before it was seen.
+ *
+ * Transform alone is only cheap on a layer of its own: without one the browser repainted the glowing, gradient type
+ * on every frame it scaled (review 005 P3). The parts keep their layers for good: a layer is rastered at the scale it
+ * has when made, and one made as the payout starts small would stay soft once it had grown.
+ */
+.combo-call :is(.cc-band, .cc-line, .cc-mult) {
+  will-change: transform;
+}
+.combo-call {
+  /* Size the type directly so the score flight inherits the displayed payout size. */
+  --combo-scale: 0.8;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+}
+/* The countdown over a combo's last seconds: see-through, so the ball behind it never gets lost. */
+.combo-count {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  font-family: var(--display);
+  font-size: 170px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+  color: rgba(255, 214, 110, 0.2);
+  -webkit-text-stroke: 5px rgba(255, 226, 140, 0.95);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 22px rgba(255, 170, 40, 0.7));
+}
+.combo-count.hot {
+  color: rgba(255, 120, 50, 0.28);
+  -webkit-text-stroke-color: rgba(255, 150, 70, 0.95);
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 30px rgba(255, 90, 20, 0.9));
+}
+.combo-count.show {
+  animation: combo-count 0.85s cubic-bezier(0.15, 0.8, 0.3, 1) forwards;
+}
+@keyframes combo-count {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  55% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+}
+/* Keep the band translucent over the bricks. */
+.combo-call {
+  --rim: #ffba37;
+  --shine: #fff3c9;
+}
+.combo-call.pay {
+  --rim: #40ebbc;
+  --shine: #caffee;
+}
+.cc-band {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(1120px * var(--combo-scale));
+  height: calc(238px * var(--combo-scale));
+  opacity: 0;
+  translate: -50% -50%;
+  background: linear-gradient(90deg, transparent, rgba(9, 12, 24, 0.42) 34% 66%, transparent);
+  border: solid;
+  border-width: 3px 0;
+  border-image: linear-gradient(90deg, transparent, var(--rim) 30%, var(--shine) 50%, var(--rim) 70%, transparent) 1;
+}
+.combo-call.pay .cc-word {
+  display: none;
+}
+.cc-word {
+  font-family: var(--display);
+  font-size: 30px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.5em;
+  padding-left: 0.5em;
+  text-transform: uppercase;
+  color: #fff3c9;
+  text-shadow:
+    0 0 18px rgba(255, 180, 40, 0.8),
+    0 2px 3px rgba(0, 0, 0, 0.7);
+}
+.cc-mult {
+  font-family: var(--display);
+  font-size: calc(112px * var(--combo-scale, 1));
+  font-style: italic;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  padding: 0 0.12em;
+  /* Gold, light through the middle. */
+  background: linear-gradient(100deg, #ffb21f 0%, #ffe37a 30%, #ffffff 42%, #ffe37a 54%, #ff9a1a 80%, #ffcf4a 100%);
+  background-size: 250% 100%;
+  background-position: 68% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 16px rgba(255, 176, 40, 0.85)) drop-shadow(0 0 46px rgba(255, 120, 20, 0.5))
+    drop-shadow(0 4px 3px rgba(0, 0, 0, 0.7));
+}
+/* The opening puts the title and multiplier on one baseline. The payout shows only the points. */
+.cc-line {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: calc(18px * var(--combo-scale));
+}
+.combo-call:not(.pay) .cc-band {
+  height: calc(190px * var(--combo-scale));
+}
+.combo-call:not(.pay) .cc-word {
+  font-size: calc(92px * var(--combo-scale));
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+  line-height: 1;
+  text-shadow:
+    0 0 26px rgba(255, 180, 40, 0.95),
+    0 0 70px rgba(255, 120, 20, 0.6),
+    0 4px 4px rgba(0, 0, 0, 0.75);
+}
+/* Keep the intact digits as the sizing reference while their fragments fall. */
+.combo-loss {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+}
+.combo-loss .cc-word {
+  color: #e0e6f1;
+  letter-spacing: 0.26em;
+  padding-left: 0.26em;
+  text-shadow: 0 2px 4px #07101f, 0 0 18px #9eadc5;
+}
+.loss-value {
+  position: relative;
+}
+.combo-loss .cc-mult {
+  display: block;
+  background-image: linear-gradient(175deg, #fff4d5 12%, #f6f8ff 43%, #a6b0c2 80%);
+  background-size: 100% 100%;
+  -webkit-text-stroke: 1.5px #f4f6ff;
+  filter: drop-shadow(0 5px 3px #11192a) drop-shadow(0 0 18px #a5b4ce80);
+}
+/* Each shard gets its own compositor layer: it is rastered once, then only moved. Without one, all 20-36 shards
+ * repainted every frame of the fall and the picture dropped to 30-40 fps (review 005 P1). */
+.combo-loss .loss-shard {
+  position: absolute;
+  inset: 0;
+  filter: none;
+  white-space: nowrap;
+  will-change: transform;
+}
+/* A payout on its way up to the score. */
+.flights b {
+  font-family: var(--display);
+  font-size: 58px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: #ffe9a8;
+  text-shadow:
+    0 0 14px rgba(255, 176, 40, 0.9),
+    0 3px 3px rgba(0, 0, 0, 0.75);
+}
+/* The payout has lifted out to fly: what it left behind is hidden. */
+.combo-call.launched .cc-mult {
+  visibility: hidden;
+}
+.flights {
+  position: absolute;
+  inset: 0;
+}
+.flights b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  will-change: transform;
+}
+/* Paying out, the number is bigger: it swells as it counts up, then lands with a punch (hud/comboCallCurve.ts). */
+.combo-call.pay .cc-mult {
+  font-size: calc(132px * var(--combo-scale));
+  -webkit-text-stroke: 2px rgba(255, 242, 188, 0.85);
+  filter: drop-shadow(0 5px 2px #321703) drop-shadow(0 0 22px rgba(255, 176, 40, 0.7));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combo-count.show {
+    animation: combo-count-calm 0.85s linear forwards;
+  }
+  @keyframes combo-count-calm {
+    0%, 60% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}

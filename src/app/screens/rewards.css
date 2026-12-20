@@ -1,0 +1,443 @@
+/* ------------------------------------------------------- rewards: a cleared level's points, counted up */
+/*
+ * A console panel in the HUD's language without copying it: chamfered smoked glass over the scene (still playing
+ * behind it, its colours coming through the blur), a lit cyan edge with a bloom (and one glint along it when the count is done), the
+ * same spaced labels and monospace numbers, and a raised bay at the foot with a glowing sill, where the total sits
+ * as the score does in the top bar. Its own flourishes: the panel popping open, and the total's slam. RewardTimeline (rewards.ts) decides when
+ * each part happens; these only animate the classes it switches. Every source is always listed, so the panel is the same size
+ * every level; its outline is drawn to it (rewardArt.ts).
+ */
+
+.screen.rewards {
+  gap: 20px;
+  background: radial-gradient(ellipse 55% 60% at 50% 50%, rgba(4, 7, 14, 0.3), rgba(4, 7, 14, 0.66));
+  cursor: pointer;
+}
+/* Up fast, so the screen's own fade does not dim the panel's pop. */
+.screen.rewards.visible {
+  transition:
+    opacity 0.08s ease,
+    transform 0.08s ease;
+}
+
+.rw-card {
+  position: relative;
+  width: 720px;
+  padding: 40px 50px 42px;
+  cursor: default;
+  opacity: 0;
+}
+/*
+ * The panel pops open: from a third of its size to a little past it, a dip just under, then its own size. Only its
+ * size moves: animating its opacity too would make the card a backdrop root while it ran, and the glass inside it
+ * would blur nothing (so the panel would pop open see-through).
+ */
+.rw-card.open {
+  opacity: 1;
+  animation: rw-card-pop 0.5s;
+}
+@keyframes rw-card-pop {
+  0% {
+    transform: scale(0.3);
+    animation-timing-function: cubic-bezier(0.15, 0.8, 0.3, 1);
+  }
+  55% {
+    transform: scale(1.1);
+    animation-timing-function: ease-in-out;
+  }
+  78% {
+    transform: scale(0.98);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+.rw-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* The glass: the scene behind blurred, cut to the outline (set by RewardsScreen), as .topbar-glass is. */
+.rw-card > .rw-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  backdrop-filter: blur(14px) saturate(1.25) brightness(0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.82);
+}
+.rw-card > .rw-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The glint round the edge is run by RewardsScreen (rewardArt.ts: rewardGlint), at the top bar's pace. */
+/* The sill under the bay: steady, and flaring as the total slams in. */
+.rw-sill {
+  opacity: 0.8;
+}
+.rw-card.slammed .rw-sill {
+  animation: rw-sill-flare 0.9s ease-out;
+}
+@keyframes rw-sill-flare {
+  0% {
+    opacity: 1;
+    filter: brightness(2.2);
+  }
+  100% {
+    opacity: 0.8;
+    filter: none;
+  }
+}
+
+/* --- title */
+/* Always one line: its entrance closes in from wide letter-spacing, which must not wrap it and resize the panel. */
+.screen h2.rw-title {
+  margin: 0 0 24px;
+  white-space: nowrap;
+  font-size: 54px;
+  line-height: 1.05;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  color: #fff;
+  text-shadow:
+    0 0 26px rgba(130, 215, 255, 0.55),
+    0 0 50px rgba(255, 190, 130, 0.3),
+    0 4px 3px rgba(0, 0, 0, 0.55);
+}
+.rw-card.open .rw-title {
+  animation: rw-title-in 0.6s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes rw-title-in {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.6em;
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: 0.18em;
+    filter: none;
+  }
+}
+
+/* --- rows: instrument readouts, each in its colour of the rainbow (red to indigo; the total is violet) */
+
+.rw-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+/*
+ * Every row is there from the start, at 0 and greyed out; its colour comes up as its turn to count comes (.shown),
+ * and one that earned nothing greys out again at 0 (.zero). A fixed height, so the panel never resizes.
+ */
+.rw-row {
+  --tint: var(--c);
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 16px 0 10px;
+  text-align: left;
+}
+.rw-row:not(.shown),
+.rw-row.zero {
+  --tint: #7d8794;
+}
+.rw-gem {
+  justify-self: center;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: linear-gradient(135deg, #ffffff, var(--tint) 45%, color-mix(in srgb, var(--tint) 60%, #000));
+  box-shadow: 0 0 12px var(--tint);
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.rw-label {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: rgba(170, 212, 240, 0.85);
+  transition: color 0.25s;
+}
+.rw-value {
+  font-family: var(--mono);
+  /* Larger than the label in px: mono digits sit visibly smaller than spaced-out bold capitals at the same size. */
+  font-size: 29px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--tint) 75%, #fff);
+  text-shadow:
+    0 0 14px color-mix(in srgb, var(--tint) 65%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+  transition:
+    color 0.25s,
+    text-shadow 0.25s;
+}
+.rw-row:not(.shown) .rw-gem,
+.rw-row.zero .rw-gem {
+  box-shadow: none;
+}
+.rw-row:not(.shown) .rw-label,
+.rw-row.zero .rw-label {
+  color: rgba(150, 165, 180, 0.5);
+}
+.rw-row:not(.shown) .rw-value,
+.rw-row.zero .rw-value {
+  color: rgba(150, 165, 180, 0.55);
+  text-shadow: none;
+}
+/* Landing: the number punches and the gem flares. */
+.rw-row.done:not(.zero) .rw-value {
+  animation: rw-value-pop 0.36s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.rw-row.done:not(.zero) .rw-gem {
+  animation: rw-gem-flare 0.45s ease-out;
+}
+@keyframes rw-value-pop {
+  0% {
+    transform: scale(1.35);
+    filter: brightness(1.8);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes rw-gem-flare {
+  0% {
+    transform: rotate(45deg) scale(1);
+  }
+  40% {
+    transform: rotate(135deg) scale(1.8);
+    box-shadow: 0 0 22px var(--c);
+  }
+  100% {
+    transform: rotate(225deg) scale(1);
+  }
+}
+
+/* --- the total, in the bay: the top bar's score readout, writ large */
+
+.rw-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 30px;
+}
+.rw-total label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.46em;
+  padding-left: 0.46em;
+  text-transform: uppercase;
+  color: rgba(150, 200, 235, 0.7);
+}
+.rw-total b {
+  font-family: var(--mono);
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(150, 165, 180, 0.55);
+  transition: color 0.2s;
+}
+.rw-total.on b {
+  /* Violet: the last colour of the rainbow the rows run through. */
+  color: #e2c4ff;
+  text-shadow:
+    0 0 26px rgba(176, 96, 255, 0.8),
+    0 0 6px rgba(225, 190, 255, 0.6),
+    0 0 60px rgba(150, 70, 255, 0.45),
+    0 3px 3px rgba(0, 0, 0, 0.6);
+  animation: rw-slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+@keyframes rw-slam {
+  0% {
+    transform: scale(1.7);
+    opacity: 0.2;
+    filter: blur(5px);
+  }
+  55% {
+    transform: scale(0.94);
+    opacity: 1;
+    filter: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+/* The shockwave ring behind it. */
+.rw-burst {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 80px;
+  height: 80px;
+  margin: -40px 0 0 -40px;
+  border-radius: 50%;
+  border: 2px solid rgba(225, 195, 255, 0.9);
+  box-shadow:
+    0 0 22px rgba(176, 96, 255, 0.8),
+    inset 0 0 22px rgba(176, 96, 255, 0.6);
+  opacity: 0;
+  pointer-events: none;
+}
+.rw-total.on .rw-burst {
+  animation: rw-burst 0.75s 0.1s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+@keyframes rw-burst {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(5.5, 2.2);
+  }
+}
+/* Sparks thrown out from the number, each along its own angle (--a) and distance (--d). */
+.rw-sparks {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  pointer-events: none;
+}
+.rw-sparks i {
+  position: absolute;
+  width: 22px;
+  height: 2px;
+  margin: -1px 0 0 -11px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, #f3e6ff, #c48cff);
+  box-shadow: 0 0 8px #b060ff;
+  opacity: 0;
+  transform: rotate(var(--a)) translateX(24px) scaleX(var(--s));
+}
+.rw-total.on .rw-sparks i {
+  animation: rw-spark 0.75s 0.08s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+@keyframes rw-spark {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateX(30px) scaleX(var(--s));
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(calc(var(--d) * 0.75)) scaleX(calc(var(--s) * 0.3));
+  }
+}
+.rw-stamp {
+  position: absolute;
+  right: 6px;
+  top: 52%;
+  padding: 5px 12px;
+  border: 2px solid #7cf07a;
+  border-radius: 8px;
+  color: #7cf07a;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-shadow: 0 0 10px #7cf07a;
+  box-shadow:
+    0 0 14px rgba(124, 240, 122, 0.4),
+    inset 0 0 10px rgba(124, 240, 122, 0.25);
+  opacity: 0;
+  transform: translateY(-50%) rotate(-8deg) scale(2.4);
+}
+.rw-stamp.on {
+  animation: rw-stamp 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) forwards;
+}
+@keyframes rw-stamp {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) rotate(-8deg) scale(2.4);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-50%) rotate(-8deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) rotate(-8deg) scale(1);
+  }
+}
+
+/* --- Skip, then Continue, under the panel: quiet while it only skips; lit and breathing once the count is done */
+
+.btn.rw-continue {
+  width: 240px;
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 15px;
+  opacity: 0;
+  animation: rw-button-in 0.4s 0.5s ease-out forwards;
+}
+.btn.rw-continue:not(.ready) {
+  border-color: rgba(111, 208, 255, 0.32);
+  background: rgba(10, 18, 30, 0.45);
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: none;
+}
+.btn.rw-continue.ready {
+  animation:
+    rw-button-in 0.01s forwards,
+    rw-breathe 1.8s ease-in-out infinite;
+}
+/* Hidden screens only fade out, so their animations would keep ticking. */
+.screen.rewards:not(.visible) .btn.rw-continue.ready {
+  animation-play-state: paused;
+}
+@keyframes rw-button-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rw-breathe {
+  50% {
+    box-shadow:
+      0 8px 22px rgba(255, 110, 30, 0.5),
+      0 0 34px rgba(255, 140, 50, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rw-card.open,
+  .rw-card.open .rw-title,
+  .rw-total.on b,
+  .rw-stamp.on,
+  .rw-row.done .rw-value,
+  .rw-row.done .rw-gem {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+  }
+  .rw-burst,
+  .rw-sparks,
+  .rw-glint {
+    display: none;
+  }
+  .btn.rw-continue.ready {
+    animation: rw-button-in 0.01s forwards;
+  }
+}

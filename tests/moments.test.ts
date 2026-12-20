@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST } from '../src/gameplay/moments';
 import { PLAYER } from '../src/gameplay/config';
 
-const css = readFileSync(new URL('../src/app/styles.css', import.meta.url), 'utf8');
+const css = ['styles.css', 'hud/hud.css', 'hud/callouts.css', 'screens/screens.css', 'screens/rewards.css']
+  .map((file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8'))
+  .join('\n');
 
 describe('a combo starting', () => {
   it('has closed its ring on the ball before play resumes', () => {

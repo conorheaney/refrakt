@@ -63,3 +63,31 @@ export class ScoreFlights {
     this.items = [];
   }
 }
+
+/** Copies trailing a flying bonus: how far behind each is (share of the flight) and how solid. */
+export const FLIGHT_TRAIL: readonly { readonly lag: number; readonly opacity: number }[] = [
+  { lag: 0, opacity: 1 },
+  { lag: 0.045, opacity: 0.4 },
+  { lag: 0.09, opacity: 0.2 },
+  { lag: 0.135, opacity: 0.1 },
+];
+
+/**
+ * Where a bonus is `k` of the way through its flight (0..1) from `from` to `to`: it dips back a touch, then shoots
+ * up, shrinking towards `shrink` of its size (stretched tall as it goes).
+ */
+export function flightPose(
+  k: number,
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+  shrink: number,
+): { x: number; y: number; scaleX: number; scaleY: number } {
+  const along = 2.4 * k * k * k - 1.4 * k * k;
+  const scale = 1 + (shrink - 1) * k * k;
+  return {
+    x: from.x + (to.x - from.x) * along,
+    y: from.y + (to.y - from.y) * along,
+    scaleX: scale,
+    scaleY: scale * (1 + 0.5 * k * k),
+  };
+}

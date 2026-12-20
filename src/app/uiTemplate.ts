@@ -1,0 +1,215 @@
+import { COMBO, LOADOUT_SIZE } from '../gameplay/config';
+
+/** The overlay's markup: the HUD, the combo's callouts, the banner, the popups' layer and every screen. Elements the
+ * code reaches for are named by `data-ref` (see uiRefs.ts), screens by `data-screen`. */
+export const TEMPLATE = /* html */ `
+<div class="hud" data-ref="hud">
+  <div class="topbar">
+    <!--
+      Cockpit console: smoked glass over the scene (the blur behind it takes on each world's own colours), a fine
+      lit edge with a slow glint running along it, and a glowing sill under the score's centre bay.
+    -->
+    <div class="topbar-glass"></div>
+    <svg class="topbar-art" viewBox="0 0 1920 120" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="hudPanel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#04070e" stop-opacity="0.62"/>
+          <stop offset="1" stop-color="#08111f" stop-opacity="0.34"/>
+        </linearGradient>
+        <linearGradient id="hudSheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+          <stop offset="0.7" stop-color="#ffffff" stop-opacity="0.025"/>
+          <stop offset="1" stop-color="#bfe9ff" stop-opacity="0.07"/>
+        </linearGradient>
+        <linearGradient id="hudEdge" x1="0" x2="1">
+          <stop offset="0" stop-color="#6fd0ff" stop-opacity="0"/>
+          <stop offset="0.1" stop-color="#6fd0ff" stop-opacity="0.38"/>
+          <stop offset="0.42" stop-color="#9fe2ff" stop-opacity="0.6"/>
+          <stop offset="0.58" stop-color="#9fe2ff" stop-opacity="0.6"/>
+          <stop offset="0.9" stop-color="#6fd0ff" stop-opacity="0.38"/>
+          <stop offset="1" stop-color="#6fd0ff" stop-opacity="0"/>
+        </linearGradient>
+        <!-- In user space: a flat line has no height, so a gradient or filter sized to its box would draw nothing. -->
+        <linearGradient id="hudSill" gradientUnits="userSpaceOnUse" x1="814" y1="0" x2="1106" y2="0">
+          <stop offset="0" stop-color="#6fd0ff" stop-opacity="0.2"/>
+          <stop offset="0.5" stop-color="#d4f3ff" stop-opacity="0.95"/>
+          <stop offset="1" stop-color="#6fd0ff" stop-opacity="0.2"/>
+        </linearGradient>
+        <filter id="hudBloom" filterUnits="userSpaceOnUse" x="-40" y="-40" width="2000" height="200"><feGaussianBlur stdDeviation="3.5"/></filter>
+        <filter id="hudGlintBloom" filterUnits="userSpaceOnUse" x="-40" y="-40" width="2000" height="200"><feGaussianBlur stdDeviation="2.5"/></filter>
+      </defs>
+      <path d="M0 0 H1920 V64 H1834 L1812 82 H1128 L1106 98 H814 L792 82 H108 L86 64 H0 Z" fill="url(#hudPanel)"/>
+      <path d="M0 0 H1920 V64 H1834 L1812 82 H1128 L1106 98 H814 L792 82 H108 L86 64 H0 Z" fill="url(#hudSheen)"/>
+      <path class="topbar-edge-glow" d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="4" filter="url(#hudBloom)"/>
+      <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.25"/>
+      <g class="topbar-glint" fill="none" stroke-linecap="round">
+        <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" pathLength="1000" stroke="#9fe2ff" stroke-width="7" filter="url(#hudGlintBloom)"/>
+        <path d="M0 64 H86 L108 82 H792 L814 98 H1106 L1128 82 H1812 L1834 64 H1920" pathLength="1000" stroke="#ffffff" stroke-width="2"/>
+      </g>
+      <g stroke="#cfeeff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round">
+        <path d="M86 64 L108 82 M792 82 L814 98 M1106 98 L1128 82 M1812 82 L1834 64"/>
+      </g>
+      <path d="M834 98 H1086" stroke="url(#hudSill)" stroke-width="8" filter="url(#hudBloom)" opacity="0.85"/>
+      <path d="M814 98 H1106" stroke="url(#hudSill)" stroke-width="2.5"/>
+    </svg>
+    <div class="bay left">
+      <div class="readout world"><label>World</label><b data-ref="worldName">Space</b></div>
+      <i class="divider"></i>
+      <div class="readout level"><label>Level</label><b data-ref="levelNum">1</b></div>
+      <i class="divider"></i>
+      <div class="readout time"><label>Time</label><b data-ref="levelTime">0:00</b></div>
+    </div>
+    <div class="readout score"><label>Score</label><b data-ref="score">0</b></div>
+    <div class="bay right">
+      <div class="readout combo" data-ref="combo"><label>Combo</label><span class="pips combo-pips" data-ref="comboPips"></span></div>
+      <i class="divider"></i>
+      <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
+      <i class="divider"></i>
+      <button class="pause-btn" data-action="pause" aria-label="Pause"><i></i><i></i></button>
+    </div>
+  </div>
+</div>
+<div class="popups" data-ref="popups"></div>
+<!-- Combo start and payout. -->
+<b class="combo-count" data-ref="comboCount" aria-hidden="true"></b>
+<div class="combo-call" data-ref="comboCall" aria-hidden="true">
+  <i class="cc-band"></i>
+  <span class="cc-line"><span class="cc-word">Combo</span><b class="cc-mult" data-ref="comboCallMult">x3</b></span>
+</div>
+<div class="flights" data-ref="flights" aria-hidden="true"></div>
+<div class="combo-loss" data-ref="comboLoss" aria-hidden="true">
+  <span class="cc-word" data-ref="lostLabel">Combo lost</span>
+  <span class="loss-value">
+    <b class="cc-mult" data-ref="lostPoints"></b>
+    <span data-ref="shards"></span>
+  </span>
+</div>
+<div class="banner" data-ref="banner"><h2 data-ref="bannerTitle"></h2><p data-ref="bannerSub"></p></div>
+
+<section class="screen menu" data-screen="menu">
+  <h1 class="logo">REFRAKT</h1>
+  <p class="tagline">Split the light. Shatter everything.</p>
+  <nav>
+    <button class="btn primary" data-action="play">Play</button>
+    <button class="btn" data-nav="howto">How to play</button>
+    <button class="btn" data-nav="settings">Settings</button>
+  </nav>
+  <div class="world-pick" role="group" aria-label="Starting world" data-ref="worldPick"><span>World</span></div>
+  <a class="btn" href="./editor/index.html">World editor</a>
+  <p class="hiscore">Best <b data-ref="menuBest">0</b></p>
+</section>
+
+<section class="screen panel" data-screen="howto">
+  <h2>How to play</h2>
+  <div class="cols">
+    <div>
+      <h3>Controls</h3>
+      <ul class="keys">
+        <li><kbd>Mouse</kbd> / <kbd>Touch</kbd> move the paddle</li>
+        <li><kbd>A</kbd> <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move with keyboard</li>
+        <li><kbd>Click</kbd> / <kbd>Space</kbd> launch &amp; release</li>
+        <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
+      </ul>
+      <h3>Scoring</h3>
+      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose the last ball early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second under two minutes, and with no ball lost.</p>
+      <h3>Bricks</h3>
+      <ul class="legend">
+        <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
+        <li><i style="--c:#c8693c"></i>Ceramic &mdash; two hits, cracks first</li>
+        <li><i class="armoured"></i>Armoured &mdash; three hits, bars show hits left</li>
+        <li><i style="--c:#4a525f"></i>Steel &mdash; only explosions break it</li>
+        <li><i style="--c:#ff3a0c"></i>Explosive &mdash; chain explosions</li>
+        <li><i style="--c:#ffa51f"></i>Prism &mdash; Refrakt: shatters all but Steel</li>
+        <li><i style="--c:#a58cff;opacity:.6"></i>Phase &mdash; flickers in and out</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Power-ups</h3>
+      <ul class="legend icons" data-ref="powerLegend"></ul>
+    </div>
+  </div>
+  <nav><button class="btn" data-nav="back">Back</button></nav>
+</section>
+
+<section class="screen panel" data-screen="settings">
+  <h2>Settings</h2>
+  <div class="form">
+    <label>Music <input type="range" min="0" max="100" data-ref="music"></label>
+    <label>Effects <input type="range" min="0" max="100" data-ref="sfx"></label>
+    <label>Ambience <input type="range" min="0" max="100" data-ref="ambience"></label>
+    <label>Graphics
+      <select data-ref="quality">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </label>
+    <label class="check">Screen shake <input type="checkbox" data-ref="shake"></label>
+  </div>
+  <div class="form" data-ref="debugSettings" style="display: none"></div>
+  <nav><button class="btn" data-nav="back">Back</button></nav>
+</section>
+
+<section class="screen panel loadout" data-screen="loadout" aria-labelledby="loadoutTitle">
+  <h2 id="loadoutTitle">Choose power-ups</h2>
+  <p class="loadout-sub"><span data-ref="loadoutLevel">Space Level 1</span> &middot; only the ${LOADOUT_SIZE} you pick can drop this level</p>
+  <div class="loadout-grid" role="group" aria-label="Power-ups" data-ref="loadoutGrid"></div>
+  <p class="loadout-hint" data-ref="loadoutHint" aria-live="polite"></p>
+  <nav><button class="btn primary" data-ref="loadoutStart" data-loadout="start" disabled>Start level</button><button class="btn" data-action="menu">Quit to menu</button></nav>
+  <p class="loadout-keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> / <kbd>Tab</kbd> move &nbsp; <kbd>Enter</kbd> / <kbd>Space</kbd> select &nbsp; <kbd>S</kbd> start &nbsp; <kbd>Esc</kbd> quit</p>
+</section>
+
+<section class="screen panel" data-screen="pause">
+  <h2>Paused</h2>
+  <p class="hiscore">Best <b data-ref="pauseBest">0</b></p>
+  <nav>
+    <button class="btn primary" data-action="resume">Resume</button>
+    <button class="btn" data-nav="settings">Settings</button>
+    <button class="btn" data-action="restart">Restart</button>
+    <button class="btn" data-action="menu">Quit to menu</button>
+  </nav>
+</section>
+
+<section class="screen rewards" data-screen="rewards" aria-labelledby="rewardsTitle">
+  <!--
+    A console panel in the HUD's language: chamfered smoked glass with a lit cyan edge (its bloom, and a glint that
+    runs along it), and a raised bay at the foot where the total sits, as the score does in the top bar.
+  -->
+  <div class="rw-card" data-ref="rwCard">
+    <div class="rw-glass" data-ref="rwGlass" aria-hidden="true">
+    </div>
+    <svg class="rw-art" data-ref="rwArt" aria-hidden="true"></svg>
+    <h2 class="rw-title" id="rewardsTitle">Level clear</h2>
+    <ol class="rw-rows" data-ref="rwRows"></ol>
+    <div class="rw-total" data-ref="rwTotalBox">
+      <i class="rw-burst" aria-hidden="true"></i>
+      <span class="rw-sparks" data-ref="rwSparks" aria-hidden="true"></span>
+      <label>Total</label>
+      <b data-ref="rwTotal">0</b>
+      <em class="rw-stamp" data-ref="rwBest">Best time</em>
+    </div>
+  </div>
+  <button class="btn primary rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
+</section>
+
+<section class="screen panel" data-screen="gameover">
+  <h2 class="bad">Signal lost</h2>
+  <div class="result" data-ref="resultOver"></div>
+  <nav>
+    <button class="btn primary" data-action="restart">Try again</button>
+    <button class="btn" data-action="menu">Menu</button>
+  </nav>
+</section>
+
+<section class="screen panel" data-screen="victory">
+  <h2 class="good">Spectrum restored</h2>
+  <p class="tagline">World complete.</p>
+  <div class="result" data-ref="resultWin"></div>
+  <nav>
+    <button class="btn primary" data-action="restart">Play again</button>
+    <button class="btn" data-action="menu">Menu</button>
+  </nav>
+</section>
+
+<div class="fatal" data-ref="fatal"></div>
+`;
