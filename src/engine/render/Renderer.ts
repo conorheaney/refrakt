@@ -11,10 +11,15 @@ interface QualityProfile {
   readonly msaa: number;
 }
 
+/**
+ * Each quality's most pixels per CSS pixel and its multisampling. High (the default) stops at 1.5: on a 2x screen it
+ * looks all but the same as 2 with its edges as smooth, for 5.0 ms of GPU a frame instead of 8.3 (review 004 P3,
+ * measured on a Radeon 680M). Dropping the multisampling at 2 costs the same 5.0 ms but leaves stepped edges.
+ */
 export const QUALITY_PROFILES: Readonly<Record<Quality, QualityProfile>> = {
   low: { pixelRatio: 1, msaa: 0 },
   medium: { pixelRatio: 1.5, msaa: 2 },
-  high: { pixelRatio: 2, msaa: 4 },
+  high: { pixelRatio: 1.5, msaa: 4 },
 };
 
 /** Exposure of the ACES tone mapping. */
