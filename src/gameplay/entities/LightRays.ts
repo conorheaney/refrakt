@@ -97,6 +97,9 @@ export class LightRays {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // Additive with no depth write: one pass looks the same as three.js's back-then-front pair, and a pair
+      // re-derives the program on every draw (review 005 P2).
+      forceSinglePass: true,
       toneMapped: false,
     });
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity + extra);
@@ -105,6 +108,8 @@ export class LightRays {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 9;
     this.mesh.count = 0;
+    // Hidden while empty: an idle pool is not drawn at all (`draw` shows it).
+    this.mesh.visible = false;
     scene.add(this.mesh);
   }
 
@@ -143,6 +148,7 @@ export class LightRays {
   /** Moves the rays on and draws them; `draw` can then add this frame's own beams. */
   update(dt: number): void {
     this.mesh.count = 0;
+    this.mesh.visible = false;
     // Backwards, so the ray swapped into a finished one's place has already been updated this frame.
     for (let i = this.count - 1; i >= 0; i--) {
       const r = this.rays[i];
@@ -177,6 +183,7 @@ export class LightRays {
     z = RAY_Z,
   ): void {
     const i = this.mesh.count++;
+    this.mesh.visible = true;
     this.p.set(x, y, z);
     this.q.setFromAxisAngle(this.zAxis, angle);
     this.s.set(Math.max(0.001, length), Math.max(0.001, width), 1);
@@ -191,5 +198,6 @@ export class LightRays {
   clear(): void {
     this.count = 0;
     this.mesh.count = 0;
+    this.mesh.visible = false;
   }
 }

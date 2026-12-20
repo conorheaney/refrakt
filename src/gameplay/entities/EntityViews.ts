@@ -1075,6 +1075,8 @@ export class ShockwavePool {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        // Additive: one pass looks the same as a back-then-front pair, which re-derives the program per draw.
+        forceSinglePass: true,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.visible = false;

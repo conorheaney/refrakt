@@ -133,6 +133,8 @@ function additive(map: THREE.Texture): THREE.MeshBasicMaterial {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // Additive: one pass looks the same as a back-then-front pair, which re-derives the program per draw.
+    forceSinglePass: true,
   });
 }
 
@@ -215,6 +217,7 @@ export class PaddlePowers {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       });
       const railL = new THREE.Mesh(railGeo, railMat);
       const railR = new THREE.Mesh(railGeo, railMat);
