@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from './uploads';
 import { TAU } from '../core/math';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './shaders';
 
@@ -223,10 +224,6 @@ export class ParticleSystem {
     }
 
     this.points.geometry.setDrawRange(0, this.count);
-    for (const attr of this.attrs) {
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0, this.count * attr.itemSize);
-      attr.needsUpdate = true;
-    }
+    for (const attr of this.attrs) uploadFirst(attr, this.count);
   }
 }

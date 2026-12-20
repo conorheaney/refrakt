@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from '../../engine/render/uploads';
 import { GLASS_COLOURS, glassColourByRow, GRID, PHASE_BRICK, WALL_Z } from '../config';
 import { clamp, easeOutCubic, smooth01 } from '../../engine/core/math';
 import { reducedMotion } from '../../engine/reducedMotion';
@@ -306,15 +307,13 @@ export class BrickView {
     for (let kind = 0; kind < this.meshes.length; kind++) {
       const mesh = this.meshes[kind];
       mesh.count = counts[kind];
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      const fx = this.fxAttrs[kind];
-      fx.clearUpdateRanges();
-      fx.addUpdateRange(0, counts[kind] * 4);
-      fx.needsUpdate = true;
+      // Only the bricks drawn, and nothing for a kind with none (review 004 P5).
+      uploadFirst(mesh.instanceMatrix, counts[kind]);
+      if (mesh.instanceColor) uploadFirst(mesh.instanceColor, counts[kind]);
+      uploadFirst(this.fxAttrs[kind], counts[kind]);
     }
     this.glowMesh.count = glowCount;
-    this.glowMesh.instanceMatrix.needsUpdate = true;
-    if (this.glowMesh.instanceColor) this.glowMesh.instanceColor.needsUpdate = true;
+    uploadFirst(this.glowMesh.instanceMatrix, glowCount);
+    if (this.glowMesh.instanceColor) uploadFirst(this.glowMesh.instanceColor, glowCount);
   }
 }

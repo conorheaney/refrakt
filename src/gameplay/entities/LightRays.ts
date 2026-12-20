@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from '../../engine/render/uploads';
 import { easeOutCubic } from '../../engine/core/math';
 
 /** Rays sit in front of the bricks (like the shockwave rings) so the light washes over the board. */
@@ -198,9 +199,10 @@ export class LightRays {
     this.s.set(Math.max(0.001, length), Math.max(0.001, width), 1);
     this.m.compose(this.p, this.q, this.s);
     this.mesh.setMatrixAt(i, this.m);
-    this.mesh.instanceMatrix.needsUpdate = true;
     this.colors.setXYZ(i, color.r * gain, color.g * gain, color.b * gain);
-    this.colors.needsUpdate = true;
+    // Only the beams drawn so far this frame (review 004 P5).
+    uploadFirst(this.mesh.instanceMatrix, i + 1);
+    uploadFirst(this.colors, i + 1);
   }
 
   /** Drops every ray in flight. */

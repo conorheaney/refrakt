@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from '../../engine/render/uploads';
 import { createShardGeometry } from '../../engine/render/geometry';
 import { applySurfaceFx } from '../../engine/render/shaders';
 
@@ -151,6 +152,6 @@ export class DebrisSystem {
       i++;
     }
     mesh.count = this.count;
-    mesh.instanceMatrix.needsUpdate = true;
+    uploadFirst(mesh.instanceMatrix, this.count);
   }
 }
