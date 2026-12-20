@@ -61,3 +61,44 @@ describe('ResolutionGovernor', () => {
     expect(windows(governor, 60, 4)).toEqual([1]);
   });
 });
+
+/** Feeds `count` windows at `fps` with the GPU taking `gpuMs` a frame; returns the scale after each change. */
+function timed(governor: ResolutionGovernor, fps: number, gpuMs: number, count: number): number[] {
+  const perWindow = Math.round(ResolutionGovernor.WINDOW * fps);
+  const dt = ResolutionGovernor.WINDOW / perWindow + 1e-9;
+  const changes: number[] = [];
+  for (let i = 0; i < count * perWindow; i++) if (governor.frame(dt, gpuMs)) changes.push(governor.scale);
+  return changes;
+}
+
+describe('ResolutionGovernor, with the GPU timed (review 004 P4)', () => {
+  it('keeps full resolution when the CPU is what is slow', () => {
+    const governor = new ResolutionGovernor();
+    expect(timed(governor, 30, 6, 20)).toEqual([]);
+    expect(governor.scale).toBe(1);
+  });
+
+  it('steps down when the GPU is what is slow', () => {
+    const governor = new ResolutionGovernor();
+    expect(timed(governor, 30, 30, 6)).toEqual([0.85, 0.7]);
+  });
+
+  it('steps up only when the next size would still leave the GPU room', () => {
+    const governor = new ResolutionGovernor();
+    timed(governor, 30, 30, 3); // 0.85
+    // 10 ms at 0.85 would be 13.8 ms at full size: over 70% of a 60 Hz frame, so it stays.
+    expect(timed(governor, 60, 10, 20)).toEqual([]);
+    // 8 ms would be 11.1 ms: room.
+    expect(timed(governor, 60, 8, 4)).toEqual([1]);
+  });
+
+  it('learns a 50 Hz display, so one drop there can be undone', () => {
+    const untimed = new ResolutionGovernor();
+    windows(untimed, 30, 3); // 0.85
+    expect(windows(untimed, 50, 4)).toEqual([1]);
+    expect(untimed.refresh).toBeCloseTo(1 / 50);
+    const fast = new ResolutionGovernor();
+    windows(fast, 144, 2);
+    expect(fast.refresh).toBeCloseTo(1 / 60); // higher rates aren't chased
+  });
+});

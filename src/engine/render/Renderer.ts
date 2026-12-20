@@ -65,8 +65,8 @@ export class Renderer {
    * lost context is restored: extensions, like the queries, go with the context.
    */
   private timer: GpuTimer | null;
-  /** Measure each frame's GPU time (takeGpuMs): on only while something reads it (the debug perf readout). */
-  timing = false;
+  /** The last GPU time that came in, ms, until takeGpuMs reads it. */
+  private gpuMs: number | null = null;
   /** The last frame's draw calls and triangles, every pass included. */
   drawCalls = 0;
   triangles = 0;
@@ -204,7 +204,8 @@ export class Renderer {
     if (!chain || this.contextLost) return false;
     const gl = this.gl;
     gl.info.reset();
-    const timer = this.timing ? this.timer : null;
+    // Every frame is timed (one query a frame): the governor steps resolution by the GPU's time (review 004 P4).
+    const timer = this.timer;
     timer?.begin();
     try {
       // The scene, multisampled, resolved once into its target's texture.
@@ -222,7 +223,9 @@ export class Renderer {
     }
     this.drawCalls = this.gl.info.render.calls;
     this.triangles = this.gl.info.render.triangles;
-    return this.adapt(realDt);
+    const gpuMs = timer?.take() ?? null;
+    if (gpuMs !== null) this.gpuMs = gpuMs;
+    return this.adapt(realDt, gpuMs);
   }
 
   /** The internal resolution scale the governor has chosen (0.55 to 1). */
@@ -235,12 +238,14 @@ export class Renderer {
    * has finished since the last call, or the GPU can't be timed. Results arrive a few frames late.
    */
   takeGpuMs(): number | null {
-    return this.timer?.take() ?? null;
+    const value = this.gpuMs;
+    this.gpuMs = null;
+    return value;
   }
 
-  /** Lets the governor follow the frame rate; resizes the targets when it changes the resolution. */
-  private adapt(realDt: number): boolean {
-    if (!this.governor.frame(realDt)) return false;
+  /** Lets the governor follow the frame rate and GPU time; resizes the targets when it changes the resolution. */
+  private adapt(realDt: number, gpuMs: number | null): boolean {
+    if (!this.governor.frame(realDt, gpuMs)) return false;
     this.applySize();
     return true;
   }

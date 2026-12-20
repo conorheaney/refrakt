@@ -97,7 +97,6 @@ export class PerfReadout {
 
   private setEnabled(on: boolean): void {
     this.enabled = on;
-    this.renderer.timing = on;
     this.root.style.display = on ? '' : 'none';
     this.meter.reset();
     this.watchLongFrames(on);
