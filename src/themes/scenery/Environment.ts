@@ -70,16 +70,34 @@ export class Environment {
   private placed: THREE.PointLight[] = [];
   private flames: Flame[] = [];
   private time = 0;
+  /** The baked reflection environment's target (bakeReflections). */
+  private reflections: THREE.WebGLRenderTarget | null = null;
 
   constructor(
     private readonly scene: THREE.Scene,
-    renderer: THREE.WebGLRenderer,
+    private readonly renderer: THREE.WebGLRenderer,
     private readonly rig: LightRig,
   ) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envScene = createStudioEnvScene();
-    scene.environment = pmrem.fromScene(envScene, 0.035).texture;
+    this.bakeReflections();
     scene.environmentIntensity = 0.85;
+    scene.background = this.background;
+    // A faint sky light under everything, cool from above and warm from below; the rest are the rig's.
+    scene.add(new THREE.HemisphereLight(0xc8d4ea, 0x3a332e, 0.22));
+    for (const [id, spec] of Object.entries(STUDIO_LIGHTS) as [StudioLightId, (typeof STUDIO_LIGHTS)[StudioLightId]][])
+      this.studio.set(id, rig.claim(spec));
+    this.ballLight = rig.claim(BALL_LIGHT);
+  }
+
+  /**
+   * Renders the studio the bricks, ball and paddle reflect into the scene's environment map. It exists only on the
+   * GPU, so a lost WebGL context takes it away: bake it again once the context is restored.
+   */
+  bakeReflections(): void {
+    this.reflections?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = createStudioEnvScene();
+    this.reflections = pmrem.fromScene(envScene, 0.035);
+    this.scene.environment = this.reflections.texture;
     pmrem.dispose();
     envScene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -87,12 +105,6 @@ export class Environment {
         (o.material as THREE.Material).dispose();
       }
     });
-    scene.background = this.background;
-    // A faint sky light under everything, cool from above and warm from below; the rest are the rig's.
-    scene.add(new THREE.HemisphereLight(0xc8d4ea, 0x3a332e, 0.22));
-    for (const [id, spec] of Object.entries(STUDIO_LIGHTS) as [StudioLightId, (typeof STUDIO_LIGHTS)[StudioLightId]][])
-      this.studio.set(id, rig.claim(spec));
-    this.ballLight = rig.claim(BALL_LIGHT);
   }
 
   /**

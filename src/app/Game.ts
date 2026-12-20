@@ -128,7 +128,10 @@ export class Game {
       this.audio.setSuspended(document.hidden);
     });
     this.renderer.onContextLost = () => this.flow.autoPause();
-    this.renderer.onContextRestored = () => this.onResize();
+    this.renderer.onContextRestored = () => {
+      this.view.contextRestored();
+      this.onResize();
+    };
     this.onResize();
     // Show the menu title while the first frame is prepared. Editor previews skip the menu.
     if (!options.editorPreview) this.uiRoot.classList.add('starting');

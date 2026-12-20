@@ -209,6 +209,11 @@ export class GameView {
     return this.refrakt;
   }
 
+  /** The WebGL context came back: rebuild what lived only on the GPU (the baked reflections). */
+  contextRestored(): void {
+    this.env.bakeReflections();
+  }
+
   resize(aspect: number, bufferHeight: number): void {
     this.rig.setAspect(aspect);
     this.env.resizeBackdrop(aspect);
