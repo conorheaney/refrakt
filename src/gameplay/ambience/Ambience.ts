@@ -7,6 +7,7 @@ import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { World } from '../World';
 import type { AmbiencePath, AmbienceSettings } from './settings';
 import type { AmbienceInfo } from './ambiences';
+import { smooth01 } from '../../engine/core/math';
 
 /**
  * Ambience is what fills the air of a world: snow, rain, dust, fog, stardust. Each kind is one class in
@@ -90,14 +91,10 @@ export function particleDepth(min: number, max: number): number {
 /** Swell up over `rise`, hold for `hold`, die away over `fall` (0-1). */
 export function envelope(age: number, rise: number, hold: number, fall: number): number {
   if (age < 0) return 0;
-  if (age < rise) return smooth(age / rise);
+  if (age < rise) return smooth01(age / rise);
   if (age < rise + hold) return 1;
   const t = (age - rise - hold) / fall;
-  return t >= 1 ? 0 : 1 - smooth(t);
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
+  return t >= 1 ? 0 : 1 - smooth01(t);
 }
 
 export function between(min: number, max: number): number {

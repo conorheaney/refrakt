@@ -18,6 +18,7 @@ import {
   WISP_STROKE_SURGE,
   type WispSettings,
 } from './wispInfo';
+import { smoothstep } from '../../../engine/core/math';
 
 export interface Wisp {
   active: boolean;
@@ -69,11 +70,6 @@ const FEEL_RISE = 10;
 const FEEL_FALL = 2.5;
 /** Pulls weaker than this (radians/second) are too faint to announce. */
 const FELT = 0.05;
-
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Will-o'-the-wisps: spirits that drift through the play in waves and bend the ball's path towards them. They

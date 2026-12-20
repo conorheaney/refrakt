@@ -1,4 +1,5 @@
 import type { ClearBonus, LevelTally } from '../gameplay/scoring';
+import { easeOutCubic } from '../engine/core/math';
 
 /** Where one share of a level's points came from, as the rewards screen lists it. */
 export type RewardSource = 'bricks' | 'combo' | 'pickups' | 'clear' | 'time' | 'perfect';
@@ -98,10 +99,6 @@ export function countTime(points: number): number {
   return Math.min(0.28, Math.max(0.12, 0.03 + 0.055 * Math.log10(points)));
 }
 
-function easeOut(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
-}
-
 /**
  * The rewards count as a timeline: every row shows 0 from the start, then each lights up and counts up in turn, then the total slams in and a new best
  * time stamps down. Advanced by the flow every frame; `skip` lands everything at once. Rendering and sound only follow it, so it
@@ -187,7 +184,7 @@ export class RewardTimeline {
             : 0;
       return {
         shown: all || this.time >= this.starts[i],
-        value: Math.round(row.points * easeOut(p)),
+        value: Math.round(row.points * easeOutCubic(p)),
         done: all || this.time >= this.ends[i],
       };
     });

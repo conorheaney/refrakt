@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PADDLE, SCARAB } from '../../config';
-import { lerp } from '../../../engine/core/math';
+import { lerp, smoothstep } from '../../../engine/core/math';
 import { ScarabSystem, type Nest, type Scarab } from './scarabs';
 import type { Paddle } from '../../types';
 import type { World } from '../../World';
@@ -62,11 +62,6 @@ const CASE_SPREAD = 0.42;
 const WING_RATE = 12;
 /** Turning round, radians per second. */
 const TURN_RATE = 10;
-
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * One scarab (see gameplay/hazards/scarabs/scarabModel.ts), facing +x with its underside on y = 0 and LENGTH long. Its legs
@@ -388,16 +383,16 @@ export class ScarabView {
         if (flyer) {
           // Wing cases lift and part, the wings unfold and start to buzz, and it rears up to go.
           mesh.pose(0, t, 0.6);
-          cases = smooth(0, 0.5, p);
-          wings = smooth(0.3, 0.85, p);
+          cases = smoothstep(0, 0.5, p);
+          wings = smoothstep(0.3, 0.85, p);
           beat = p > 0.6;
-          mesh.pitch(0.45 * smooth(0.5, 1, p));
+          mesh.pitch(0.45 * smoothstep(0.5, 1, p));
           if (beat) mesh.group.position.y += 0.012 * Math.sin(t * 160);
         } else {
           // Gathers itself low, nose lifting towards where it will jump.
           mesh.pose(0, t, 0.3);
-          mesh.squish(0.22 * smooth(0, 0.7, p));
-          mesh.pitch(0.14 * smooth(0.3, 1, p));
+          mesh.squish(0.22 * smoothstep(0, 0.7, p));
+          mesh.pitch(0.14 * smoothstep(0.3, 1, p));
         }
         break;
       }
@@ -441,8 +436,8 @@ export class ScarabView {
         mesh.pose(0, t, 0.8);
         mesh.squish(0.28 * Math.max(0, 1 - mesh.stateTime / 0.14));
         if (flyer) {
-          cases = 1 - smooth(0.35, 1, p);
-          wings = 1 - smooth(0, 0.6, p);
+          cases = 1 - smoothstep(0.35, 1, p);
+          wings = 1 - smoothstep(0, 0.6, p);
           beat = p < 0.15;
         }
         break;

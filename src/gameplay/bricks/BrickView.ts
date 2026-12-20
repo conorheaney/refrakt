@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLASS_COLOURS, glassColourByRow, GRID, PHASE_BRICK, WALL_Z } from '../config';
-import { clamp, easeOutCubic } from '../../engine/core/math';
+import { clamp, easeOutCubic, smooth01 } from '../../engine/core/math';
 import { reducedMotion } from '../../engine/reducedMotion';
 import { BRICK_KIND_COUNT, BrickKind, type Brick } from '../types';
 import type { World } from '../World';
@@ -32,11 +32,6 @@ function glass(shape: BrickShape, fx: SurfaceFx, opacity: number): THREE.MeshPhy
 }
 
 const PHASE_FADE = 0.25;
-
-function smooth01(x: number): number {
-  const t = clamp(x, 0, 1);
-  return t * t * (3 - 2 * t);
-}
 
 /**
  * How "ghosted" a phase brick looks, 0 (solid) to 1 (ghost). Mirrors the

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { smooth01, smoothstep } from '../../../engine/core/math';
 
 /**
  * The tomb scarab. Like the jungle snake (gameplay/hazards/snakes/SnakeView.ts), its detail lives in painted textures over
@@ -168,11 +169,6 @@ export function buildScarabParts(): ScarabPart[] {
 
 // ------------------------------------------------------------------- textures
 
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 function canvasLayer(
   w: number,
   h: number,
@@ -212,8 +208,8 @@ function makeNoise(seed: number): (u: number, v: number, freq: number) => number
     const b = hash(wrap(xi + 1), yi);
     const c = hash(wrap(xi), yi + 1);
     const d = hash(wrap(xi + 1), yi + 1);
-    const sx = fx * fx * (3 - 2 * fx);
-    const sy = fy * fy * (3 - 2 * fy);
+    const sx = smooth01(fx);
+    const sy = smooth01(fy);
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
 }

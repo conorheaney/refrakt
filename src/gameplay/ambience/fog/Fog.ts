@@ -5,6 +5,7 @@ import fogDrone from './sfx/fog-drone.mp3';
 import foghornEcho from './sfx/foghorn-echo.mp3';
 import foghornFar from './sfx/foghorn-far.mp3';
 import { BANK, FOG } from './fogInfo';
+import { smooth01 } from '../../../engine/core/math';
 
 /**
  * The fog is a volume, drawn in two full-screen slices that sample one drifting 3D noise volume: one just in front
@@ -639,7 +640,7 @@ export class Fog extends Ambience {
       ? Math.min(1, this.bankLevel + dt / BANK.rise)
       : Math.max(0, this.bankLevel - dt / BANK.fall);
     const bankOut = this.bankLevel <= 0;
-    this.surgeNow = bankOut ? 0 : this.surgePeak * smooth(this.bankLevel);
+    this.surgeNow = bankOut ? 0 : this.surgePeak * smooth01(this.bankLevel);
     this.sweepAge += dt;
     const front = bankOut ? 0 : Math.min(1.25, this.sweepAge / BANK.sweep);
     // The wind gusts and slackens so the drift never looks mechanical, and a bank drives the patches faster. Both
@@ -775,15 +776,15 @@ function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Arr
     for (let z = 0; z < size; z++) {
       const fz = z * scale;
       const z0 = Math.floor(fz);
-      const sz = smooth(fz - z0);
+      const sz = smooth01(fz - z0);
       for (let y = 0; y < size; y++) {
         const fy = y * scale;
         const y0 = Math.floor(fy);
-        const sy = smooth(fy - y0);
+        const sy = smooth01(fy - y0);
         for (let x = 0; x < size; x++) {
           const fx = x * scale;
           const x0 = Math.floor(fx);
-          const sx = smooth(fx - x0);
+          const sx = smooth01(fx - x0);
           const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
           const plane = (k: number): number =>
             lerp(lerp(at(x0, y0, k), at(x0 + 1, y0, k), sx), lerp(at(x0, y0 + 1, k), at(x0 + 1, y0 + 1, k), sx), sy);
@@ -830,8 +831,4 @@ function patchMean(data: Uint8Array, patch: { readonly low: number; readonly hig
     sum += patchShape(t);
   }
   return sum / samples;
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
 }

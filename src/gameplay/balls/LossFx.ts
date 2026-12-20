@@ -7,6 +7,7 @@ import { LIFE_LOST } from '../moments';
 import type { World } from '../World';
 import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
 import { LightRays } from '../entities/LightRays';
+import { smooth01 } from '../../engine/core/math';
 
 const { dimIn: DIM_IN, relight: RELIGHT, formBall: FORM_BALL } = LIFE_LOST;
 
@@ -16,8 +17,7 @@ const { dimIn: DIM_IN, relight: RELIGHT, formBall: FORM_BALL } = LIFE_LOST;
  * both ends. Reduced motion (`calm`) dims only halfway.
  */
 export function lossDim(age: number, remaining: number, calm = false): number {
-  const k = Math.max(0, Math.min(1, age / DIM_IN, remaining / RELIGHT));
-  return (calm ? 0.52 : 1) * k * k * (3 - 2 * k);
+  return (calm ? 0.52 : 1) * smooth01(Math.min(age / DIM_IN, remaining / RELIGHT));
 }
 
 /**

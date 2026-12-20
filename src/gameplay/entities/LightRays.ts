@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { easeOutCubic } from '../../engine/core/math';
 
 /** Rays sit in front of the bricks (like the shockwave rings) so the light washes over the board. */
 const RAY_Z = 0.62;
@@ -165,7 +166,7 @@ export class LightRays {
       }
       r.angle += r.spin * dt;
       const k = r.age / r.life;
-      const grow = 1 - Math.pow(1 - Math.min(1, k / 0.22), 3); // shoots out fast...
+      const grow = easeOutCubic(Math.min(1, k / 0.22)); // shoots out fast...
       const fade = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65; // ...then dims
       this.draw(r.x, r.y, r.angle, r.length * grow, r.width * (1 - 0.4 * k), r.color, fade * fade);
     }

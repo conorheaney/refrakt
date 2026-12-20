@@ -14,6 +14,7 @@ import type {
 } from '../hazards';
 import { SNAKE_DEFAULTS, SNAKE_RAMP_FLOOR, SNAKE_RAMP_WAIT, SNAKE_RAMP_WARN, type SnakeSettings } from './snakeInfo';
 import type { Ball, Paddle } from '../../types';
+import { easeOutQuad, smooth01 } from '../../../engine/core/math';
 
 export type SnakeState = 'idle' | 'warn' | 'strike' | 'hold' | 'retract';
 
@@ -47,8 +48,6 @@ export interface Snake {
   pPresence: number;
 }
 
-const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
-const smooth = (t: number): number => t * t * (3 - 2 * t);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /**
@@ -295,16 +294,16 @@ export class SnakeSystem implements HazardSystem {
         h.ext = 0;
         break;
       case 'warn':
-        h.ext = -SNAKE.rear * easeOut(p);
+        h.ext = -SNAKE.rear * easeOutQuad(p);
         break;
       case 'strike':
-        h.ext = lerp(-SNAKE.rear, 1, easeOut(p));
+        h.ext = lerp(-SNAKE.rear, 1, easeOutQuad(p));
         break;
       case 'hold':
         h.ext = 1;
         break;
       case 'retract':
-        h.ext = 1 - smooth(p);
+        h.ext = 1 - smooth01(p);
         break;
     }
     h.headX = lerp(h.def.x, h.targetX, h.ext);

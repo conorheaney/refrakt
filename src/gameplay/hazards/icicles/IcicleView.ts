@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ICICLE } from '../../config';
 import type { Icicle } from './icicles';
 import type { World } from '../../World';
+import { smooth01 } from '../../../engine/core/math';
 
 /**
  * Icicles hang in front of the bricks (which are GRID.depth deep around z = 0), so one falling through the
@@ -56,7 +57,7 @@ function spikeGeometry(length: number, rand: () => number): THREE.BufferGeometry
     const u = s / bodyEnd;
     const body = tipR + (bodyR - tipR) * Math.pow(1 - u, taper);
     const f = Math.max(0, 1 - s / flareLen);
-    const flare = (rootR - bodyR) * f * f * (3 - 2 * f);
+    const flare = (rootR - bodyR) * smooth01(f);
     const bulge = 1 + drip * Math.sin(u * drips * Math.PI * 2 + phase) * Math.sin(u * Math.PI);
     points.push(new THREE.Vector2((body + flare) * bulge, -s));
   }

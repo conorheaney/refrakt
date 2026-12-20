@@ -1,7 +1,7 @@
 import { roundedPath } from '../../../engine/core/paths';
 import * as THREE from 'three';
 import { SNAKE } from '../../config';
-import { lerp } from '../../../engine/core/math';
+import { lerp, smoothstep } from '../../../engine/core/math';
 import type { Snake } from './snakes';
 import { SNAKE_DEFAULTS, type SnakeSettings } from './snakeInfo';
 import type { World } from '../../World';
@@ -13,11 +13,6 @@ const SKIN_H = 512;
 /** Scales around the body (u) and along one texture tile (v). Both even, so the staggered grid tiles. */
 const SCALE_COLS = 10;
 const SCALE_ROWS = 20;
-
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** The skin's colours (a world's snake settings), as #rrggbb. */
 type SkinColours = Pick<SnakeSettings, 'backColor' | 'flankColor' | 'bellyColor' | 'markColor' | 'rimColor'>;

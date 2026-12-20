@@ -9,6 +9,7 @@ import {
 } from '../../content/backdropAccents';
 import { BACKDROP_LIGHT_GLSL, type BackdropLights } from '../../engine/render/BackdropLights';
 import { reducedMotion } from '../../engine/reducedMotion';
+import { smoothstep } from '../../engine/core/math';
 
 /** Most motes one accent keeps in the air (a preset's count is up to this). */
 const MOTES_PER_ACCENT = 24;
@@ -37,8 +38,7 @@ export function glowLevel(rhythm: GlowEffect['rhythm'], t: number, i: number): n
       );
     case 'blink': {
       const s = Math.sin(t * 2.4 + ph);
-      const k = Math.min(1, Math.max(0, (s + 0.2) / 0.4));
-      return 0.12 + 0.88 * k * k * (3 - 2 * k);
+      return 0.12 + 0.88 * smoothstep(-0.2, 0.2, s);
     }
     case 'twinkle':
       // Mostly low, with now and then a sharp sparkle.

@@ -15,6 +15,7 @@ import type {
 } from '../hazards';
 import type { Ball, Paddle } from '../../types';
 import type { ArenaBounds } from '../../arena/boundary';
+import { smooth01 } from '../../../engine/core/math';
 
 /**
  * Scarab swarms (see SCARAB in gameplay/config.ts). Nests are spawn points; their scarabs walk in along the
@@ -832,7 +833,7 @@ export class ScarabSystem implements HazardSystem {
     const swirl = near + (far - near) * (0.5 + 0.5 * Math.sin(s.heading));
     // Out from the play to the swirl as it leaves.
     const leave = Math.min(1, s.flown / SCARAB.awayLeave);
-    s.depth = swirl * leave * leave * (3 - 2 * leave);
+    s.depth = swirl * smooth01(leave);
     // It chases its place round the loop: closely enough to follow it, never jumping.
     const max = SCARAB.awaySpeed * 2;
     const k = Math.min(1, dt * SCARAB.awaySteer);

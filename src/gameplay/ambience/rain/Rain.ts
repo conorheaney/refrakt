@@ -18,6 +18,7 @@ import thunderDistant1 from './sfx/thunder-distant-1.mp3';
 import thunderDistant2 from './sfx/thunder-distant-2.mp3';
 import { ambienceOption } from '../settings';
 import { RAIN, RAIN_HEAVIEST } from './rainInfo';
+import { smooth01 } from '../../../engine/core/math';
 
 /** Splashes per world unit of exposed top surface width per second (paddle and uncovered bricks), in the usual fall. */
 const SPLASH_RATE = 5;
@@ -292,7 +293,7 @@ export class Rain extends Ambience {
 
   /** The rain as heavy as the storm has it: how many drops fall (and splash), how bright and how aslant. */
   private showStorm(): void {
-    const k = this.storm * this.storm * (3 - 2 * this.storm);
+    const k = smooth01(this.storm);
     this.heavy = this.heavyAt(k);
     this.geometry.setDrawRange(0, Math.min(MAX_DROPS, Math.round(this.usualDrops * this.heavy)) * 2);
     this.uniforms.uOpacity.value = OPACITY * (1 + (this.heavy - 1) * OPACITY_PER_STEP);
