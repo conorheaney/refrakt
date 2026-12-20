@@ -15,6 +15,7 @@ export class BrickFx {
   private readonly white = new THREE.Color(1, 1, 1);
   private readonly warmWhite = new THREE.Color(1, 0.82, 0.6);
   private readonly spark = new THREE.Color(1, 0.62, 0.25);
+  private readonly exposedMetal = new THREE.Color(0x9bcaff);
   private readonly orange = new THREE.Color(0xff7a1a);
 
   constructor(
@@ -28,10 +29,15 @@ export class BrickFx {
       if (brick.kind === BrickKind.Steel) {
         fx.particles.sparks(x, y, nx, ny, this.white, 4, 8);
         fx.flashes.spawn(x, y, 1.2, 0.3, 0.3);
+      } else if (brick.kind === BrickKind.Armoured) {
+        // Echo the fresh silver edge with a few bright flakes at the point of contact.
+        fx.particles.sparks(x, y, nx, ny, this.exposedMetal, 4, 7);
+        fx.flashes.spawn(x, y, 1.4, 0.3, 0.35);
+        fx.debris.spawn(x, y, this.exposedMetal, 4, 5, 0.25, 0.15, nx, ny, 0.7);
       } else {
         fx.particles.sparks(x, y, nx, ny, this.spark, 4, 7);
         fx.flashes.spawn(x, y, 1.4, 0.3, 0.35);
-        if (brick.kind === BrickKind.Ceramic || brick.kind === BrickKind.Armoured) {
+        if (brick.kind === BrickKind.Ceramic) {
           fx.debris.spawn(x, y, bricks.colorOf(brick, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
         }
       }

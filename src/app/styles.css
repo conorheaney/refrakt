@@ -1213,7 +1213,12 @@ kbd {
   vertical-align: middle;
 }
 .legend i.armoured {
-  border: 3px solid #b9c2cd;
+  background:
+    linear-gradient(#79d9ff 0 0) 22% center / 5px 2px no-repeat,
+    linear-gradient(#79d9ff 0 0) center / 5px 2px no-repeat,
+    linear-gradient(#79d9ff 0 0) 78% center / 5px 2px no-repeat,
+    linear-gradient(#73819a, #353d50 46%, #171e30);
+  border: 2px solid #526581;
 }
 .legend.icons li {
   display: flex;

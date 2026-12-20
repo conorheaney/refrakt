@@ -16,7 +16,7 @@ interface KindLook {
   readonly wallGlow: number;
 }
 
-function glass(shape: BrickShape, fx: SurfaceFx, opacity: number, time: { value: number }): THREE.MeshPhysicalMaterial {
+function glass(shape: BrickShape, fx: SurfaceFx, opacity: number): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({
     color: 0x3c3c3c,
     roughness: 0.08,
@@ -27,7 +27,7 @@ function glass(shape: BrickShape, fx: SurfaceFx, opacity: number, time: { value:
     transparent: opacity < 1,
     opacity,
   });
-  applySurfaceFx(m, { halfW: shape.halfW, halfH: shape.halfH, faceZ: shape.faceZ, instanceFx: true, ...fx }, time);
+  applySurfaceFx(m, { halfW: shape.halfW, halfH: shape.halfH, faceZ: shape.faceZ, instanceFx: true, ...fx });
   return m;
 }
 
@@ -53,23 +53,36 @@ function phaseGhost(b: Brick, time: number): number {
   return smooth01(u / PHASE_FADE) * smooth01((ghostTime - u) / PHASE_FADE);
 }
 
-/** Armoured bricks' glass face, with one fine vein (shaders.ts STONE_GLSL), set in a metal frame. */
-function armouredGlass(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
-  return glass(shape, { glow: 0.55, rim: 1.9, stone: true }, 0.94, time);
+/** Blue-flecked charcoal armour with an unbroken gunmetal bevel. */
+function armoured(shape: BrickShape): KindLook {
+  const face = glass(shape, { glow: 0.08, rim: 0.65, finish: 'armour' }, 1);
+  face.color.setHex(0x87919f);
+  face.roughness = 0.16;
+  face.metalness = 0.6;
+  face.clearcoatRoughness = 0.065;
+  face.envMapIntensity = 0.86;
+  const bevel = glass(shape, { glow: 0.18, rim: 1.22, finish: 'gunmetal' }, 1);
+  bevel.color.setHex(0x97b1d1);
+  bevel.metalness = 0.3;
+  bevel.roughness = 0.28;
+  bevel.envMapIntensity = 0.82;
+  return { materials: [face, bevel], wallGlow: 0.1 };
 }
 
-/**
- * Ceramic bricks: glazed terracotta, opaque, a soft clay body under a glossy glaze that catches the light; it
- * cracks as it is hit, like the others.
- */
-function glazedCeramic(shape: BrickShape, time: { value: number }): THREE.MeshPhysicalMaterial {
-  const m = glass(shape, { glow: 0.06, rim: 1.1 }, 1, time);
-  m.color.setHex(0xa8a8a8);
-  m.roughness = 0.5;
-  m.clearcoat = 1;
-  m.clearcoatRoughness = 0.06;
-  m.envMapIntensity = 0.75;
-  return m;
+/** A glossy tile face over a darker, unglazed terracotta bevel and body. */
+function glazedCeramic(shape: BrickShape): KindLook {
+  const glaze = glass(shape, { glow: 0.08, rim: 0.25, finish: 'glaze' }, 1);
+  glaze.color.setHex(0xbcd5e0);
+  glaze.roughness = 0.42;
+  glaze.clearcoatRoughness = 0.22;
+  glaze.envMapIntensity = 0.75;
+
+  const clay = glass(shape, { glow: 0.065, rim: 0.38 }, 1);
+  clay.color.setHex(0xb7afac);
+  clay.roughness = 0.85;
+  clay.clearcoat = 0;
+  clay.envMapIntensity = 0.65;
+  return { materials: [glaze, clay], wallGlow: 0.08 };
 }
 
 function metal(shape: BrickShape, color: number, roughness: number, emblem = 0): THREE.MeshPhysicalMaterial {
@@ -95,11 +108,11 @@ function metal(shape: BrickShape, color: number, roughness: number, emblem = 0):
 /**
  * Draws every brick with one InstancedMesh per brick kind (7 draw calls for
  * the whole wall, plus one for the coloured light the glass casts on the back
- * wall). Instance matrices, colours and the `aFx` data (damage cracks, heat,
+ * wall). Instance matrices, colours and the `aFx` data (damage, heat,
  * seed, lost light) are written straight into the GPU buffers each frame.
  *
- * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed terracotta, armoured = finely veined silver glass
- * in a silver metal frame, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
+ * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed terracotta, armoured = chipped
+ * charcoal, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
  * with a star, phase = ghosted lavender glass.
  */
 export class BrickView {
@@ -110,13 +123,8 @@ export class BrickView {
   private readonly palette: THREE.Color[];
   private readonly tmp = new THREE.Color();
   private readonly glowMesh: THREE.InstancedMesh;
-  private readonly time = { value: 0 };
   private readonly ceramicTint = new THREE.Color(0xc8693c);
-  /**
-   * Tints an armoured brick's glass and (multiplying the frame metal's pale colour) its frame: a cool silver, so it
-   * reads as armour rather than one of the glass colours (GLASS_COLOURS, the rainbow, has a violet).
-   */
-  private readonly armouredTint = new THREE.Color(0xdfe4ee);
+  private readonly armouredTint = new THREE.Color(0x505e73);
   private readonly hotTint = new THREE.Color(0xff3a0c);
   private readonly goldTint = new THREE.Color(0xffa51f);
   private readonly phaseTint = new THREE.Color(0xa58cff);
@@ -124,20 +132,15 @@ export class BrickView {
   constructor(scene: THREE.Scene) {
     const { geometry, shape } = createBrickGeometry(GRID.halfW, GRID.halfH, GRID.depth);
     const capacity = GRID.cols * GRID.rows;
-    const t = this.time;
 
-    const glassy = glass(shape, { glow: 0.55, rim: 1.9 }, 0.88, t);
-    const ceramic = glazedCeramic(shape, t);
-    const armouredFace = armouredGlass(shape, t);
-    // Pale metal under the silver instance tint gives a soft silver frame (white chrome read as a glaring rim).
-    const chrome = metal(shape, 0xc4bed8, 0.3);
+    const glassy = glass(shape, { glow: 0.55, rim: 1.9 }, 0.88);
     const steel = metal(shape, 0x98a2b2, 0.36, 3);
-    const explosive = glass(shape, { glow: 0.75, rim: 1.8, emblem: 2 }, 0.94, t);
-    const prism = glass(shape, { glow: 0.8, rim: 2.2, emblem: 1 }, 0.95, t);
-    const phase = glass(shape, { glow: 0.5, rim: 2.4 }, 0.5, t);
+    const explosive = glass(shape, { glow: 0.75, rim: 1.8, emblem: 2 }, 0.94);
+    const prism = glass(shape, { glow: 0.8, rim: 2.2, emblem: 1 }, 0.95);
+    const phase = glass(shape, { glow: 0.5, rim: 2.4 }, 0.5);
     this.looks[BrickKind.Glass] = { materials: [glassy, glassy], wallGlow: 0.32 };
-    this.looks[BrickKind.Ceramic] = { materials: [ceramic, ceramic], wallGlow: 0.08 };
-    this.looks[BrickKind.Armoured] = { materials: [armouredFace, chrome], wallGlow: 0.18 };
+    this.looks[BrickKind.Ceramic] = glazedCeramic(shape);
+    this.looks[BrickKind.Armoured] = armoured(shape);
     this.looks[BrickKind.Steel] = { materials: [steel, steel], wallGlow: 0 };
     this.looks[BrickKind.Explosive] = { materials: [explosive, explosive], wallGlow: 0.5 };
     this.looks[BrickKind.Prism] = { materials: [prism, prism], wallGlow: 0.55 };
@@ -205,7 +208,6 @@ export class BrickView {
 
   update(world: World, dim: number): void {
     const time = world.time;
-    this.time.value = time;
     const counts = this.counts;
     counts.fill(0);
     const bricks = world.bricks;

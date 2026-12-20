@@ -7,100 +7,24 @@ export interface SurfaceFx {
   rim: number;
   /** Face emblem: 0 none, 1 four-point star, 2 explosive burst, 3 rivets. */
   emblem?: number;
-  /** Whether per-instance crack / heat data (`aFx`) is read. */
+  /** Whether per-instance damage / heat data (`aFx`) is read. */
   instanceFx?: boolean;
   /** Brick half extents, used to normalise emblem coordinates. */
   halfW?: number;
   halfH?: number;
   /** Local z above which a fragment counts as the brick's front face. */
   faceZ?: number;
-  /**
-   * Minimal marbling (STONE_GLSL): a soft tonal drift and one fine pale vein, the same on every brick.
-   * Coloured by the instance tint.
-   */
-  stone?: boolean;
+  /** The bevel has its own polish and never receives face damage. */
+  finish?: 'glaze' | 'armour' | 'gunmetal';
 }
-
-/** Procedural fracture lines for damaged bricks; shared by every brick material. */
-export const CRACK_GLSL = /* glsl */ `
-float crackHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float crackNoise(float x) {
-  float i = floor(x);
-  float f = fract(x);
-  return mix(crackHash(vec2(i, 3.1)), crackHash(vec2(i + 1.0, 3.1)), f * f * (3.0 - 2.0 * f)) - 0.5;
-}
-
-// Shattered glass that grows with damage: a fine web of shards round the impact point, with jagged
-// tapering fracture rays running out from it. p is brick-local, units. Returns 0..1 line strength.
-float crackMask(vec2 p, float damage, float seed) {
-  if (damage <= 0.0) return 0.0;
-  vec2 o = vec2(sin(seed * 12.9898) * 0.45, cos(seed * 78.233) * 0.14);
-  vec2 d = p - o + vec2(1e-4, 0.0);
-  float r = length(d);
-  float a = atan(d.y, d.x);
-
-  // Radial rays: each one wanders a little (noise along its length), thins out and stops at its own reach.
-  float n = 4.0 + floor(damage * 3.0);
-  float w0 = a * n / 6.2831853 + seed * 3.7;
-  float rays = 0.0;
-  // Test the two nearest rays so the jitter never tears a line where one ray's sector meets the next.
-  for (int k = -1; k <= 1; k++) {
-    float id = floor(w0) + float(k);
-    float idw = mod(id, n);
-    float jitter = crackNoise(r * 7.0 + idw * 5.3 + seed * 11.0) * 0.22 + crackNoise(r * 23.0 + idw * 2.1) * 0.06;
-    float off = w0 - (floor(w0) + float(k) + 0.5 + jitter);
-    off -= n * floor(off / n + 0.5);
-    float ray = abs(off) * 6.2831853 / n * r;
-    float reach = damage * (1.05 + 0.75 * crackHash(vec2(idw, seed * 17.0)));
-    float t = clamp(r / reach, 0.0, 1.0);
-    float width = mix(0.024, 0.011, t);
-    rays = max(rays, (1.0 - smoothstep(width * 0.3, width, ray)) * (1.0 - smoothstep(0.6, 1.0, t)));
-  }
-
-  // Shard web near the impact: Voronoi cell edges (F2 - F1) inside a small, damage-sized disc.
-  vec2 q = d * 7.0 + seed * 31.0;
-  vec2 i = floor(q);
-  vec2 f = fract(q);
-  float f1 = 8.0;
-  float f2 = 8.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 g = vec2(float(x), float(y));
-    vec2 h = vec2(crackHash(i + g), crackHash(i + g + 7.7));
-    float dd = length(g + h - f);
-    if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }
-  }
-  float webR = damage * 0.42;
-  float web = (1.0 - smoothstep(0.03, 0.09, f2 - f1)) * (1.0 - smoothstep(webR * 0.6, webR, r));
-
-  return max(rays, web * 0.6) * step(0.025, r);
-}
-`;
-
-/**
- * Minimal veins for the violet stone bricks: one slow sweeping vein with a short branch over a soft
- * tonal drift, identical on every brick so the wall reads as one material.
- */
-const STONE_GLSL = /* glsl */ `
-// tone: 0..1 gentle shading across the face; returns the vein strength 0..1.
-float stonePattern(vec2 p, float seed, out float tone) {
-  float mv = p.y - (0.28 * sin(p.x * 1.6 + 0.7) - 0.18 * p.x + 0.04);
-  float vein = 1.0 - smoothstep(0.008, 0.026, abs(mv));
-  float branch = p.y - (0.22 - 0.55 * (p.x - 0.35));
-  float span = smoothstep(0.1, 0.25, p.x) * (1.0 - smoothstep(0.55, 0.75, p.x));
-  vein = max(vein, (1.0 - smoothstep(0.004, 0.014, abs(branch))) * span * 0.55);
-  tone = clamp(0.5 + 0.25 * sin(p.x * 1.1 + p.y * 2.3 + 0.4) - 0.2 * exp(-mv * mv * 40.0), 0.0, 1.0);
-  return vein;
-}
-`;
 
 const FX_FUNCTIONS = /* glsl */ `
 uniform float uGlow;
 uniform float uRim;
-uniform float uTime;
 varying vec3 vLocalPos;
+#if defined(USE_GLAZE) || defined(USE_ARMOUR)
+varying float vCrown;
+#endif
 #ifdef USE_INSTANCE_FX
 flat varying vec4 vFx;
 #endif
@@ -126,41 +50,154 @@ float rivetMask(vec2 p, vec2 ext) {
   return 1.0 - smoothstep(0.045, 0.07, length(q));
 }
 
-${CRACK_GLSL}`;
+#if defined(USE_GLAZE) || defined(USE_ARMOUR)
+float surfaceHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+#endif
+
+#ifdef USE_ARMOUR
+// A triangular height field. Return the height and the two slopes of the current facet.
+// Explicit slopes keep tiny planes sharp without taking screen derivatives across their seams.
+vec3 fractureRelief(vec2 p) {
+  vec2 q = vec2(p.x + 0.5 * p.y, p.y);
+  vec2 cell = floor(q);
+  vec2 f = fract(q);
+  bool lower = f.x > f.y;
+  float a = surfaceHash(cell);
+  float b = surfaceHash(cell + (lower ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
+  float c = surfaceHash(cell + 1.0);
+  vec2 slope = lower ? vec2(b - a, c - b) : vec2(c - b, b - a);
+  return vec3(a + dot(f, slope), slope.x, slope.y + 0.5 * slope.x);
+}
+
+// The two breaks run diagonally across opposite ends. The first stays put on the next hit.
+vec3 armourChip(vec3 light, vec2 p, float seed, float damage, float fade, float pixel) {
+  if (p.x > 0.0 && damage < 0.5) return light;
+  float tilt = (seed < 0.5 ? 1.0 : -1.0) * sign(p.x);
+  vec2 q = p + vec2(seed * 19.0, seed * 31.0);
+  mat2 rotation = mat2(0.8, -0.6, 0.6, 0.8);
+  vec3 rock = fractureRelief(rotation * q * 4.5);
+  vec3 flake = fractureRelief(q * 12.0);
+  float grit = 0.26 * (rock.x - 0.5) + 0.115 * (flake.x - 0.5);
+  float cut = abs(p.x) - 0.245 - max(-0.02, tilt * p.y * 0.94) + grit;
+  cut = min(cut, abs(p.x) - 0.14 - 0.055 * flake.x);
+
+  // The cut lip catches the studio key. Beneath it a band of shadow separates the shell
+  // from the darker, faceted metal in the recess.
+  vec2 slope = rock.yz * rotation + 0.2 * flake.yz;
+  vec3 n = normalize(vec3(-1.65 * slope, 1.0));
+  float key = max(0.0, dot(n, vec3(-0.38, 0.83, 0.4)));
+  float glint = pow(max(0.0, dot(n, vec3(-0.24, 0.58, 0.778))), 16.0);
+  vec3 bed = vec3(0.012, 0.023, 0.045) + vec3(0.17, 0.27, 0.43) * key * key;
+  bed += glint * vec3(0.28, 0.41, 0.6);
+  bed *= mix(0.08, 1.0, smoothstep(0.07, 0.21, cut));
+  bed *= mix(0.14, 1.0, smoothstep(0.0, 0.17, vCrown));
+  vec3 silver = vec3(0.48, 0.7, 1.0) * (0.24 + key + 0.38 * flake.x);
+  vec3 chip = mix(silver, bed, smoothstep(0.014, 0.063, cut));
+  return mix(light, chip * fade, smoothstep(-0.7 * pixel, 0.7 * pixel, cut));
+}
+
+vec3 armourFace(vec3 light, vec2 p, vec4 fx) {
+  float fade = 1.0 - fx.w;
+  float pixel = max(0.001, fwidth(p.x));
+  // Compress just the brightest reflections so the strip light cannot bloom over the inlays.
+  light /= 1.0 + 1.55 * max(0.0, max(light.r, max(light.g, light.b)) - 0.12);
+  // Sparse mineral flecks beneath the clear coat.
+  vec2 grain = p * 15.0 + fx.z * 41.0;
+  float h = surfaceHash(floor(grain));
+  vec2 spot = 0.25 + 0.5 * fract(h * vec2(23.7, 61.3));
+  float fleck = 1.0 - smoothstep(0.03, 0.26, length(fract(grain) - spot));
+  light += vec3(0.01, 0.09, 0.27) * fleck * smoothstep(0.8, 1.0, h) * fade;
+
+  // Recessed sapphire bars. One is lost with each piece of armour.
+  float slot = clamp(floor(p.x / 0.37 + 0.5), -1.0, 1.0);
+  vec2 d = abs(p - vec2(slot * 0.37, 0.0));
+  float mark = max(d.x + 0.62 * d.y - 0.102, d.y - 0.037);
+  float aa = 0.5 * pixel;
+  if (slot == 0.0 || fx.x == 0.0 || (slot > 0.0 && fx.x < 0.5)) {
+    float socket = 1.0 - smoothstep(0.017 - aa, 0.017 + aa, mark);
+    light *= 1.0 - 0.92 * socket;
+    light += vec3(0.008, 0.085, 0.29) * (1.0 - smoothstep(0.0, 0.1, mark)) * fade;
+    vec3 blue = mix(vec3(0.015, 0.36, 1.9), vec3(0.34, 1.14, 2.45), smoothstep(-0.03, 0.03, p.y));
+    light += blue * (1.0 - smoothstep(-aa, aa, mark)) * fade;
+  }
+  if (fx.x > 0.0) light = armourChip(light, p, fx.z, fx.x, fade, pixel);
+  return light;
+}
+#endif
+
+#ifdef USE_GLAZE
+// One split across the glazed face. Each brick keeps its own angle and chipped edges.
+vec3 ceramicSplit(vec3 light, vec2 p, float seed, float dim) {
+  float lean = mix(-1.0, 1.0, step(0.5, seed)) * (0.44 + 0.48 * fract(seed * 7.0));
+  float x = p.y * lean + 0.32 * (fract(seed * 3.0) - 0.5);
+  float t = p.y * 8.0 + seed * 31.0;
+  float a = surfaceHash(vec2(floor(t), seed));
+  float b = surfaceHash(vec2(floor(t) + 1.0, seed));
+  x += 0.24 * (mix(a, b, fract(t)) - 0.5);
+  float d = p.x - x;
+  float aa = max(0.001, 0.5 * fwidth(d));
+  float chip = abs(fract(t) - 0.5) * 2.0;
+  float width = 0.023 + 0.017 * chip;
+  float gap = 1.0 - smoothstep(width - aa, width + aa, abs(d));
+  float edge = width + 0.022 + 0.023 * chip;
+  float rim = 1.0 - smoothstep(edge - aa, edge + aa, abs(d));
+  vec3 clay = vec3(1.0, 0.57, 0.28) * (1.0 - 0.95 * dim);
+  light = mix(light, clay, rim * (d > 0.0 ? 1.0 : 0.3));
+  return mix(light, light * vec3(0.06, 0.025, 0.015), gap);
+}
+#endif`;
 
 /**
  * Upgrades a lit material into the studio-glass family used by bricks, debris
  * and pickups: per-instance tinted inner glow, fresnel rims, optional face
- * emblems and procedural fracture lines driven by an `aFx` instance attribute
+ * emblems and damage driven by an `aFx` instance attribute
  * (x = damage 0..1, y = heat 0..1, z = seed).
  */
-export function applySurfaceFx(material: THREE.Material, fx: SurfaceFx, time?: { value: number }): void {
+export function applySurfaceFx(material: THREE.Material, fx: SurfaceFx): void {
   const glow = { value: fx.glow };
   const rim = { value: fx.rim };
-  const uTime = time ?? { value: 0 };
   const halfW = (fx.halfW ?? 1).toFixed(4);
   const halfH = (fx.halfH ?? 0.5).toFixed(4);
   const faceZ = (fx.faceZ ?? 0.4).toFixed(4);
   const emblem = fx.emblem ?? 0;
-  const stone = fx.stone ?? false;
   material.userData.fx = { glow, rim };
   material.customProgramCacheKey = () =>
-    `fx-${emblem}-${fx.instanceFx ? 1 : 0}-${halfW}-${halfH}-${faceZ}${stone ? '-stone' : ''}`;
+    `fx-${emblem}-${fx.instanceFx ? 1 : 0}-${halfW}-${halfH}-${faceZ}-${fx.finish ?? ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGlow = glow;
     shader.uniforms.uRim = rim;
-    shader.uniforms.uTime = uTime;
     if (fx.instanceFx) shader.defines = { ...shader.defines, USE_INSTANCE_FX: '' };
-    if (stone) shader.defines = { ...shader.defines, USE_STONE: '' };
+    if (fx.finish === 'armour') shader.defines = { ...shader.defines, USE_ARMOUR: '' };
+    if (fx.finish === 'gunmetal') shader.defines = { ...shader.defines, USE_GUNMETAL: '' };
+    if (fx.finish === 'glaze') shader.defines = { ...shader.defines, USE_GLAZE: '' };
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 varying vec3 vLocalPos;
+#if defined(USE_GLAZE) || defined(USE_ARMOUR)
+varying float vCrown;
+#endif
 #ifdef USE_INSTANCE_FX
 attribute vec4 aFx;
 flat varying vec4 vFx;
+#endif`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+#if defined(USE_GLAZE) || defined(USE_ARMOUR)
+  // Soften the reflection where the four facets meet, keeping the outline and bevel sharp.
+  vCrown = 1.0 - step(0.001, length(position.xy));
+#endif
+#ifdef USE_GLAZE
+  objectNormal.xy *= 1.0 - 0.85 * vCrown;
+#elif defined(USE_ARMOUR)
+  objectNormal.xy *= mix(1.38, 0.08, vCrown);
+  objectNormal.xy += position.xy * vec2(0.075, 0.09);
 #endif`,
       )
       .replace(
@@ -189,22 +226,19 @@ vFx = aFx;
     }
 
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FX_FUNCTIONS}${stone ? STONE_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\n${FX_FUNCTIONS}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-#ifdef USE_STONE
-  float stoneSeed = 0.0;
-  float stoneTone;
-  // Front face from x/y; the sides take z too so the pattern wraps round instead of streaking.
-  float stoneVein = stonePattern(vLocalPos.xy + vec2(0.8, -0.5) * (vLocalPos.z - ${faceZ}), stoneSeed, stoneTone);
-  diffuseColor.rgb *= 0.75 + stoneTone * 0.5;
+#ifdef USE_GLAZE
+  // The facets slope down from the centre. Glaze collects at their base and thins over the lip.
+  float pool = 1.0 - smoothstep(0.05, 0.7, vCrown);
+  float lip = 1.0 - smoothstep(0.0, 0.12, vCrown);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.48, 0.4), pool * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.31, 0.15), lip * 0.15);
 #endif
 #ifdef USE_INSTANCE_FX
-  {
-    float crack = crackMask(vLocalPos.xy, vFx.x, vFx.z) * step(${faceZ}, vLocalPos.z);
-    diffuseColor.rgb *= (1.0 - crack * 0.6) * (1.0 - 0.8 * vFx.w);
-  }
+  diffuseColor.rgb *= 1.0 - 0.8 * vFx.w;
 #endif`,
       )
       .replace(
@@ -218,25 +252,6 @@ vFx = aFx;
     float heat = 0.0;
 #ifdef USE_INSTANCE_FX
     heat = vFx.y;
-    {
-      // Fractures catch the light: a crisp pale line tinted by the glass, over a faint frosted bruise
-      // round the impact point that brightens with damage.
-      float isFront = step(${faceZ}, vLocalPos.z);
-      float crackGlow = crackMask(vLocalPos.xy, vFx.x, vFx.z) * isFront;
-      vec2 impact = vLocalPos.xy - vec2(sin(vFx.z * 12.9898) * 0.45, cos(vFx.z * 78.233) * 0.14);
-      float bruise = exp(-dot(impact, impact) * 18.0) * step(0.001, vFx.x) * vFx.x * isFront;
-      vec3 crackCol = mix(tint, vec3(0.92, 0.96, 1.0), 0.7);
-      totalEmissiveRadiance += crackCol * (crackGlow * 0.9 + bruise * 0.35);
-    }
-#endif
-#ifdef USE_STONE
-    {
-      // Marbling inside the glass: a soft drift in the inner glow, and the single vein a little
-      // brighter and paler than the tint.
-      float pulse = 0.94 + 0.08 * sin(uTime * 1.1 + vLocalPos.x * 1.5);
-      totalEmissiveRadiance += tint * uGlow * (stoneTone - 0.5) * 0.4;
-      totalEmissiveRadiance += mix(tint, vec3(1.0), 0.45) * stoneVein * pulse * 0.75;
-    }
 #endif
     vec3 viewDir = normalize(vViewPosition);
     float fres = pow(1.0 - clamp(abs(dot(normal, viewDir)), 0.0, 1.0), 2.0);
@@ -252,6 +267,21 @@ vFx = aFx;
     totalEmissiveRadiance = mix(totalEmissiveRadiance, unlit, vFx.w);
 #endif
   }`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#if defined(USE_GLAZE) && defined(USE_INSTANCE_FX)
+  // Cut through the clearcoat reflection too, so the gap stays dark in bright light.
+  if (vFx.x > 0.0) outgoingLight = ceramicSplit(outgoingLight, vLocalPos.xy, vFx.z, vFx.w);
+#elif defined(USE_ARMOUR) && defined(USE_INSTANCE_FX)
+  outgoingLight = armourFace(outgoingLight, vLocalPos.xy, vFx);
+#elif defined(USE_GUNMETAL) && defined(USE_INSTANCE_FX)
+  // A cool reflection along the rolled metal edge, fading into the dark sides.
+  float roll = smoothstep(${faceZ} - 0.135, ${faceZ} + 0.005, vLocalPos.z);
+  outgoingLight *= vec3(0.47, 0.68, 0.9) * (0.62 + 0.56 * roll);
+  outgoingLight += vec3(0.12, 0.21, 0.36) * (1.0 - vFx.w) * smoothstep(0.84, 1.0, roll);
+#endif
+  #include <opaque_fragment>`,
       );
   };
 }

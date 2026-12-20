@@ -107,10 +107,16 @@ body:not([data-intent=level]) #level-tools,body:not([data-intent=hazard]) #hazar
 /* Painted cells draw their brick at the game brick's size within its cell (GRID.halfW/halfH of cellW/cellH; the scene's 3D bricks are not shown). Glass
    bricks take the game's colours (GLASS_COLOURS: their own, or the rainbow by row), set on each cell by main.ts. */
 .cell:not([data-symbol='.'])::before { content: ''; position: absolute; inset: 3.2% 2%; border-radius: 4px; box-shadow: inset 0 2px 0 #ffffff59, inset 0 -3px 0 #00000038, 0 0 10px var(--glow, transparent); background: var(--brick); }
-/* The other kinds take the game's tints (BrickView.colorOf): terracotta ceramic, silver armoured, slate steel. */
+/* The other kinds take the game's tints (BrickView.colorOf): terracotta ceramic, charcoal armoured, slate steel. */
 .cell[data-symbol='2'] { --brick: linear-gradient(#e59a73, #c8693c 55%, #8f4422); }
-.cell[data-symbol='3'] { --brick: linear-gradient(#f4f6fa, #c9d0dc 55%, #8f98a8); --glow: #dfe4ee44; }
-.cell[data-symbol='3']::before { outline: 2px solid #d9d2ee99; outline-offset: -4px; }
+.cell[data-symbol='3'] {
+  --brick:
+    linear-gradient(#79d9ff 0 0) 25% center / 11% 8% no-repeat,
+    linear-gradient(#79d9ff 0 0) center / 11% 8% no-repeat,
+    linear-gradient(#79d9ff 0 0) 75% center / 11% 8% no-repeat,
+    linear-gradient(#73819a, #353d50 46%, #171e30);
+}
+.cell[data-symbol='3']::before { outline: 2px solid #526581; outline-offset: -2px; }
 .cell[data-symbol='S'] { --brick: linear-gradient(#b7bfca, #8d96a3 60%, #5f6875); }
 .cell[data-symbol='X'] { --brick: linear-gradient(#ff7a50, #ff3a0c 55%, #b82400); --glow: #ff3a0c66; }
 .cell[data-symbol='P'] { --brick: linear-gradient(#ffcd6e, #ffa51f 55%, #c27810); --glow: #ffa51f66; }
@@ -169,7 +175,7 @@ body.no-guides[data-tool=level] #areas { visibility: hidden; }
 .glass-colour { flex: 1; height: 30px; min-width: 0; padding: 0; border-radius: 4px; border: 2px solid transparent; }
 .glass-colour[aria-pressed='true'] { border-color: #ffffff; box-shadow: 0 0 0 2px #a5e7de; }
 .swatch[data-symbol='2'] { background: #c8693c; }
-.swatch[data-symbol='3'] { background: #c2c4ce; box-shadow: inset 0 0 0 3px #586477; color: #263040; }
+.swatch[data-symbol='3'] { background: linear-gradient(#73819a,#171e30); box-shadow: inset 0 0 0 3px #526581; color: #98e3ff; }
 .swatch[data-symbol='S'] { background: linear-gradient(#67768b,#323e50); }
 .swatch[data-symbol='X'] { background: #be482e; }
 .swatch[data-symbol='P'] { background: #ab781d; }
