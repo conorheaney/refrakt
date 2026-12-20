@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-005.md`](bobs-code-review-005.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-12-20 (P1–P6, S1, S2, Q1, Q2, Q3, Q7, Q8)
+**Last updated:** 2026-12-20 (every finding handled; 004 carry-overs done or closed)
 
 File and line references in the review point at commit `e8041e4`. Where code has moved, the current location is
 given below. The work is on the `review-005` branch, in the order of the review's roadmap.
@@ -34,11 +34,11 @@ given below. The work is on the `review-005` branch, in the order of the review'
 | Q6 | UI detects a new game by the score going down | Done (`7f31e4b`) | Explicit `resetRun()` |
 | Q7 | Ball-escape warning ships in production | **Done** | `fac0fb7`. The warning is behind `import.meta.env.DEV` (`BallPhysics.ts`). The escape itself is 004-Q3 below |
 | Q8 | The most re-tuned logic has no tests | **Done** | `216a337`, `ce3bfd5`. `tests/comboCallCurve.test.ts`, `tests/scoreShards.test.ts` (seeded cuts, tiling the whole box), `tests/rewardArt.test.ts`, flight path in `tests/scoreFlights.test.ts`; `lossDim` (`LossFx.ts`) in `tests/lossDim.test.ts`; the combo's sound cues pinned to `moments.ts` in `tests/audioDirector.test.ts` |
-| 004-P3 | "High" (the default) renders at up to DPR 2 with MSAA ×4 | Open | |
-| 004-P4 | Resolution governor reacts only to fps | Open | |
-| 004-P5 | Unchanged GPU buffers re-uploaded whole every frame | Open | |
-| 004-P6 | Boot fetches all seven worlds' backdrops before the first frame | Open | |
-| 004-Q3 | Balls occasionally slip out through a side wall above the drain | Open | |
+| 004-P3 | "High" (the default) renders at up to DPR 2 with MSAA ×4 | Done (`4fb652d`) | See below |
+| 004-P4 | Resolution governor reacts only to fps | Done (`10fb249`) | See below |
+| 004-P5 | Unchanged GPU buffers re-uploaded whole every frame | Done (`5090942`) | See below |
+| 004-P6 | Boot fetches all seven worlds' backdrops before the first frame | Closed (measured) | See below |
+| 004-Q3 | Balls occasionally slip out through a side wall above the drain | Done (`1814017`) | See below |
 | — | Single 167 ms native stall seen once in Verdant Hollow L10 | Not reproduced | 7 more runs (6 × 12 s, 1 × 8 s) after all the fixes: worst frame 17–33 ms, none over 34 ms. The perf readout's long-frame column (Q3) names its cause if it returns |
 | 003-Q6 | Template-arena assumptions (carried over) | Deferred | As in the 003 tracker |
 
@@ -56,4 +56,4 @@ given below. The work is on the `review-005` branch, in the order of the review'
 - 004-P5, done (`5090942`): `uploadFirst` uploads only the items drawn, and nothing when none are. On Outer Space L1 that was 227.8 KB a frame before and 5.8 KB after.
 - 004-P6, measured and closed: in the shipped desktop app the worlds load from local disk. The fetch span is 24-29 ms, JSON parsing about 1 ms and the backdrop check 6-7 ms, about 35 ms of boot. Splitting the backdrops out would change the editor's portable world format and the app's profile sync for little gain. Reopen if the game is ever served over the web, where the 1.68 MB download would matter.
 - 004-Q3, done (`1814017`): `tests/drainCorners.test.ts` makes 504 corner drops on Bob's two escape levels, with no escape. A 288,000-step multiball hunt on the same levels also found none, so the escape no longer reproduces.
-- `npm run verify` and `npm run smoke` have not been run since S1; they are due before merging.
+- `npm run verify` (64 files, 581 tests, build) and `npm run smoke` (editor and game) pass on the finished branch.
