@@ -35,6 +35,8 @@ export interface FlowView {
 export interface FlowUi {
   showScreen(id: ScreenId | null): void;
   setHudVisible(visible: boolean): void;
+  /** A new run starts: nothing the last one left on the HUD (callouts, bonuses in flight, its score) carries over. */
+  resetRun(): void;
   setMenuBest(best: number): void;
   openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
   banner(title: string, subtitle?: string, seconds?: number): void;
@@ -478,6 +480,7 @@ export class GameFlow {
     const start = startLevelFromOptions(this.options, this.campaign) ?? this.startWorld * STAGES_PER_WORLD;
     this.runEnd = this.options.editorPreview ? start + 1 : this.campaign.runEndLevel(start);
     world.newGame(this.seed(), start);
+    this.ui.resetRun();
     this.beginLevel();
   }
 

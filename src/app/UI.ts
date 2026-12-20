@@ -73,8 +73,6 @@ export class UI {
   private shown = { score: -1, best: -1, lives: -1, slots: -1, seconds: -1, comboLit: -1, combosPaid: -1 };
   /** The score as the HUD shows it, rolling up to the real one (never down: a new game snaps it back). */
   private rolled = 0;
-  /** The world's score at the last update: it only ever drops for a new game. */
-  private lastScore = 0;
 
   constructor(
     private readonly root: HTMLElement,
@@ -230,6 +228,12 @@ export class UI {
     return this.ref('hud');
   }
 
+  resetRun(): void {
+    this.combo.clear();
+    this.rolled = 0;
+    this.shown.score = -1; // no bump for the new run's first points: they are not landing on the last run's
+  }
+
   setHudVisible(visible: boolean): void {
     this.ref('hud').classList.toggle('visible', visible);
     if (!visible) this.combo.clear();
@@ -307,8 +311,6 @@ export class UI {
       if (this.bannerTimer <= 0) this.hideBanner();
     }
 
-    if (world.score < this.lastScore) this.combo.clear(); // a new game
-    this.lastScore = world.score;
     this.combo.update(dt);
 
     const s = this.shown;

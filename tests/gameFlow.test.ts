@@ -58,6 +58,10 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     comboCountdown(left: number) {
       this.popups.push(`COMBO ${left}`);
     },
+    runs: 0,
+    resetRun() {
+      this.runs++;
+    },
     losses: 0,
     lifeLost(missedPoints: number) {
       this.losses++;
@@ -286,6 +290,16 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('playing');
     expect(world.loadout).toEqual(PICKS);
     expect(ui.banners).toEqual(['SPACE LEVEL 1']);
+  });
+
+  it('clears the HUD for every new run, a restart from a score of 0 included', () => {
+    const { flow, ui } = harness();
+    flow.start();
+    expect(ui.runs).toBe(0); // the menu's demo is not a run
+    flow.onUiAction('play');
+    expect(ui.runs).toBe(1);
+    flow.onUiAction('restart');
+    expect(ui.runs).toBe(2);
   });
 
   it('keeps the simulation still in the power-up picker', () => {
