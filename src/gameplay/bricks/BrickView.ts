@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { uploadFirst } from '../../engine/render/uploads';
-import { GLASS_COLOURS, glassColourByRow, GRID, PHASE_BRICK, WALL_Z } from '../config';
+import { GLASS_COLOURS, glassColourByRow, GRID, isSandstone, PHASE_BRICK, WALL_Z } from '../config';
 import { clamp, easeOutCubic, smooth01 } from '../../engine/core/math';
 import { reducedMotion } from '../../engine/reducedMotion';
 import { BRICK_KIND_COUNT, BrickKind, type Brick } from '../types';
@@ -49,23 +49,24 @@ function phaseGhost(b: Brick, time: number): number {
   return smooth01(u / PHASE_FADE) * smooth01((ghostTime - u) / PHASE_FADE);
 }
 
-/** Blue-flecked charcoal armour with an unbroken gunmetal bevel. */
+/** Dimpled steel-blue armour with an unbroken gunmetal bevel. */
 function armoured(shape: BrickShape): KindLook {
   const face = glass(shape, { glow: 0.08, rim: 0.65, finish: 'armour' }, 1);
-  face.color.setHex(0x87919f);
+  face.color.setHex(0x80a1c9);
   face.roughness = 0.16;
   face.metalness = 0.6;
   face.clearcoatRoughness = 0.065;
   face.envMapIntensity = 0.86;
-  const bevel = glass(shape, { glow: 0.18, rim: 1.22, finish: 'gunmetal' }, 1);
-  bevel.color.setHex(0x97b1d1);
-  bevel.metalness = 0.3;
-  bevel.roughness = 0.28;
-  bevel.envMapIntensity = 0.82;
+  const bevel = glass(shape, { glow: 0.08, rim: 0.32, finish: 'gunmetal' }, 1);
+  bevel.color.copy(face.color);
+  bevel.metalness = face.metalness;
+  bevel.roughness = 0.34;
+  bevel.clearcoatRoughness = 0.24;
+  bevel.envMapIntensity = 0.68;
   return { materials: [face, bevel], wallGlow: 0.1 };
 }
 
-/** A glossy tile face over a darker, unglazed terracotta bevel and body. */
+/** A glossy tile face over a darker, unglazed bevel and body. */
 function glazedCeramic(shape: BrickShape): KindLook {
   const glaze = glass(shape, { glow: 0.08, rim: 0.25, finish: 'glaze' }, 1);
   glaze.color.setHex(0xbcd5e0);
@@ -107,8 +108,8 @@ function metal(shape: BrickShape, color: number, roughness: number, emblem = 0):
  * wall). Instance matrices, colours and the `aFx` data (damage, heat,
  * seed, lost light) are written straight into the GPU buffers each frame.
  *
- * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed terracotta, armoured = chipped
- * charcoal, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
+ * Kinds: glass = glass in a colour of the rainbow, ceramic = glazed clay, armoured = dimpled
+ * blue metal, steel = riveted dark metal, explosive = hot glass with a burst emblem, prism = gold glass
  * with a star, phase = ghosted lavender glass.
  */
 export class BrickView {
@@ -119,8 +120,9 @@ export class BrickView {
   private readonly palette: THREE.Color[];
   private readonly tmp = new THREE.Color();
   private readonly glowMesh: THREE.InstancedMesh;
-  private readonly ceramicTint = new THREE.Color(0xc8693c);
-  private readonly armouredTint = new THREE.Color(0x505e73);
+  private readonly terracottaTint = new THREE.Color(0xc8693c);
+  private readonly sandstoneTint = new THREE.Color(0xe4bd85);
+  private readonly armouredTint = new THREE.Color(0x426fac);
   private readonly hotTint = new THREE.Color(0xff3a0c);
   private readonly goldTint = new THREE.Color(0xffa51f);
   private readonly phaseTint = new THREE.Color(0xa58cff);
@@ -186,7 +188,7 @@ export class BrickView {
   colorOf(brick: Brick, out: THREE.Color): THREE.Color {
     switch (brick.kind) {
       case BrickKind.Ceramic:
-        return out.copy(this.ceramicTint);
+        return out.copy(isSandstone(brick.col, brick.row) ? this.sandstoneTint : this.terracottaTint);
       case BrickKind.Armoured:
         return out.copy(this.armouredTint);
       case BrickKind.Steel:

@@ -8,7 +8,7 @@ import {
 } from '../../src/content/authoredWorlds';
 import { EditorModel } from './EditorModel';
 import { INTENTS, readSession, writeSession, type Intent } from './session';
-import { GLASS_COLOURS, glassColourByRow, GRID } from '../../src/gameplay/config';
+import { GLASS_COLOURS, glassColourByRow, GRID, isSandstone } from '../../src/gameplay/config';
 import type { PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
@@ -43,7 +43,8 @@ const isGlass = (symbol: string): boolean => symbol === '1' || GLASS_COLOURS.som
 const glassColour = (symbol: string, row: number): number =>
   symbol === '1' ? glassColourByRow(row) : GLASS_COLOURS.findIndex((c) => c.letter === symbol);
 /** What a cell's brick is called, for screen readers. */
-function brickName(symbol: string, row: number): string {
+function brickName(symbol: string, row: number, sandstone: boolean): string {
+  if (symbol === '2') return sandstone ? 'Sandstone ceramic' : 'Terracotta ceramic';
   if (!isGlass(symbol)) return names[symbols.indexOf(symbol)];
   const colour = GLASS_COLOURS[glassColour(symbol, row)].name;
   return symbol === '1' ? `Glass (${colour}, by row)` : `${colour} glass`;
@@ -169,7 +170,9 @@ function renderGrid(): void {
     const symbol = level.rows[row]?.[col] ?? '.';
     cell.dataset.symbol = symbol;
     cell.textContent = symbol === '.' ? '' : symbol;
-    cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${brickName(symbol, row)}`);
+    const sandstone = symbol === '2' && isSandstone(col, row);
+    cell.classList.toggle('sandstone', sandstone);
+    cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${brickName(symbol, row, sandstone)}`);
     // Glass takes the game's colour (BrickView.colorOf): its own, or the rainbow by row.
     const look = isGlass(symbol) ? glassLook(GLASS_COLOURS[glassColour(symbol, row)].hex) : null;
     cell.style.setProperty('--brick', look?.brick ?? '');

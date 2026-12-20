@@ -456,3 +456,10 @@ export const GLASS_COLOURS = [
 export function glassColourByRow(row: number): number {
   return row % GLASS_COLOURS.length;
 }
+
+/** Scatter the two glazes without consuming game randomness. Mirror across the centre column
+ * so symmetric formations keep their shape. The two steps are from the R2 sequence. */
+export function isSandstone(col: number, row: number): boolean {
+  const offset = Math.abs(col - (GRID.cols - 1) / 2);
+  return (row * 0.75487766 + offset * 0.56984029) % 1 >= 0.5;
+}

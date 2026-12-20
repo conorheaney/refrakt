@@ -115,8 +115,8 @@ export const TEMPLATE = /* html */ `
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
-        <li><i style="--c:#c8693c"></i>Ceramic &mdash; two hits, cracks first</li>
-        <li><i class="armoured"></i>Armoured &mdash; three hits, bars show hits left</li>
+        <li><i class="ceramic"></i>Ceramic &mdash; two hits, terracotta or sandstone</li>
+        <li><i class="armoured"></i>Armoured &mdash; three hits, one per dimple</li>
         <li><i style="--c:#4a525f"></i>Steel &mdash; only explosions break it</li>
         <li><i style="--c:#ff3a0c"></i>Explosive &mdash; chain explosions</li>
         <li><i style="--c:#ffa51f"></i>Prism &mdash; Refrakt: shatters all but Steel</li>

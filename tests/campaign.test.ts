@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Campaign, worldEntry } from '../src/content/campaign';
 import { STAGES_PER_WORLD } from '../src/content/worlds';
 import { World } from '../src/gameplay/World';
-import { SIM } from '../src/gameplay/config';
+import { glassColourByRow, isSandstone, SIM } from '../src/gameplay/config';
+import { BrickKind } from '../src/gameplay/types';
 import { CLASSIC_LEVELS } from './support/classicLevels';
 import { CLASSIC, classicCampaign, SHIPPED_CAMPAIGN, SPACE_AREAS } from './support/worlds';
 
@@ -12,6 +13,22 @@ const levels = Array.from({ length: STAGES_PER_WORLD }, (_, i) => ({
 }));
 
 describe('Campaign', () => {
+  it('uses at most ten bricks of each kind and displayed colour per shipped level', () => {
+    SHIPPED_CAMPAIGN.levels.forEach((level, index) => {
+      const counts = new Map<string, number>();
+      for (const { kind, color, col, row } of SHIPPED_CAMPAIGN.levelCells(index)) {
+        let variant = 0;
+        if (kind === BrickKind.Glass) variant = color ?? glassColourByRow(row);
+        if (kind === BrickKind.Ceramic) variant = Number(isSandstone(col, row));
+        const key = `${kind}-${variant}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const [key, count] of counts) {
+        expect(count, `${level.name} brick variant ${key}`).toBeLessThanOrEqual(10);
+      }
+    });
+  });
+
   it('is what the game plays: the shipped world files, in manifest order', () => {
     expect(SHIPPED_CAMPAIGN.worlds.map((w) => w.def.name)).toEqual([
       'Outer Space',

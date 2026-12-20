@@ -193,13 +193,21 @@ kbd {
     0 2px 6px rgba(0, 0, 0, 0.35);
   vertical-align: middle;
 }
+.legend i.ceramic {
+  background: linear-gradient(#e59a73, #c8693c 55%, #8f4422);
+}
 .legend i.armoured {
-  background:
-    linear-gradient(#79d9ff 0 0) 22% center / 5px 2px no-repeat,
-    linear-gradient(#79d9ff 0 0) center / 5px 2px no-repeat,
-    linear-gradient(#79d9ff 0 0) 78% center / 5px 2px no-repeat,
-    linear-gradient(#73819a, #353d50 46%, #171e30);
-  border: 2px solid #526581;
+  position: relative;
+  background: linear-gradient(#7698c5, #304e7a 46%, #14294b);
+}
+.legend i.armoured::after {
+  content: '';
+  position: absolute;
+  inset: 34% 17%;
+  background-image:
+    radial-gradient(circle closest-side at 48% 40%, #122b58 20%, #2b5087 70%, transparent),
+    radial-gradient(circle closest-side, #729ad0 60%, transparent);
+  background-size: calc(100% / 3) 100%;
 }
 .legend.icons li {
   display: flex;

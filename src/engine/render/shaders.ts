@@ -101,7 +101,7 @@ vec3 armourChip(vec3 light, vec2 p, float seed, float damage, float fade, float 
 vec3 armourFace(vec3 light, vec2 p, vec4 fx) {
   float fade = 1.0 - fx.w;
   float pixel = max(0.001, fwidth(p.x));
-  // Compress just the brightest reflections so the strip light cannot bloom over the inlays.
+  // Keep the brightest strip reflections from blooming over the dimples.
   light /= 1.0 + 1.55 * max(0.0, max(light.r, max(light.g, light.b)) - 0.12);
   // Sparse mineral flecks beneath the clear coat.
   vec2 grain = p * 15.0 + fx.z * 41.0;
@@ -110,17 +110,17 @@ vec3 armourFace(vec3 light, vec2 p, vec4 fx) {
   float fleck = 1.0 - smoothstep(0.03, 0.26, length(fract(grain) - spot));
   light += vec3(0.01, 0.09, 0.27) * fleck * smoothstep(0.8, 1.0, h) * fade;
 
-  // Recessed sapphire bars. One is lost with each piece of armour.
+  // Shallow pressed dimples. A broad reflection on the lower slope fades back into the face.
   float slot = clamp(floor(p.x / 0.37 + 0.5), -1.0, 1.0);
-  vec2 d = abs(p - vec2(slot * 0.37, 0.0));
-  float mark = max(d.x + 0.62 * d.y - 0.102, d.y - 0.037);
-  float aa = 0.5 * pixel;
   if (slot == 0.0 || fx.x == 0.0 || (slot > 0.0 && fx.x < 0.5)) {
-    float socket = 1.0 - smoothstep(0.017 - aa, 0.017 + aa, mark);
-    light *= 1.0 - 0.92 * socket;
-    light += vec3(0.008, 0.085, 0.29) * (1.0 - smoothstep(0.0, 0.1, mark)) * fade;
-    vec3 blue = mix(vec3(0.015, 0.36, 1.9), vec3(0.34, 1.14, 2.45), smoothstep(-0.03, 0.03, p.y));
-    light += blue * (1.0 - smoothstep(-aa, aa, mark)) * fade;
+    vec2 d = p - vec2(slot * 0.37, 0.0);
+    float r = length(d);
+    float aa = max(0.022, 0.55 * pixel);
+    float slope = dot(d, vec2(0.32, -0.95));
+    float sheen = smoothstep(-0.065, 0.095, slope);
+    vec3 blue = mix(vec3(0.006, 0.016, 0.062), vec3(0.15, 0.29, 0.55), sheen * sheen);
+    float press = 1.0 - smoothstep(0.11 - aa, 0.11 + aa, r);
+    light = mix(light, blue * fade, 0.83 * press);
   }
   if (fx.x > 0.0) light = armourChip(light, p, fx.z, fx.x, fade, pixel);
   return light;
@@ -276,10 +276,9 @@ vFx = aFx;
 #elif defined(USE_ARMOUR) && defined(USE_INSTANCE_FX)
   outgoingLight = armourFace(outgoingLight, vLocalPos.xy, vFx);
 #elif defined(USE_GUNMETAL) && defined(USE_INSTANCE_FX)
-  // A cool reflection along the rolled metal edge, fading into the dark sides.
+  // Soften coloured reflections across the bevel and shade the sides.
   float roll = smoothstep(${faceZ} - 0.135, ${faceZ} + 0.005, vLocalPos.z);
-  outgoingLight *= vec3(0.47, 0.68, 0.9) * (0.62 + 0.56 * roll);
-  outgoingLight += vec3(0.12, 0.21, 0.36) * (1.0 - vFx.w) * smoothstep(0.84, 1.0, roll);
+  outgoingLight = mix(outgoingLight, vec3(luminance(outgoingLight)), 0.45) * mix(0.5, 0.92, roll);
 #endif
   #include <opaque_fragment>`,
       );
