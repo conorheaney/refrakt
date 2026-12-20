@@ -81,6 +81,10 @@ export class Renderer {
         cause: err,
       });
     }
+    // Checking each program's link status and log on its first draw waits for the driver, which can take a long
+    // time behind a full GPU queue (up to 0.8 s measured, review 005 P6). Shipped shaders are known good: check only
+    // while developing.
+    this.gl.debug.checkShaderErrors = import.meta.env.DEV;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = TONE_EXPOSURE;
     // Counted over the whole frame (every pass), not reset by each pass's render call.
