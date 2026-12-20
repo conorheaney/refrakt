@@ -652,7 +652,14 @@ body {
  *
  * The text moves by transform and opacity alone. Animated filters (blur, drop-shadow) on type this big held the whole
  * picture still for up to half a second as the browser set them up, and the callout was over before it was seen.
+ *
+ * Transform alone is only cheap on a layer of its own: without one the browser repainted the glowing, gradient type
+ * on every frame it scaled (review 005 P3). The parts keep their layers for good: a layer is rastered at the scale it
+ * has when made, and one made as the payout starts small would stay soft once it had grown.
  */
+.combo-call :is(.cc-band, .cc-line, .cc-mult) {
+  will-change: transform;
+}
 .combo-call {
   /* Size the type directly so the score flight inherits the displayed payout size. */
   --combo-scale: 0.8;
