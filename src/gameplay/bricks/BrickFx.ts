@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { clamp } from '../../engine/core/math';
+import { clamp, lerp } from '../../engine/core/math';
+import type { LightRays } from '../entities/LightRays';
 import type { FxKit } from '../fx/FxKit';
 import { BrickKind, type Brick } from '../types';
 import type { World } from '../World';
@@ -7,7 +8,7 @@ import type { BrickView } from './BrickView';
 
 /**
  * Bricks' effects: sparks and a soft glow on a hit (shards off ceramic and armoured ones), a shattering burst of shards in the
- * brick's own colour when one breaks, a puff when one appears, and a ring and kick for an explosion. Deliberately
+ * brick's own colour when one breaks, a puff when one appears, and a short blast for an explosion. Deliberately
  * calm: few particles, low gain, soft glows and no full-screen effects.
  */
 export class BrickFx {
@@ -16,13 +17,22 @@ export class BrickFx {
   private readonly warmWhite = new THREE.Color(1, 0.82, 0.6);
   private readonly spark = new THREE.Color(1, 0.62, 0.25);
   private readonly exposedMetal = new THREE.Color(0x9bcaff);
-  private readonly orange = new THREE.Color(0xff7a1a);
+  /** The blast's ring and starburst: bright, so they read for the moment they last. */
+  private readonly blastRing = new THREE.Color(2.6, 1.05, 0.2);
+  private readonly blastRay = new THREE.Color(1.5, 1.05, 0.5);
+  /** Its flame, from the hot centre (yellow-white) out to the edge (orange). */
+  private readonly flameHot = new THREE.Color(1.9, 1, 0.3);
+  private readonly flameEdge = new THREE.Color(1.7, 0.32, 0.04);
+  private readonly ember = new THREE.Color(1.7, 1.2, 0.6);
+  /** The blasts' starbursts (two explosions' worth, for a chain going off together). */
+  private readonly rays: LightRays;
 
   constructor(
     private readonly world: World,
     bricks: BrickView,
-    fx: FxKit,
+    private readonly fx: FxKit,
   ) {
+    this.rays = fx.rays(12);
     const tmp = this.tmp;
     const hitPoint = new THREE.Vector2();
     world.events.on('brickHit', ({ brick, x, y, nx, ny }) => {
@@ -83,12 +93,70 @@ export class BrickFx {
       fx.particles.burst(brick.x, brick.y, bricks.colorOf(brick, tmp), 6, 4, 0.3, 0.45, 0.8);
     });
 
-    world.events.on('explosion', ({ x, y }) => {
-      fx.shockwaves.spawn(x, y, this.orange, 2.8, 0.6);
-      fx.flashes.spawn(x, y, 3.2, 0.5, 0.5);
-      fx.particles.burst(x, y, this.orange, 16, 10, 0.45, 0.6, 1);
-      fx.impact(0.12);
-    });
+    world.events.on('explosion', ({ x, y }) => this.blast(x, y));
+  }
+
+  /** Moves the blasts' starbursts on (the effects' clock). */
+  update(dt: number): void {
+    this.rays.update(dt);
+  }
+
+  /**
+   * An explosive brick going off: brief and bright rather than big, all but gone in 0.4 s. A hot core that flashes
+   * and is gone, a puff of flame billowing out about a brick and shrinking away, a crisp ring, a six-point
+   * starburst, a few embers flung further that fall, and a small kick.
+   */
+  private blast(x: number, y: number): void {
+    const fx = this.fx;
+    const tmp = this.tmp;
+    fx.flashes.spawn(x, y, 2.6, 0.2, 2.8);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 5 + Math.random() * 6;
+      tmp.copy(this.flameHot).lerp(this.flameEdge, Math.random());
+      // Heavy drag, so it billows out and stops; rising a little, like heat.
+      fx.particles.emit(
+        x,
+        y,
+        -0.6,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed * 0.8,
+        -Math.random() * 2,
+        tmp.r,
+        tmp.g,
+        tmp.b,
+        0.85 + Math.random() * 0.45,
+        0.28 + Math.random() * 0.12,
+        7,
+        -3,
+      );
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 9 + Math.random() * 5;
+      fx.particles.emit(
+        x,
+        y,
+        -0.6,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed,
+        -Math.random() * 3,
+        this.ember.r,
+        this.ember.g,
+        this.ember.b,
+        0.12 + Math.random() * 0.08,
+        0.3 + Math.random() * 0.2,
+        2.5,
+        12,
+      );
+    }
+    fx.shockwaves.spawn(x, y, this.blastRing, 2.6, 0.32);
+    const turn = Math.random() * Math.PI;
+    for (let i = 0; i < 6; i++) {
+      const angle = turn + (i / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      this.rays.add(x, y, angle, 0, lerp(2.2, 3, Math.random()), 0.35, this.blastRay, 0.22, 0);
+    }
+    fx.impact(0.12);
   }
 
   /** Where the ball met the brick: the closest point on the brick to the nearest ball (or the centre). */

@@ -25,10 +25,16 @@ export function brickCue(audio: AudioEngine, x: number): void {
   audio.noise({ dur: 0.07, vol: 0.2, filterType: 'highpass', filter: 3500, pan });
 }
 
+/**
+ * An explosive brick going off: a short, tight blast (a crack over a compact boom, glass crunching after it), 0.35 s.
+ * Each a shade higher or lower, so a chain going off doesn't repeat itself exactly. Until the clip has loaded, a
+ * synthesised one: a filtered burst over a short steady thump (no falling pitch).
+ */
 export function explosionCue(audio: AudioEngine, x: number): void {
   const pan = panOf(x);
-  audio.noise({ dur: 0.55, vol: 0.55, filter: 1400, endFilter: 120, pan });
-  audio.tone({ freq: 130, endFreq: 32, dur: 0.5, vol: 0.55, pan });
+  if (audio.sample('brickExplosion', { vol: 0.75, pan, rate: 0.95 + Math.random() * 0.1 })) return;
+  audio.noise({ dur: 0.28, vol: 0.5, filter: 2600, endFilter: 500, pan });
+  audio.tone({ freq: 90, dur: 0.12, vol: 0.4, pan });
 }
 
 export function splitCue(audio: AudioEngine, x: number): void {

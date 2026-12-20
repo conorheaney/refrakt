@@ -71,6 +71,7 @@ export class GameView {
   private readonly flashes: ImpactFlashPool;
   private readonly refrakt: RefraktFx;
   private readonly combo: ComboFx;
+  private readonly brickFx: BrickFx;
   private readonly loss: LossFx;
   /** Where along the floor the last ball to go out went (its life's loss goes off there). */
   private lastLostX = 0;
@@ -160,7 +161,7 @@ export class GameView {
     this.hazards = Object.fromEntries(
       Object.entries(HAZARD_VISUALS).map(([kind, Visual]) => [kind, new Visual(scene, world, fx)]),
     ) as typeof this.hazards;
-    new BrickFx(world, this.bricks, fx);
+    this.brickFx = new BrickFx(world, this.bricks, fx);
     // Room for Refrakt's ring cascades on top of ordinary hits.
     this.shockwaves = new ShockwavePool(scene, 24);
     // Soft round glow (no hot core or rays) so hit feedback reads as a gentle bloom, not a strobe.
@@ -444,6 +445,7 @@ export class GameView {
     for (const hazard of Object.values(this.hazards)) hazard.update(alpha, simDt);
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);
+    this.brickFx.update(fxDt);
     this.refrakt.update(fxDt, realDt, world.refraktActive, this.balls.refraktHue, (i) => this.balls.positionOf(i));
     this.combo.update(time);
 

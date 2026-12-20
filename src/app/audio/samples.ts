@@ -1,6 +1,7 @@
 import type { WorldEntry } from '../../content/campaign';
 import { AMBIENCE_TYPES } from '../../gameplay/ambience/ambienceTypes';
 import { HAZARD_SOUNDS, hazardSamples } from '../../gameplay/hazards/hazardSounds';
+import brickExplosion from '../../gameplay/bricks/sfx/brick-explosion.wav';
 import refraktEnd from '../../gameplay/refrakt/sfx/refrakt-end.mp3';
 import refraktHum from '../../gameplay/refrakt/sfx/refrakt-hum.mp3';
 import refraktShatter from '../../gameplay/refrakt/sfx/refrakt-shatter.mp3';
@@ -21,6 +22,7 @@ import rewardTotal from './sfx/reward-total.mp3';
  * AudioDirector plays. Each hazard's own are beside it (HAZARD_SOUNDS) and each ambience's beside it (AMBIENCE_TYPES).
  */
 export const SAMPLE_URLS = {
+  brickExplosion,
   comboVoice,
   refraktEnd,
   refraktHum,
@@ -51,7 +53,10 @@ export const REWARD_SAMPLES: readonly SampleName[] = [
   'rewardStamp',
 ];
 
-/** Sounds any world can play (the combo's voice, Refrakt's and the rewards screen's): loaded as soon as audio starts. */
+/**
+ * Sounds any world can play (the combo's voice, Refrakt's, an explosive brick's and the rewards screen's): loaded as
+ * soon as audio starts.
+ */
 export const CORE_SAMPLES: readonly SampleName[] = [
   'refraktStart',
   'refraktEnd',
@@ -59,6 +64,7 @@ export const CORE_SAMPLES: readonly SampleName[] = [
   'refraktShatter',
   'refraktVoice',
   'comboVoice',
+  'brickExplosion',
   ...REWARD_SAMPLES,
 ];
 
