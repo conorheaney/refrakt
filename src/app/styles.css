@@ -131,6 +131,11 @@ body {
 .topbar-glint path {
   animation: hud-glint 8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
+/* The glint animates on the main thread (stroke-dashoffset), restyling the page every frame: hold it while the HUD
+ * is hidden behind the menus (review 005 P5). */
+.hud:not(.visible) :is(.topbar-glint, .topbar-glint path) {
+  animation-play-state: paused;
+}
 @keyframes hud-glint {
   0% {
     stroke-dashoffset: 1000;
@@ -575,8 +580,9 @@ body {
   filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 40px rgba(190, 140, 255, 0.6)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.7));
 }
 .popups span.grand.show {
-  /* Gone by the time play resumes (REFRAKT.freeze). */
-  animation: popup-grand 1.45s cubic-bezier(0.2, 0.8, 0.2, 1) forwards, spectrum-sweep 0.8s linear infinite;
+  /* Gone by the time play resumes (REFRAKT.freeze). Two sweeps outlast the popup: an infinite one kept running on
+   * the hidden, pooled span until it was reused. */
+  animation: popup-grand 1.45s cubic-bezier(0.2, 0.8, 0.2, 1) forwards, spectrum-sweep 0.8s linear 2;
 }
 @keyframes popup-grand {
   0% {
@@ -804,11 +810,14 @@ body {
   -webkit-text-stroke: 1.5px #f4f6ff;
   filter: drop-shadow(0 5px 3px #11192a) drop-shadow(0 0 18px #a5b4ce80);
 }
+/* Each shard gets its own compositor layer: it is rastered once, then only moved. Without one, all 20-36 shards
+ * repainted every frame of the fall and the picture dropped to 30-40 fps (review 005 P1). */
 .combo-loss .loss-shard {
   position: absolute;
   inset: 0;
   filter: none;
   white-space: nowrap;
+  will-change: transform;
 }
 /* A payout on its way up to the score. */
 .flights b {
@@ -1797,6 +1806,10 @@ kbd {
   animation:
     rw-button-in 0.01s forwards,
     rw-breathe 1.8s ease-in-out infinite;
+}
+/* Hidden screens only fade out, so their animations would keep ticking. */
+.screen.rewards:not(.visible) .btn.rw-continue.ready {
+  animation-play-state: paused;
 }
 @keyframes rw-button-in {
   to {

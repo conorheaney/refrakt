@@ -780,6 +780,8 @@ export class UI {
   }
 
   showScreen(id: ScreenId | null): void {
+    // The rewards glint repeats forever; nothing would stop it once the screen is left.
+    if (this.current === 'rewards' && id !== 'rewards') this.stopRewardGlint();
     this.current = id;
     this.screens.forEach((el, key) => el.classList.toggle('visible', key === id));
   }
@@ -1061,6 +1063,10 @@ export class UI {
     const loss = copy('comboLoss', 'show');
     loss.querySelector('.cc-mult')!.textContent = '1,250';
     loss.style.opacity = '1';
+    // Two shards in mid-fall: a clipped, layered piece turned in 3D is a program of its own.
+    const shards = scoreShards('1,250', 1).slice(0, 2);
+    fallShards(shards, 0.3);
+    loss.querySelector('.loss-value > span')!.append(...shards.map(({ el }) => el));
     copy('comboCount', 'show', '5');
     copy('comboCount', 'show hot', '3');
     for (const [parent, style, text] of [
