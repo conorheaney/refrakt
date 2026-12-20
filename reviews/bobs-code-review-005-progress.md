@@ -39,7 +39,7 @@ given below. The work is on the `review-005` branch, in the order of the review'
 | 004-P5 | Unchanged GPU buffers re-uploaded whole every frame | Open | |
 | 004-P6 | Boot fetches all seven worlds' backdrops before the first frame | Open | |
 | 004-Q3 | Balls occasionally slip out through a side wall above the drain | Open | |
-| — | Single 167 ms native stall seen once in Verdant Hollow L10 | Open | |
+| — | Single 167 ms native stall seen once in Verdant Hollow L10 | Not reproduced | 7 more runs (6 × 12 s, 1 × 8 s) after all the fixes: worst frame 17–33 ms, none over 34 ms. The perf readout's long-frame column (Q3) names its cause if it returns |
 | 003-Q6 | Template-arena assumptions (carried over) | Deferred | As in the 003 tracker |
 
 ---
@@ -52,5 +52,8 @@ given below. The work is on the `review-005` branch, in the order of the review'
 ## 004 carry-overs
 
 - 004-P3, done (`4fb652d`): High stops at 1.5 pixels per CSS pixel. On an emulated 2x screen the GPU p50 dropped from 8.3 to 5.0 ms, and the edges stayed smooth.
-- Still open: 004-P4 (governor on GPU time), 004-P5 (partial buffer uploads), 004-P6 (lazy backdrops), 004-Q3 (seeded ball-escape test), the Verdant Hollow L10 stall.
+- 004-P4, done (`10fb249`): the governor steps by GPU time (each window's lower quartile) and by the display's refresh (learnt, 50-60 Hz). CPU throttled 8x: held at 100% for 40 s in two runs, where a mean or median stepped it down. GPU-bound (3x with MSAA): 100 -> 85 -> 70%.
+- 004-P5, done (`5090942`): `uploadFirst` uploads only the items drawn, and nothing when none are. On Outer Space L1 that was 227.8 KB a frame before and 5.8 KB after.
+- 004-P6, measured and closed: in the shipped desktop app the worlds load from local disk. The fetch span is 24-29 ms, JSON parsing about 1 ms and the backdrop check 6-7 ms, about 35 ms of boot. Splitting the backdrops out would change the editor's portable world format and the app's profile sync for little gain. Reopen if the game is ever served over the web, where the 1.68 MB download would matter.
+- 004-Q3, done (`1814017`): `tests/drainCorners.test.ts` makes 504 corner drops on Bob's two escape levels, with no escape. A 288,000-step multiball hunt on the same levels also found none, so the escape no longer reproduces.
 - `npm run verify` and `npm run smoke` have not been run since S1; they are due before merging.
