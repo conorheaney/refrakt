@@ -10,7 +10,6 @@ import { reducedMotion } from '../engine/reducedMotion';
 import { clock } from './clock';
 import { fmt, hexColor } from './format';
 import { ComboCallouts } from './hud/ComboCallouts';
-import { prewarmCallouts } from './hud/prewarm';
 import { AnimationReplayer } from './replay';
 import type { RewardSummary, RewardView } from './rewards';
 import { LoadoutPicker } from './screens/LoadoutPicker';
@@ -83,7 +82,8 @@ export class UI {
     private readonly campaign: Campaign,
     private readonly callbacks: UiCallbacks,
   ) {
-    root.innerHTML = TEMPLATE;
+    // Ahead of the callouts' warm-up layer, if it is still running (prewarmCallouts, started before the worlds loaded).
+    root.insertAdjacentHTML('afterbegin', TEMPLATE);
     // The stylesheet's share of the moments' timing.
     root.style.setProperty('--life-drain', `${LIFE_LOST.slotDrain}s`);
     root.style.setProperty('--combo-break', `${COMBO_LOSS.slotsDrain}s`);
@@ -298,11 +298,6 @@ export class UI {
     this.combo.lifeLost(missedPoints);
     this.hideBanner();
     this.ref('score').classList.remove('bump');
-  }
-
-  /** Plays the callouts once, unseen, while the game loads (see prewarmCallouts). */
-  prewarm(): Promise<void> {
-    return prewarmCallouts(this.root);
   }
 
   update(dt: number, world: World, best: number): void {

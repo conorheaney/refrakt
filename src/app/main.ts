@@ -6,6 +6,7 @@ import './screens/screens.css';
 import './screens/loadout.css';
 import './screens/rewards.css';
 import { Game } from './Game';
+import { prewarmCallouts } from './hud/prewarm';
 import { authoredEntry, readLibrary, validateWorld, type AuthoredWorld } from '../content/authoredWorlds';
 import { Campaign } from '../content/campaign';
 import { buildCampaign, loadFileWorlds } from '../content/fileWorlds';
@@ -29,6 +30,9 @@ async function boot(): Promise<void> {
   try {
     if (!(canvas instanceof HTMLCanvasElement) || !uiRoot)
       throw new Error('Page is missing the game canvas or UI root.');
+    // The callouts' unseen first run (prewarmCallouts) needs only the page: start it now, so the browser builds their
+    // GPU programs while the worlds download rather than alongside the scene's shaders.
+    const callouts = prewarmCallouts(uiRoot);
     // Under `npm run dev` debug mode is on by default (launchOptions.ts).
     const options = parseLaunchOptions(location.search, import.meta.env.DEV);
     let campaign: Campaign;
@@ -50,7 +54,7 @@ async function boot(): Promise<void> {
       campaign = buildCampaign(files.worlds, saved);
     }
     // Each world's uploaded background loads when the world is first shown (BackdropCache).
-    const game = new Game(canvas, uiRoot, campaign, options);
+    const game = new Game(canvas, uiRoot, campaign, options, callouts);
     await game.ready;
     game.start();
   } catch (err) {

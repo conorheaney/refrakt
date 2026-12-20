@@ -17,7 +17,7 @@ import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
 import { WispDebugPanel } from './WispDebugPanel';
 import { PerfReadout } from './debug/PerfReadout';
 
-/** The longest the game waits for its shaders and callouts (UI.prewarm) before starting anyway (see Game.ready). */
+/** The longest the game waits for its shaders and callouts (prewarmCallouts) before starting anyway (see Game.ready). */
 const PREWARM_CAP_MS = 5000;
 
 /**
@@ -49,7 +49,14 @@ export class Game {
    */
   readonly ready: Promise<void>;
 
-  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, campaign: Campaign, options: LaunchOptions) {
+  /** @param callouts The callouts' warm-up (prewarmCallouts), started before the worlds loaded. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    uiRoot: HTMLElement,
+    campaign: Campaign,
+    options: LaunchOptions,
+    callouts: Promise<void>,
+  ) {
     this.world = new World(campaign);
     this.stage = canvas.parentElement ?? document.body;
     this.uiRoot = uiRoot;
@@ -126,7 +133,7 @@ export class Game {
     // Show the menu title while the first frame is prepared. Editor previews skip the menu.
     if (!options.editorPreview) this.uiRoot.classList.add('starting');
     const built = this.view.prewarm((scene, camera) => this.renderer.compile(scene, camera));
-    const drawn = Promise.all([built, this.ui.prewarm()]);
+    const drawn = Promise.all([built, callouts]);
     this.ready = Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, PREWARM_CAP_MS))]).then(() => {});
   }
 

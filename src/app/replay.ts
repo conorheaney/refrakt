@@ -13,8 +13,11 @@
 export class AnimationReplayer {
   private pending: { el: Element; cls: string }[] = [];
 
-  /** Starts `el`'s animation, given by its class `cls`, from the beginning. */
-  replay(el: Element, cls = 'show'): void {
+  /**
+   * Starts `el`'s animation, given by its class `cls`, from the beginning. With `name`, only the CSS animation of that
+   * name is rewound, so others running on the element (a slot still filling in) carry on.
+   */
+  replay(el: Element, cls = 'show', name?: string): void {
     // Already starting afresh next frame: adding the class back now would undo that.
     if (this.pending.some((p) => p.el === el && p.cls === cls)) return;
     if (!el.classList.contains(cls)) {
@@ -23,7 +26,7 @@ export class AnimationReplayer {
     }
     let rewound = false;
     for (const animation of el.getAnimations({ subtree: true })) {
-      if (!(animation instanceof CSSAnimation)) continue;
+      if (!(animation instanceof CSSAnimation) || (name !== undefined && animation.animationName !== name)) continue;
       animation.cancel();
       animation.play();
       rewound = true;

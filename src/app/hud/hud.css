@@ -315,8 +315,34 @@
   text-shadow: 0 0 10px rgba(255, 184, 50, 0.8);
 }
 .combo-pips i {
+  position: relative;
   border-color: rgba(255, 196, 70, 0.32);
   background: rgba(255, 196, 70, 0.05);
+}
+/*
+ * A return that kept the count re-lights the lit slots: a glow drawn once, ready and hidden, that only fades in and
+ * out (an animated filter would restyle and repaint the slot every frame, and build a GPU program in play).
+ */
+.combo-pips i.full::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: rgba(255, 250, 225, 0.55);
+  box-shadow: 0 0 6px 1px #ffd25a;
+  opacity: 0;
+  pointer-events: none;
+}
+.combo-pips i.full.held::after {
+  animation: combo-pip-held 0.36s ease-out;
+}
+@keyframes combo-pip-held {
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 .combo-pips i.full {
   border-color: rgba(255, 236, 180, 0.95);

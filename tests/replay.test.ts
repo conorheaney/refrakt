@@ -4,6 +4,7 @@ import { AnimationReplayer } from '../src/app/replay';
 /** Stands in for the browser's CSSAnimation: only `instanceof` and the calls the replayer makes matter. */
 class FakeCssAnimation {
   log: string[] = [];
+  constructor(readonly animationName = 'pop') {}
   cancel(): void {
     this.log.push('cancel');
   }
@@ -68,5 +69,26 @@ describe('AnimationReplayer', () => {
     replayer.clear();
     replayer.flush();
     expect(el.has('hit')).toBe(false);
+  });
+
+  it('rewinds only the named animation, leaving the others running', () => {
+    const glow = new FakeCssAnimation('combo-pip-held');
+    const fill = new FakeCssAnimation('pip-gain');
+    const el = element(['full', 'held'], [fill, glow]);
+    const replayer = new AnimationReplayer();
+    replayer.replay(el as unknown as Element, 'held', 'combo-pip-held');
+    expect(glow.log).toEqual(['cancel', 'play']);
+    expect(fill.log).toEqual([]);
+  });
+
+  it('starts the named animation afresh when only others are running', () => {
+    const fill = new FakeCssAnimation('pip-gain');
+    const el = element(['full', 'held'], [fill]);
+    const replayer = new AnimationReplayer();
+    replayer.replay(el as unknown as Element, 'held', 'combo-pip-held');
+    expect(fill.log).toEqual([]);
+    expect(el.has('held')).toBe(false);
+    replayer.flush();
+    expect(el.has('held')).toBe(true);
   });
 });

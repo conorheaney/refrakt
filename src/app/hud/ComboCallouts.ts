@@ -124,19 +124,11 @@ export class ComboCallouts {
     this.replayer.replay(el);
   }
 
-  /** Re-lights only the slots the player kept, without moving them or filling another. */
+  /** Re-lights only the slots the player kept, without moving them or filling another (hud.css: .held). */
   relight(): void {
     if (reducedMotion()) return;
-    for (const pip of this.ref('comboPips').querySelectorAll('i.full')) {
-      pip.animate(
-        [
-          { filter: 'none' },
-          { filter: 'brightness(1.45) drop-shadow(0 0 5px #ffd25a)', offset: 0.25 },
-          { filter: 'none' },
-        ],
-        { duration: 360, easing: 'ease-out' },
-      );
-    }
+    for (const pip of this.ref('comboPips').querySelectorAll<HTMLElement>('i.full'))
+      this.replayer.replay(pip, 'held', 'combo-pip-held');
   }
 
   /** A life was lost: what is showing goes, and the whole payout a lost combo missed shows in its place. */

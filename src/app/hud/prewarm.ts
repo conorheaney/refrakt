@@ -65,7 +65,8 @@ export function prewarmCallouts(root: HTMLElement): Promise<void> {
   hud.querySelector('.readout.score')?.classList.add('hit');
   hud.querySelector('.readout.score b')!.textContent = '0123456789';
   const pips = hud.querySelector('.combo-pips');
-  if (pips) pips.innerHTML = '<i class="full"></i><i class="cashed"></i><i class="drained"></i>';
+  if (pips)
+    pips.innerHTML = '<i class="full"></i><i class="full held"></i><i class="cashed"></i><i class="drained"></i>';
   // Copies, so nothing in them may answer to a name the real overlay's parts look up.
   for (const el of layer.querySelectorAll('[data-ref]')) el.removeAttribute('data-ref');
   root.append(layer);
