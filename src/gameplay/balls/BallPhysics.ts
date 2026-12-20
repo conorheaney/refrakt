@@ -128,7 +128,8 @@ export class BallPhysics {
         ball.x < bounds.left - ESCAPE_MARGIN ||
         ball.x > bounds.right + ESCAPE_MARGIN ||
         ball.y > bounds.top + ESCAPE_MARGIN;
-      if (escaped)
+      // Development builds only: a shipped game has no console to read it in (review 005 Q7).
+      if (escaped && import.meta.env.DEV)
         console.warn(`Ball escaped the ball area at (${ball.x.toFixed(2)}, ${ball.y.toFixed(2)}); counted as lost.`);
       if (ball.y < lossY || escaped) {
         world.balls.release(ball);
