@@ -32,6 +32,27 @@ function createBeamTexture(): THREE.DataTexture {
   return tex;
 }
 
+/** What every LightRays draws with: a unit beam pivoting at its root, and its additive material. Made once. */
+let beam: { readonly geometry: THREE.PlaneGeometry; readonly material: THREE.MeshBasicMaterial } | null = null;
+function sharedBeam(): NonNullable<typeof beam> {
+  if (beam) return beam;
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  geometry.translate(0.5, 0, 0); // pivot at the beam's root
+  const material = new THREE.MeshBasicMaterial({
+    map: createBeamTexture(),
+    color: 0xffffff,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    // Additive with no depth write: one pass looks the same as three.js's back-then-front pair, and a pair
+    // re-derives the program on every draw (review 005 P2).
+    forceSinglePass: true,
+    toneMapped: false,
+  });
+  return (beam = { geometry, material });
+}
+
 interface Ray {
   x: number;
   y: number;
@@ -89,21 +110,8 @@ export class LightRays {
       delay: 0,
       born: 0,
     }));
-    const geo = new THREE.PlaneGeometry(1, 1);
-    geo.translate(0.5, 0, 0); // pivot at the beam's root
-    const mat = new THREE.MeshBasicMaterial({
-      map: createBeamTexture(),
-      color: 0xffffff,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      // Additive with no depth write: one pass looks the same as three.js's back-then-front pair, and a pair
-      // re-derives the program on every draw (review 005 P2).
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    this.mesh = new THREE.InstancedMesh(geo, mat, capacity + extra);
+    const { geometry, material } = sharedBeam();
+    this.mesh = new THREE.InstancedMesh(geometry, material, capacity + extra);
     this.colors = new THREE.InstancedBufferAttribute(new Float32Array((capacity + extra) * 3), 3);
     this.mesh.instanceColor = this.colors;
     this.mesh.frustumCulled = false;

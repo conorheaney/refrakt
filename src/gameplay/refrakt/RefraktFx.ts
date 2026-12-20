@@ -1,9 +1,7 @@
 import * as THREE from 'three';
+import type { LightRays } from '../entities/LightRays';
+import type { FxKit } from '../fx/FxKit';
 import { BALL } from '../config';
-import type { ParticleSystem } from '../../engine/render/ParticleSystem';
-import type { DebrisSystem } from '../bricks/DebrisSystem';
-import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
-import { LightRays } from '../entities/LightRays';
 
 /** Rays of dispersed light at once (activation fan + shatter fans), on top of the ball flares. */
 const RAY_CAPACITY = 256;
@@ -45,12 +43,9 @@ export class RefraktFx {
   constructor(
     scene: THREE.Scene,
     glow: THREE.Texture,
-    private readonly shockwaves: ShockwavePool,
-    private readonly flashes: ImpactFlashPool,
-    private readonly particles: ParticleSystem,
-    private readonly debris: DebrisSystem,
+    private readonly fx: FxKit,
   ) {
-    this.rays = new LightRays(scene, RAY_CAPACITY, BALL.capacity * FLARES_PER_BALL);
+    this.rays = fx.rays(RAY_CAPACITY, BALL.capacity * FLARES_PER_BALL);
 
     for (let i = 0; i < BALL.capacity; i++) {
       const sprite = new THREE.Sprite(
@@ -89,10 +84,10 @@ export class RefraktFx {
     }
     // A cascade of rings, red outermost to violet, chasing each other out.
     for (let i = 0; i < 7; i++) this.later(i * 0.05, x, y, i / 7, 3 + i * 1.3, 0.7 + i * 0.04);
-    this.flashes.spawn(x, y, 7, 0.7, 1.1);
+    this.fx.flashes.spawn(x, y, 7, 0.7, 1.1);
     for (let i = 0; i < 12; i++) {
-      this.particles.burst(x, y, this.c.setHSL(i / 12, 1, 0.6), 9, 16, 0.4, 0.9, 1.6);
-      this.debris.spawn(x, y, this.c.setHSL(i / 12, 0.9, 0.62), 2, 9, 0.6, 0.35, 0, 0.2, 0.7);
+      this.fx.particles.burst(x, y, this.c.setHSL(i / 12, 1, 0.6), 9, 16, 0.4, 0.9, 1.6);
+      this.fx.debris.spawn(x, y, this.c.setHSL(i / 12, 0.9, 0.62), 2, 9, 0.6, 0.35, 0, 0.2, 0.7);
     }
     this.pulse = 1;
     this.chroma = 0.014;
@@ -133,10 +128,10 @@ export class RefraktFx {
     }
     this.later(0, x, y, this.hue, 2.2, 0.38);
     this.later(0.05, x, y, (this.hue + 0.5) % 1, 3, 0.45);
-    this.flashes.spawn(x, y, 2.6, 0.3, 0.6);
+    this.fx.flashes.spawn(x, y, 2.6, 0.3, 0.6);
     for (let i = 0; i < 6; i++) {
-      this.particles.burst(x, y, this.c.setHSL(i / 6, 1, 0.6), 3, 10, 0.3, 0.5, 1.4);
-      this.debris.spawn(x, y, this.c.setHSL(i / 6, 0.9, 0.62), 1, 6, 0.5, 0.3, dirX, dirY, 0.6);
+      this.fx.particles.burst(x, y, this.c.setHSL(i / 6, 1, 0.6), 3, 10, 0.3, 0.5, 1.4);
+      this.fx.debris.spawn(x, y, this.c.setHSL(i / 6, 0.9, 0.62), 1, 6, 0.5, 0.3, dirX, dirY, 0.6);
     }
     this.pulse = Math.min(1, this.pulse + 0.22);
     this.chroma = Math.max(this.chroma, 0.004);
@@ -187,7 +182,7 @@ export class RefraktFx {
       const e = this.pending[i];
       e.at -= simDt;
       if (e.at > 0) continue;
-      this.shockwaves.spawn(e.x, e.y, this.c.setHSL(e.hue, 1, 0.6).multiplyScalar(1.6), e.radius, e.duration);
+      this.fx.shockwaves.spawn(e.x, e.y, this.c.setHSL(e.hue, 1, 0.6).multiplyScalar(1.6), e.radius, e.duration);
       this.pending.splice(i, 1);
     }
 

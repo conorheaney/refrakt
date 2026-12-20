@@ -4,17 +4,20 @@ import type { ParticleSystem } from '../src/engine/render/ParticleSystem';
 import { ComboFx } from '../src/gameplay/combo/ComboFx';
 import { COMBO_PAYOUT } from '../src/gameplay/moments';
 import type { ImpactFlashPool, ShockwavePool } from '../src/gameplay/entities/EntityViews';
+import { LightRays } from '../src/gameplay/entities/LightRays';
+import type { FxKit } from '../src/gameplay/fx/FxKit';
 
 function setup() {
   const scene = new THREE.Scene();
   const impact = vi.fn();
-  const fx = new ComboFx(
-    scene,
-    { spawn: vi.fn() } as unknown as ShockwavePool,
-    { spawn: vi.fn() } as unknown as ImpactFlashPool,
-    { burst: vi.fn() } as unknown as ParticleSystem,
+  const kit = {
+    shockwaves: { spawn: vi.fn() } as unknown as ShockwavePool,
+    flashes: { spawn: vi.fn() } as unknown as ImpactFlashPool,
+    particles: { burst: vi.fn() } as unknown as ParticleSystem,
     impact,
-  );
+    rays: (capacity: number, extra?: number) => new LightRays(scene, capacity, extra),
+  } as unknown as FxKit;
+  const fx = new ComboFx(kit);
   const rays = scene.children.find((c) => c instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
   return { fx, rays, impact };
 }
@@ -43,5 +46,18 @@ describe('Combo effects', () => {
     fx.update({ fx: COMBO_PAYOUT.countUp, present: COMBO_PAYOUT.countUp });
     expect(impact).not.toHaveBeenCalled();
     expect(rays.count).toBe(0);
+  });
+});
+
+describe('Light rays', () => {
+  it('share one beam geometry and material, however many pools there are', () => {
+    const scene = new THREE.Scene();
+    const a = new LightRays(scene, 4);
+    const b = new LightRays(scene, 8, 2);
+    const [ma, mb] = scene.children as THREE.InstancedMesh[];
+    expect(a).not.toBe(b);
+    expect(mb.geometry).toBe(ma.geometry);
+    expect(mb.material).toBe(ma.material);
+    expect(mb.instanceMatrix.count).toBe(10);
   });
 });

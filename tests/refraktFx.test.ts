@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { LightRays } from '../src/gameplay/entities/LightRays';
+import type { FxKit } from '../src/gameplay/fx/FxKit';
 import { RefraktFx } from '../src/gameplay/refrakt/RefraktFx';
 
 /** Any stand-in (the effect pools RefraktFx hands its bursts to): every property and call is another. */
@@ -14,7 +16,13 @@ function anything(): unknown {
 function setup() {
   const scene = new THREE.Scene();
   const any = anything() as never;
-  const fx = new RefraktFx(scene, new THREE.DataTexture(new Uint8Array(4), 1, 1), any, any, any, any);
+  const kit = new Proxy(any as object, {
+    get: (target, p) =>
+      p === 'rays'
+        ? (capacity: number, extra?: number) => new LightRays(scene, capacity, extra)
+        : Reflect.get(target, p),
+  }) as FxKit;
+  const fx = new RefraktFx(scene, new THREE.DataTexture(new Uint8Array(4), 1, 1), kit);
   const mesh = scene.children.find((c) => c instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
   const step = (frames: number, active: boolean) => {
     let most = 0;

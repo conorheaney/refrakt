@@ -1,12 +1,11 @@
 import * as THREE from 'three';
+import type { LightRays } from '../entities/LightRays';
+import type { FxKit } from '../fx/FxKit';
 import type { FrameTime } from '../../engine/core/Time';
 import { reducedMotion } from '../../engine/reducedMotion';
-import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import { BALL, lossTime, PADDLE } from '../config';
 import { LIFE_LOST } from '../moments';
 import type { World } from '../World';
-import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
-import { LightRays } from '../entities/LightRays';
 import { smooth01 } from '../../engine/core/math';
 
 const { dimIn: DIM_IN, relight: RELIGHT, formBall: FORM_BALL } = LIFE_LOST;
@@ -35,30 +34,24 @@ export class LossFx {
   private readonly ice = new THREE.Color(0x55ccff);
   private dimAge = Infinity;
 
-  constructor(
-    scene: THREE.Scene,
-    private readonly shockwaves: ShockwavePool,
-    private readonly flashes: ImpactFlashPool,
-    private readonly particles: ParticleSystem,
-    private readonly impact: (trauma: number) => void,
-  ) {
-    this.rays = new LightRays(scene, 8, 6);
+  constructor(private readonly fx: FxKit) {
+    this.rays = fx.rays(8, 6);
   }
 
   /** Multiball continues. Leave a small, cool ripple where the spare went out. */
   spare(x: number, y: number): void {
-    this.shockwaves.spawn(x, y, this.ice, 1.35, 0.32);
-    this.particles.sparks(x, y, 0, 1, this.cool, 9, 5);
+    this.fx.shockwaves.spawn(x, y, this.ice, 1.35, 0.32);
+    this.fx.particles.sparks(x, y, 0, 1, this.cool, 9, 5);
   }
 
   /** The last ball went out at (x, y), on the floor of the field: a life is lost. */
   lost(x: number, y: number): void {
     // One brief impact in the same coral as a life going dark on the HUD.
-    this.flashes.spawn(x, y, 3.8, lossTime(0.16), 1.3);
-    this.shockwaves.spawn(x, y, this.hot, 3.2, lossTime(0.42));
-    this.particles.sparks(x, y, 0, 1, this.hot, 22, 10);
-    this.particles.sparks(x, y, 0, 1, this.white, 8, 7);
-    if (!reducedMotion()) this.impact(0.26);
+    this.fx.flashes.spawn(x, y, 3.8, lossTime(0.16), 1.3);
+    this.fx.shockwaves.spawn(x, y, this.hot, 3.2, lossTime(0.42));
+    this.fx.particles.sparks(x, y, 0, 1, this.hot, 22, 10);
+    this.fx.particles.sparks(x, y, 0, 1, this.white, 8, 7);
+    if (!reducedMotion()) this.fx.impact(0.26);
     this.dimAge = 0;
   }
 
@@ -70,9 +63,9 @@ export class LossFx {
         this.rays.add(x, y, (i / 8) * Math.PI * 2, 0.4, axial ? 3 : 1.6, 0.2, axial ? this.ice : this.white, 0.4, 0);
       }
     }
-    this.flashes.spawn(x, y, 3, 0.35, 2);
-    this.shockwaves.spawn(x, y, this.cool, 2.2, 0.45);
-    this.particles.burst(x, y, this.cool, 22, 6, 0.3, 0.5, 1.2);
+    this.fx.flashes.spawn(x, y, 3, 0.35, 2);
+    this.fx.shockwaves.spawn(x, y, this.cool, 2.2, 0.45);
+    this.fx.particles.burst(x, y, this.cool, 22, 6, 0.3, 0.5, 1.2);
   }
 
   /** The rays on the effects' clock; the screen's dimming at its own pace, on present time, through slow motion. */

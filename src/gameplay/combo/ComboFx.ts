@@ -1,10 +1,9 @@
 import * as THREE from 'three';
+import type { LightRays } from '../entities/LightRays';
+import type { FxKit } from '../fx/FxKit';
 import type { FrameTime } from '../../engine/core/Time';
 import { reducedMotion } from '../../engine/reducedMotion';
-import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import { COMBO_PAYOUT, COMBO_START } from '../moments';
-import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
-import { LightRays } from '../entities/LightRays';
 
 /** Rays at once: the start's wheel or the payout's, with room for one to still be fading as the other comes. */
 const RAY_CAPACITY = 128;
@@ -27,14 +26,8 @@ export class ComboFx {
   private readonly pale = new THREE.Color(1, 0.93, 0.72);
   private readonly mint = new THREE.Color(0x56ffcf);
 
-  constructor(
-    scene: THREE.Scene,
-    private readonly shockwaves: ShockwavePool,
-    private readonly flashes: ImpactFlashPool,
-    private readonly particles: ParticleSystem,
-    private readonly impact: (trauma: number) => void,
-  ) {
-    this.rays = new LightRays(scene, RAY_CAPACITY, INWARD_RAYS);
+  constructor(private readonly fx: FxKit) {
+    this.rays = fx.rays(RAY_CAPACITY, INWARD_RAYS);
   }
 
   /** The brick at (x, y) set a combo off. */
@@ -45,17 +38,17 @@ export class ComboFx {
       for (const angle of [0, Math.PI])
         this.rays.add(x, y, angle, 0, 9, 0.32, this.pale, 0.33, COMBO_START.hold - COMBO_START.raysLead);
     }
-    this.flashes.spawn(x, y, 5, 0.4, 0.7);
-    this.particles.burst(x, y, this.gold, 70, 17, 0.4, 0.95, 1.6);
-    this.particles.burst(x, y, this.pale, 24, 9, 0.3, 0.6, 1.4);
-    this.impact(0.18);
+    this.fx.flashes.spawn(x, y, 5, 0.4, 0.7);
+    this.fx.particles.burst(x, y, this.gold, 70, 17, 0.4, 0.95, 1.6);
+    this.fx.particles.burst(x, y, this.pale, 24, 9, 0.3, 0.6, 1.4);
+    this.fx.impact(0.18);
   }
 
   /** Gold star cuts grow with the run. Keep each break local, even in a chain explosion. */
   hit(x: number, y: number, bricks: number): void {
     const power = Math.min(1, bricks / FULL_PAYOUT);
-    this.flashes.spawn(x, y, 1.4 + power, 0.2, 0.7);
-    this.particles.burst(x, y, this.gold, 10, 6 + 3 * power, 0.3, 0.5, 0.9);
+    this.fx.flashes.spawn(x, y, 1.4 + power, 0.2, 0.7);
+    this.fx.particles.burst(x, y, this.gold, 10, 6 + 3 * power, 0.3, 0.5, 0.9);
     if (reducedMotion()) return;
     for (let i = 0; i < 4; i++) {
       const angle = (i * Math.PI) / 2 + (bricks % 2 ? 0.3 : -0.3);
@@ -76,11 +69,11 @@ export class ComboFx {
       this.payout = null;
       const { x, y, size } = pay;
       this.wheel(x, y, 16, 11, 0.9);
-      this.shockwaves.spawn(x, y, this.mint, 5 + 2 * size, 0.6);
-      this.flashes.spawn(x, y, 5 + 3 * size, 0.5, 0.9);
-      this.particles.burst(x, y, this.gold, Math.round(90 * size), 18, 0.4, 1.1, 1.6);
-      this.particles.burst(x, y, this.mint, Math.round(30 * size), 10, 0.35, 0.8, 1.5);
-      this.impact(0.12 + 0.1 * size);
+      this.fx.shockwaves.spawn(x, y, this.mint, 5 + 2 * size, 0.6);
+      this.fx.flashes.spawn(x, y, 5 + 3 * size, 0.5, 0.9);
+      this.fx.particles.burst(x, y, this.gold, Math.round(90 * size), 18, 0.4, 1.1, 1.6);
+      this.fx.particles.burst(x, y, this.mint, Math.round(30 * size), 10, 0.35, 0.8, 1.5);
+      this.fx.impact(0.12 + 0.1 * size);
     }
     this.rays.update(time.fx);
     // Wind the streaks into the number while it counts, before the outward burst on the final tick.

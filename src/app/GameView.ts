@@ -39,6 +39,7 @@ import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
 import { HAZARD_VISUALS } from '../gameplay/hazards/hazardVisuals';
 import { BAND_Y, PADDLE_POWERS } from '../gameplay/entities/PaddlePowers';
+import { LightRays } from '../gameplay/entities/LightRays';
 import type { BackdropSource } from './backdrops';
 import { reducedMotion } from '../engine/reducedMotion';
 
@@ -152,6 +153,7 @@ export class GameView {
         dustPuffs: this.dustPuffs,
         debris: this.debris,
         impact: (trauma: number) => this.impact(trauma),
+        rays: (capacity: number, extra?: number) => new LightRays(scene, capacity, extra),
       },
       { flashes: { get: () => this.flashes }, shockwaves: { get: () => this.shockwaves } },
     ) as FxKit;
@@ -167,9 +169,9 @@ export class GameView {
     this.particles.points.renderOrder = 8;
     this.dustPuffs.points.renderOrder = 8;
     scene.add(this.particles.points, this.dustPuffs.points, this.debris.mesh);
-    this.refrakt = new RefraktFx(scene, glow, this.shockwaves, this.flashes, this.particles, this.debris);
-    this.combo = new ComboFx(scene, this.shockwaves, this.flashes, this.particles, (trauma) => this.impact(trauma));
-    this.loss = new LossFx(scene, this.shockwaves, this.flashes, this.particles, (trauma) => this.impact(trauma));
+    this.refrakt = new RefraktFx(scene, glow, fx);
+    this.combo = new ComboFx(fx);
+    this.loss = new LossFx(fx);
     this.rig.setAspect(STAGE_ASPECT);
     this.bindEvents();
   }
