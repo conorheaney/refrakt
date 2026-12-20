@@ -19,6 +19,7 @@ import { iconSvg } from '../gameplay/powerups/icons';
 import { reducedMotion } from '../engine/reducedMotion';
 import { FLIGHT_TIME, ScoreFlights, type ScoreFlight } from './scoreFlights';
 import { fallShards, scoreShards } from './scoreShards';
+import { AnimationReplayer } from './replay';
 
 export type ScreenId = 'menu' | 'howto' | 'settings' | 'pause' | 'gameover' | 'victory' | 'loadout' | 'rewards';
 export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue';
@@ -411,6 +412,21 @@ const FLIGHT_TRAIL: readonly { readonly lag: number; readonly opacity: number }[
 ];
 
 /** DOM overlay: menus, HUD, banners and floating popups. Only touches the DOM when a value changes. */
+/** A callout's moving parts, found once per callout element rather than on every frame it is drawn. */
+const CALL_PARTS = new WeakMap<HTMLElement, { band: HTMLElement; line: HTMLElement; mult: HTMLElement }>();
+function callParts(el: HTMLElement): { band: HTMLElement; line: HTMLElement; mult: HTMLElement } {
+  let parts = CALL_PARTS.get(el);
+  if (!parts) {
+    parts = {
+      band: el.querySelector<HTMLElement>('.cc-band')!,
+      line: el.querySelector<HTMLElement>('.cc-line')!,
+      mult: el.querySelector<HTMLElement>('.cc-mult')!,
+    };
+    CALL_PARTS.set(el, parts);
+  }
+  return parts;
+}
+
 export class UI {
   private readonly refs = new Map<string, HTMLElement>();
   private readonly screens = new Map<ScreenId, HTMLElement>();
@@ -516,7 +532,13 @@ export class UI {
   private scoreHit = 0;
   /** Combo bonuses on their way to the score, and the text flying for each one in the air. */
   private readonly flights = new ScoreFlights(reducedMotion() ? 0 : FLIGHT_TIME);
-  private readonly flying = new Map<ScoreFlight, { els: HTMLElement[]; x: number; y: number; shrink: number }>();
+  /** Each flight's text, where it lifted off, and where the score is (measured once, at lift-off). */
+  private readonly flying = new Map<
+    ScoreFlight,
+    { els: HTMLElement[]; x: number; y: number; to: { x: number; y: number }; shrink: number }
+  >();
+  /** Restarts the HUD's CSS animations without laying out the page. */
+  private readonly replayer = new AnimationReplayer();
   /** The score as the HUD shows it, rolling up to the real one (never down: a new game snaps it back). */
   private rolled = 0;
   /** The world's score at the last update: it only ever drops for a new game. */
@@ -903,9 +925,7 @@ export class UI {
     const el = this.ref('banner');
     // Clearing the last brick can pay the combo and announce the clear in the very same frame.
     el.classList.toggle('below-combo', this.call?.pay === true);
-    el.classList.remove('show');
-    void el.offsetWidth; // restart the CSS animation
-    el.classList.add('show');
+    this.replayer.replay(el);
     this.bannerTimer = seconds;
   }
 
@@ -919,9 +939,7 @@ export class UI {
     el.style.left = `${(ndcX * 0.5 + 0.5) * 100}%`;
     el.style.top = `${(-ndcY * 0.5 + 0.5) * 100}%`;
     el.style.color = hexCss(color);
-    el.classList.remove('show');
-    void el.offsetWidth;
-    el.classList.add('show');
+    this.replayer.replay(el);
   }
 
   /** Re-light only the pips the player kept, without moving them or filling another slot. */
@@ -997,9 +1015,7 @@ export class UI {
    * with a punch. Null: none, back to the stylesheet's (hidden).
    */
   private static drawCall(el: HTMLElement, age: number | null, pay: boolean): void {
-    const band = el.querySelector<HTMLElement>('.cc-band')!;
-    const line = el.querySelector<HTMLElement>('.cc-line')!;
-    const mult = el.querySelector<HTMLElement>('.cc-mult')!;
+    const { band, line, mult } = callParts(el);
     if (age === null) {
       el.style.opacity = band.style.opacity = band.style.transform = '';
       line.style.transform = mult.style.transform = '';
@@ -1132,6 +1148,7 @@ export class UI {
     }
     this.ref('banner').classList.remove('show');
     this.bannerTimer = 0;
+    this.replayer.clear(); // nothing that was about to replay should come back after this
     this.ref('score').classList.remove('bump');
     this.ref('score').parentElement!.classList.remove('hit');
     this.scoreHit = 0;
@@ -1148,6 +1165,7 @@ export class UI {
 
   /** Drops the combo's callouts and flying bonuses: the run they belong to is over, or the player left it. */
   private clearCombo(): void {
+    this.replayer.clear();
     this.clearLoss();
     this.flights.clear();
     this.flying.clear();
@@ -1188,7 +1206,7 @@ export class UI {
         this.flying.delete(flight);
         continue;
       }
-      const to = this.placeOf(this.ref('score'));
+      const { to } = view;
       const progress = this.flights.progress(flight);
       view.els.forEach((el, i) => {
         const k = Math.max(0, progress - FLIGHT_TRAIL[i].lag);
@@ -1201,10 +1219,7 @@ export class UI {
       });
     }
     if (landed.length > 0) {
-      const score = this.ref('score').parentElement!;
-      score.classList.remove('hit');
-      void score.offsetWidth;
-      score.classList.add('hit');
+      this.replayer.replay(this.ref('score').parentElement!, 'hit');
       this.scoreHit = SCORE_HIT_TIME;
       this.callbacks.onScoreFlight('land');
     }
@@ -1223,7 +1238,7 @@ export class UI {
       return el;
     });
     for (const el of els) this.ref('flights').prepend(el); // the trail under the number itself
-    this.flying.set(flight, { els, ...at, shrink: 46 / size });
+    this.flying.set(flight, { els, ...at, to: this.placeOf(this.ref('score')), shrink: 46 / size });
     this.ref('comboCall').classList.add('launched');
     this.callbacks.onScoreFlight('launch');
   }
@@ -1245,9 +1260,7 @@ export class UI {
   /** Restarts an overlay's CSS animation, placing it at a screen point first when given one. */
   private replay(el: HTMLElement, ndcX?: number, ndcY?: number): void {
     if (ndcX !== undefined && ndcY !== undefined) this.place(el, ndcX, ndcY);
-    el.classList.remove('show');
-    void el.offsetWidth;
-    el.classList.add('show');
+    this.replayer.replay(el);
   }
 
   showFatal(message: string): void {
@@ -1289,6 +1302,7 @@ export class UI {
   }
 
   update(dt: number, world: World, best: number): void {
+    this.replayer.flush();
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.ref('banner').classList.remove('show');
@@ -1304,10 +1318,7 @@ export class UI {
     if (points !== s.score) {
       if (points > s.score && s.score >= 0 && this.scoreHit === 0 && world.phase !== 'respawn') {
         // Points just landed: a brief lift and brighten of the score as it rolls up.
-        const score = this.ref('score');
-        score.classList.remove('bump');
-        void score.offsetWidth;
-        score.classList.add('bump');
+        this.replayer.replay(this.ref('score'), 'bump');
       }
       s.score = points;
     }
