@@ -34,9 +34,18 @@ export function withScore(records: Records, world: string, score: number): Recor
   return { ...records, scores: { ...records.scores, [world]: Math.floor(score) } };
 }
 
-/** `records` with `seconds` as the level's best time if it beats it; the same object if not. */
+/** Clear times are kept, shown and compared to a tenth of a second. */
+export function roundTime(seconds: number): number {
+  return Math.round(seconds * 10) / 10;
+}
+
+/**
+ * `records` with `seconds` as the level's best time if it beats it, as shown (to a tenth); the same object if not.
+ * A clear that only ties the shown best is not a new best.
+ */
 export function withTime(records: Records, key: string, seconds: number): Records {
   const best = bestTime(records, key);
-  if (best !== null && seconds >= best) return records;
-  return { ...records, times: { ...records.times, [key]: Math.round(seconds * 10) / 10 } };
+  const time = roundTime(seconds);
+  if (best !== null && time >= best) return records;
+  return { ...records, times: { ...records.times, [key]: time } };
 }

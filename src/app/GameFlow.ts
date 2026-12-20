@@ -551,12 +551,15 @@ export class GameFlow {
       const name = this.campaign.worldDefAt(index).name;
       const key = levelKey(name, levelNumber(index));
       const before = bestTime(this.records, key);
-      if (this.recording) this.saveRecords(withTime(this.records, key, time));
+      const records = withTime(this.records, key, time);
+      // A new best is what withTime keeps, so the flag and the stored (rounded) time always agree.
+      const newBestTime = this.recording && before !== null && records !== this.records;
+      if (this.recording) this.saveRecords(records);
       const final = index + 1 >= this.runEnd;
       this.rewards = buildRewards({
         tally,
         parts,
-        newBestTime: this.recording && before !== null && time < before,
+        newBestTime,
         final,
       });
       ui.banner(final ? 'VICTORY' : 'LEVEL CLEAR', this.campaign.level(index).name, TRANSITION_TIME);
