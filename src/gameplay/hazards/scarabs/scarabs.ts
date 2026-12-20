@@ -546,6 +546,7 @@ export class ScarabSystem implements HazardSystem {
       switch (s.state) {
         case 'emerge': {
           const n = this.nests[s.nest];
+          if (this.meetPaddle(s, paddle, top)) break;
           if (n.def.path) {
             // Walking in along the nest's path (round the scenery), down to the floor at its end.
             s.flown += s.speed * dt;
@@ -702,6 +703,8 @@ export class ScarabSystem implements HazardSystem {
       // Whatever just happened (coming down from a leap or out of the nest, or a paddle too quick to run
       // from), one on the floor is never left inside the paddle.
       if (ScarabSystem.grounded(s) && this.edgeGap(s, paddle) < 0) this.keepClear(s, paddle, top - floor);
+      // Nor one just taking off from beside it (a crouched one the paddle reached as it went).
+      else if (s.state === 'hop') this.offEnds(s, paddle);
     }
     this.spreadFloor(dt, paddle, top - floor);
     this.spreadAir(dt);
@@ -1053,10 +1056,32 @@ export class ScarabSystem implements HazardSystem {
       }
       return true;
     }
-    const was = Math.abs(s.px - paddle.x) > half + 0.3;
-    if (was && Math.abs(s.x - paddle.x) <= half + 0.3 && s.y < topAt(s.x) && s.y > paddle.y - PADDLE.halfH) {
-      this.knock(s, Math.sign(s.px - paddle.x) || -s.facing, 1.5);
-      return true;
+    return this.offEnds(s, paddle);
+  }
+
+  /**
+   * Below the paddle's top a scarab's body is kept off the paddle's ends, never seen through them. Flying at an end,
+   * it bumps off and falls back the way it came (true: it reacted). Hopping, it slides up the end: a spring onto the
+   * paddle rises beside it and crosses over once clear of the top, and one coming down short drops past it. Caught
+   * by a paddle sliding into it, it is pushed aside.
+   */
+  private offEnds(s: Scarab, paddle: Paddle): boolean {
+    const half = paddle.width / 2;
+    const reach = half + BODY;
+    const side = Math.sign(s.x - paddle.x) || -s.facing;
+    // The paddle's (tilted) top at the end the scarab is beside, not that line carried on past the end.
+    const end = Math.min(half, Math.abs(s.x - paddle.x)) * side;
+    const top = paddle.y + PADDLE.halfH + end * Math.tan(paddleSlope(paddle));
+    if (Math.abs(s.x - paddle.x) < reach && s.y < top) {
+      const towards = (s.x - s.px) * side < 0;
+      s.x = paddle.x + side * reach;
+      if (s.state === 'fly' && towards) {
+        s.state = 'hop';
+        s.vx = side * this.rng.range(1.5, 3);
+        s.vy = 1.5;
+        this.events.emit('scarabBump', { x: s.x, y: s.y });
+        return true;
+      }
     }
     return false;
   }
@@ -1102,6 +1127,25 @@ export class ScarabSystem implements HazardSystem {
       s.timer = SCARAB.fleeTime;
       s.facing = side > 0 ? 1 : -1;
     }
+    return true;
+  }
+
+  /**
+   * Still on its way in from the nest, and come up against the paddle (a nest's path can run along the floor well
+   * inside the paddle's lane, so a paddle parked in that corner stands in its way): it never walks through it, but
+   * springs up onto it if there is room, and otherwise leaps right over it. True if it reacted.
+   */
+  private meetPaddle(s: Scarab, paddle: Paddle, top: number): boolean {
+    // Above the paddle (still up on the scenery), it can pass over it.
+    if (s.y >= top) return false;
+    const gap = this.edgeGap(s, paddle);
+    if (gap > SCARAB.startle) return false;
+    const side = s.x < paddle.x ? -1 : 1;
+    // Clear of it and heading away (the paddle is behind it): carries on.
+    if (gap >= 0 && s.facing === side) return false;
+    if (gap < 0) s.x = paddle.x + side * (paddle.width / 2 + BODY);
+    if (this.room) this.springOnto(s, paddle, top - s.y, side);
+    else this.leapOver(s, paddle, side);
     return true;
   }
 

@@ -9,7 +9,9 @@ import { SCARAB_PATH_POINTS, validateHazards, type ScarabNestDef } from '../src/
 import { rideLimit, ScarabSystem, type Scarab } from '../src/gameplay/hazards/scarabs/scarabs';
 import type { Ball, Paddle } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
-import { CLASSIC, SPACE_AREAS } from './support/worlds';
+import { CLASSIC, SHIPPED_CAMPAIGN, SPACE_AREAS } from './support/worlds';
+import { paddleSlope } from '../src/gameplay/paddle';
+import type { StepInput } from '../src/gameplay/World';
 import { PolygonBoundary } from '../src/gameplay/arena/boundary';
 
 /** The classic Space arena's extent (walls at x = ±14), as World passes it to the hazard systems. */
@@ -843,5 +845,56 @@ describe('scarab entry paths', () => {
     expect(s.state).toBe('emerge');
     run(sys, paddle, SCARAB.emerge + 0.05);
     expect(s.state).toBe('crawl');
+  });
+});
+
+describe('scarabs and the paddle', () => {
+  // How far a scarab's body (its half-length either side of its centre, from its feet up) is into the paddle: past
+  // the nearer end, and below the paddle's tilted top at that end.
+  function depthInto(s: Scarab, p: Paddle): number {
+    const dx = Math.abs(s.x - p.x);
+    const into = p.width / 2 + SCARAB.radius * 1.2 - dx;
+    const end = Math.sign(s.x - p.x) * Math.min(dx, p.width / 2);
+    const below = p.y + PADDLE.halfH + end * Math.tan(paddleSlope(p)) - s.y;
+    return Math.min(into, below);
+  }
+
+  it('never shows a scarab through the paddle, even with it parked over a nest', { timeout: 60000 }, () => {
+    const w = SHIPPED_CAMPAIGN.worlds.findIndex((entry) => entry.def.name === 'Pharoughs Tomb');
+    let deepest = 0;
+    let checked = 0;
+    for (const stage of [0, 4, 7]) {
+      for (const park of [null, -1, 1]) {
+        const world = new World(SHIPPED_CAMPAIGN);
+        world.newGame(1000 + stage, w * 10 + stage);
+        world.lives = 1e6;
+        const input: StepInput = { targetX: 0, axis: 0, action: false };
+        for (let i = 0; i < 120 * 40; i++) {
+          let lowest = Infinity;
+          let target = 0;
+          for (const b of world.balls.items)
+            if (b.active && !b.stuck && b.dy < 0 && b.y < lowest) {
+              lowest = b.y;
+              target = b.x;
+            }
+          // Parked in a corner (over a nest's walk-in) except to return a low ball.
+          input.targetX = park !== null && lowest > -4 ? park * 30 : target;
+          input.action = i % 90 === 0;
+          world.step(SIM.step, input);
+          if (world.phase === 'cleared' || world.phase === 'over') {
+            world.newGame(1000 + stage, w * 10 + stage);
+            world.lives = 1e6;
+          }
+          for (const s of world.scarabs.items) {
+            if (!s.active || s.state === 'cling' || s.state === 'crushed' || s.state === 'away') continue;
+            deepest = Math.max(deepest, depthInto(s, world.paddle));
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10000);
+    // Before: walking in through a parked paddle, and springing or falling through its ends, up to 1.1 deep.
+    expect(deepest).toBeLessThan(0.2);
   });
 });
