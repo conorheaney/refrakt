@@ -85,6 +85,45 @@ describe('the combo', () => {
     expect(world.tally.comboPoints).toBe(0);
   });
 
+  describe('the life lost with it', () => {
+    const lives = (world: World) => {
+      const missed: number[] = [];
+      world.events.on('lifeLost', ({ missedCombo }) => missed.push(missedCombo));
+      return missed;
+    };
+
+    it('carries the payout the last ball forfeited', () => {
+      const world = playing();
+      const missed = lives(world);
+      const lost: number[] = [];
+      world.events.on('comboEnded', (e) => lost.push(e.lost));
+      breaks(world, COMBO.start + 2);
+      world.events.emit('ballLost', { x: 0, remaining: 0 });
+      world.loseLife();
+      expect(missed).toEqual(lost);
+      expect(missed).toEqual([350]);
+    });
+
+    it('carries a combo still running when the life goes another way', () => {
+      const world = playing();
+      const missed = lives(world);
+      breaks(world, COMBO.start + 1);
+      world.loseLife();
+      expect(missed).toEqual([300]);
+    });
+
+    it('carries nothing without a combo, and never one forfeited on an earlier level', () => {
+      const world = playing();
+      const missed = lives(world);
+      world.loseLife();
+      breaks(world, COMBO.start);
+      world.events.emit('ballLost', { x: 0, remaining: 0 }); // the combo goes, but no life with it
+      world.loadLevel(0);
+      world.loseLife();
+      expect(missed).toEqual([0, 0]);
+    });
+  });
+
   it('says what each brick adds to the payout: with the 250, the points it says add up to what is paid', () => {
     const world = playing();
     let said = 0;

@@ -46,7 +46,11 @@ export interface GameEvents {
   shieldHit: { x: number; charges: number };
   laserFired: { x: number; y: number };
   laserHit: { x: number; y: number };
-  lifeLost: { lives: number };
+  /**
+   * A life was lost; `lives` are left. `missedCombo`: the payout of the combo that went with it (comboEnded's `lost`),
+   * 0 if none was running.
+   */
+  lifeLost: { lives: number; missedCombo: number };
   /** After a life was lost, a new ball appeared on the paddle at (x, y). */
   ballRespawned: { x: number; y: number };
   gameOver: { score: number };

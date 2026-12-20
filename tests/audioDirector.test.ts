@@ -43,7 +43,7 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['a combo paying out', (e) => e.emit('comboCompleted', { bonus: 450, multiplier: 1, bricks: 6 })],
   ['a combo lost', (e) => e.emit('comboEnded', { lost: 350, bricks: 2, x: -3 })],
   ['a power-up', (e) => e.emit('powerUpCollected', { kind: PowerUpKind.Expand, x: 0, y: -8 })],
-  ['a lost life', (e) => e.emit('lifeLost', { lives: 2 })],
+  ['a lost life', (e) => e.emit('lifeLost', { lives: 2, missedCombo: 0 })],
   ['a lost spare', (e) => e.emit('ballLost', { x: 4, remaining: 1 })],
   ['the last ball dropping', (e) => e.emit('ballLost', { x: -4, remaining: 0 })],
   ['a respawn', (e) => e.emit('ballRespawned', { x: 3, y: -8 })],
@@ -144,7 +144,7 @@ describe('AudioDirector', () => {
     const { audio, events } = harness();
     events.emit('comboEnded', { bricks: 4, lost: 450, x: -3 });
     expect(audio.tones).toHaveLength(4); // two notes, each with a short upper partial
-    events.emit('lifeLost', { lives: 1 });
+    events.emit('lifeLost', { lives: 1, missedCombo: 450 });
     const lead = audio.swells.filter((s) => s.source === 'triangle');
     expect(audio.tones[0]).toBeCloseTo(lead[0].freq! * 2, 0);
     expect(audio.tones[2]).toBeCloseTo(lead[1].freq! * 2, 0);
@@ -160,7 +160,7 @@ describe('AudioDirector', () => {
     music.track = track;
     music.update();
     audio.context.currentTime = 0.09;
-    events.emit('lifeLost', { lives: 2 });
+    events.emit('lifeLost', { lives: 2, missedCombo: 0 });
     const lead = audio.swells.filter((s) => s.source === 'triangle' && s.freq! >= 329);
     expect(lead.map((note) => Math.round(note.freq!))).toEqual([659, 523, 494, 440, 330]);
     const step = 60 / bpm / 4;
@@ -175,7 +175,7 @@ describe('AudioDirector', () => {
     const { audio, events } = harness();
     events.emit('ballLost', { remaining: 1, x: -7 });
     expect(audio.swells).toHaveLength(0);
-    events.emit('lifeLost', { lives: 0 });
+    events.emit('lifeLost', { lives: 0, missedCombo: 0 });
     expect(audio.swells.length).toBeGreaterThan(0);
     events.emit('gameOver', { score: 100 });
     expect(audio.swells.at(-1)?.freq).toBe(110);

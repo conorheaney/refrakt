@@ -155,6 +155,8 @@ export class World implements WorldContext {
   combosCompleted = 0;
   /** The points of the bricks the running combo has broken: it pays comboMultiplier times this. */
   private comboPot = 0;
+  /** The payout the last ball's loss just forfeited, for the life lost with it (lifeLost's missedCombo). */
+  private forfeited = 0;
   /** Best result since the last paddle return or serve, shared by all balls. */
   private returnResult: 'empty' | 'damaged' | 'broken' = 'empty';
   /** A ball was lost on this level: no perfect bonus for it. */
@@ -413,12 +415,15 @@ export class World implements WorldContext {
   // ------------------------------------------------------------ lives, score
 
   loseLife(): void {
+    // What the combo was worth: forfeited a moment ago with the last ball, or still running if the life went another way.
+    const missedCombo = this.comboActive ? this.comboValue : this.forfeited;
+    this.forfeited = 0;
     this.resetCombo();
     this.ballLostThisLevel = true;
     this.clearTransient();
     this.ambience.reset();
     if (!this.demo) this.lives--;
-    this.events.emit('lifeLost', { lives: this.lives });
+    this.events.emit('lifeLost', { lives: this.lives, missedCombo: this.demo ? 0 : missedCombo });
     if (this.lives <= 0) {
       this.phase = 'over';
       this.events.emit('gameOver', { score: this.score });
@@ -447,6 +452,7 @@ export class World implements WorldContext {
     this.paddle.hitTime = -10;
     if (resetHazards) for (const system of this.hazardSystems) system.reset();
     this.resetCombo();
+    this.forfeited = 0;
   }
 
   /** What the next (or running) combo pays its bricks' points times: COMBO.payout, one more per combo done here. */
@@ -476,7 +482,9 @@ export class World implements WorldContext {
     const lost = this.comboValue;
     const active = this.comboActive;
     this.resetCombo();
-    if (active) this.events.emit('comboEnded', { lost, bricks, x });
+    if (!active) return;
+    this.forfeited = lost;
+    this.events.emit('comboEnded', { lost, bricks, x });
   }
 
   /** Pay the current multiplier before advancing it for the next combo on this level. */

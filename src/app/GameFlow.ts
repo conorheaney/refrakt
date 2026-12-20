@@ -530,11 +530,8 @@ export class GameFlow {
   private bindWorldEvents(): void {
     const { world, ui } = this;
     const ev = world.events;
-    // The last ball ends its combo before the physics step reports the lost life.
-    let missedPoints = 0;
-
     ev.on('levelLoaded', ({ index }) => {
-      missedPoints = this.resultDelay = 0;
+      this.resultDelay = 0;
       if (world.demo) return;
       ui.setLevel(index);
       this.audio.setMusicTrack(this.campaign.musicTrackOf(index));
@@ -597,15 +594,11 @@ export class GameFlow {
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, at.x, at.y);
     });
-    ev.on('comboEnded', ({ lost }) => {
-      if (!world.demo) missedPoints = lost;
-    });
-    ev.on('lifeLost', ({ lives }) => {
+    ev.on('lifeLost', ({ lives, missedCombo }) => {
       if (world.demo) return;
       this.timeFx.slowMo(LIFE_LOST.slowMo.scale, LIFE_LOST.slowMo.seconds);
-      if (lives === 0 && missedPoints > 0) this.resultDelay = COMBO_LOSS.drop;
-      ui.lifeLost(missedPoints);
-      missedPoints = 0;
+      if (lives === 0 && missedCombo > 0) this.resultDelay = COMBO_LOSS.drop;
+      ui.lifeLost(missedCombo);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {
