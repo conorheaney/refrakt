@@ -25,17 +25,16 @@ export class BrickFx {
   private readonly flameCore = new THREE.Color(2.4, 1.5, 0.55);
   private readonly flameHot = new THREE.Color(2.2, 0.8, 0.1);
   private readonly flameEdge = new THREE.Color(1.7, 0.16, 0.0);
-  /** The fireball behind the flame, drawn over the scene rather than added to it: orange darkening to red. */
-  private readonly fireBright = new THREE.Color(1, 0.5, 0.08);
-  private readonly fireDeep = new THREE.Color(0.72, 0.13, 0.02);
+  /** The gold sparks it leaves drifting up, twinkling out. */
+  private readonly glitterGold = new THREE.Color(2, 1.35, 0.45);
+  private readonly glitterOrange = new THREE.Color(1.9, 0.6, 0.1);
   private readonly ember = new THREE.Color(1.9, 1.15, 0.45);
-  /** What it leaves: charred chunks and dark smoke. */
+  /** Charred chunks of the brick. */
   private readonly scorch = new THREE.Color(0.22, 0.12, 0.07);
-  private readonly smoke = new THREE.Color(0.12, 0.1, 0.09);
   /** The blasts' starbursts (three explosions' worth, for a chain going off together). */
   private readonly rays: LightRays;
-  /** Blasts whose smoke is still to come. */
-  private readonly smokes: { x: number; y: number; wait: number }[] = [];
+  /** Blasts' later waves still to come: 1, a second surge of fire; 2, the drifting sparks. */
+  private readonly waves: { x: number; y: number; wait: number; wave: 1 | 2 }[] = [];
 
   constructor(
     private readonly world: World,
@@ -106,24 +105,25 @@ export class BrickFx {
     world.events.on('explosion', ({ x, y }) => this.blast(x, y));
   }
 
-  /** Moves the blasts' starbursts on, and lets out their smoke when it's due (the effects' clock). */
+  /** Moves the blasts' starbursts on, and sets off their later waves when they're due (the effects' clock). */
   update(dt: number): void {
     this.rays.update(dt);
-    const smokes = this.smokes;
-    for (let i = smokes.length - 1; i >= 0; i--) {
-      const s = smokes[i];
-      s.wait -= dt;
-      if (s.wait > 0) continue;
-      this.smokeCloud(s.x, s.y);
-      smokes.splice(i, 1);
+    const waves = this.waves;
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      w.wait -= dt;
+      if (w.wait > 0) continue;
+      if (w.wave === 1) this.fireSurge(w.x, w.y);
+      else this.glitter(w.x, w.y);
+      waves.splice(i, 1);
     }
   }
 
   /**
    * An explosive brick going off, lingering about a second and a half: a blinding flash and a fireball that
-   * billows out a couple of bricks, swelling and burning down from white-gold through orange to red; two rings, a fast bright one and a slower
-   * wide one; an eight-point starburst; embers and scorched chunks thrown well clear that fall; dark smoke left
-   * behind, drifting up and thinning; and a solid kick.
+   * billows out a couple of bricks, burning down from white-gold through orange to red; two rings, a fast bright one and a slower
+   * wide one; an eight-point starburst; embers and scorched chunks thrown well clear that fall; a second surge of
+   * fire; a cloud of gold sparks left drifting up and twinkling out; and a solid kick. No smoke: all glow.
    */
   private blast(x: number, y: number): void {
     const fx = this.fx;
@@ -172,27 +172,6 @@ export class BrickFx {
         -4,
       );
     }
-    // Behind it, a fireball that holds thick and swells (dust billows to twice its size) as it darkens to red.
-    for (let i = 0; i < 14; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const speed = 2.5 + Math.random() * 6;
-      tmp.copy(this.fireBright).lerp(this.fireDeep, Math.random());
-      fx.dustPuffs.emit(
-        x + Math.cos(a) * 0.3,
-        y + Math.sin(a) * 0.3,
-        z - 0.3,
-        Math.cos(a) * speed,
-        Math.sin(a) * speed * 0.8 + 0.6,
-        0,
-        tmp.r,
-        tmp.g,
-        tmp.b,
-        1.3 + Math.random() * 0.9,
-        0.5 + Math.random() * 0.35,
-        4.5,
-        -2,
-      );
-    }
     // Embers flung well clear, arcing down.
     for (let i = 0; i < 22; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -215,8 +194,8 @@ export class BrickFx {
     }
     // Scorched chunks of the brick.
     fx.debris.spawn(x, y, this.scorch, 8, 9, this.world.grid.halfW * 0.6, this.world.grid.halfH * 0.6, 0, 0.4, 1.2);
-    // Smoke, once the fire has had its moment (it's drawn over the flame and would dull it).
-    this.smokes.push({ x, y, wait: 0.28 });
+    // Then the fire surges again, and leaves a cloud of gold sparks drifting up.
+    this.waves.push({ x, y, wait: 0.12, wave: 1 }, { x, y, wait: 0.3, wave: 2 });
     fx.shockwaves.spawn(x, y, this.blastRing, 4.8, 0.42);
     fx.shockwaves.spawn(x, y, this.blastRingWide, 6.2, 0.75);
     const turn = Math.random() * Math.PI;
@@ -227,27 +206,54 @@ export class BrickFx {
     fx.impact(0.32);
   }
 
-  /** A blast's smoke, drifting up and thinning as the fire dies (dust is blended over the scene, so it can darken it). */
-  private smokeCloud(x: number, y: number): void {
-    const z = -0.3;
-    for (let i = 0; i < 16; i++) {
+  /** A blast's second surge of fire: big, slow puffs rolling out from the middle, so the fireball holds. */
+  private fireSurge(x: number, y: number): void {
+    const tmp = this.tmp;
+    for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
-      const speed = 2 + Math.random() * 4;
-      const shade = 0.7 + Math.random() * 0.5;
-      this.fx.dustPuffs.emit(
-        x + Math.cos(a) * 0.9,
-        y + Math.sin(a) * 0.7,
-        z,
+      const r = Math.random() * 0.8;
+      const speed = 1.5 + Math.random() * 5;
+      tmp.copy(this.flameHot).lerp(this.flameEdge, 0.3 + Math.random() * 0.7);
+      this.fx.particles.emit(
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        -0.7,
         Math.cos(a) * speed,
-        Math.sin(a) * speed * 0.7 + 1.5,
-        (Math.random() - 0.5) * 1.2,
-        this.smoke.r * shade,
-        this.smoke.g * shade,
-        this.smoke.b * shade,
+        Math.sin(a) * speed * 0.8 + 0.8,
+        0,
+        tmp.r,
+        tmp.g,
+        tmp.b,
         1.6 + Math.random() * 1.2,
-        1.1 + Math.random() * 0.6,
-        3,
-        -2.5,
+        0.55 + Math.random() * 0.35,
+        3.5,
+        -3,
+      );
+    }
+  }
+
+  /** What a blast leaves: a cloud of gold and orange sparks, spreading, drifting up and twinkling out. */
+  private glitter(x: number, y: number): void {
+    const tmp = this.tmp;
+    for (let i = 0; i < 44; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 1.2;
+      const speed = 2 + Math.random() * 7;
+      tmp.copy(this.glitterGold).lerp(this.glitterOrange, Math.random());
+      this.fx.particles.emit(
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        -0.5,
+        Math.cos(a) * speed,
+        Math.sin(a) * speed * 0.8 + 1,
+        (Math.random() - 0.5) * 2,
+        tmp.r,
+        tmp.g,
+        tmp.b,
+        0.22 + Math.random() * 0.3,
+        0.8 + Math.random() * 0.7,
+        2.2,
+        -1.8,
       );
     }
   }

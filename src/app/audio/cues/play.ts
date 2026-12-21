@@ -27,9 +27,9 @@ export function brickCue(audio: AudioEngine, x: number): void {
 
 /**
  * An explosive brick going off: a big, deep blast (a punchy boom over a sub-bass thump, a crack on top and glass
- * crunching after it) that rumbles away over 1.6 s. Each a shade higher or lower, so a chain going off doesn't
- * repeat itself exactly. Until the clip has loaded, a synthesised one: a burst darkening into a rumble, over a deep
- * steady thump.
+ * crunching after it) with a cinematic brass hit blooming over it, ringing away over 2.4 s. Each a shade higher or
+ * lower, so a chain going off doesn't repeat itself exactly. Until the clip has loaded, a synthesised one: a burst
+ * darkening into a rumble, over a deep steady thump and a low brassy fifth.
  */
 export function explosionCue(audio: AudioEngine, x: number): void {
   const pan = panOf(x);
@@ -37,6 +37,8 @@ export function explosionCue(audio: AudioEngine, x: number): void {
   audio.noise({ dur: 1.1, vol: 0.5, filter: 2400, endFilter: 180, pan });
   audio.tone({ freq: 55, dur: 0.7, vol: 0.5, pan });
   audio.tone({ freq: 110, dur: 0.25, vol: 0.3, type: 'triangle', pan });
+  audio.tone({ freq: 87.31, dur: 1.2, vol: 0.22, type: 'sawtooth', filter: 1100, attack: 0.03, pan });
+  audio.tone({ freq: 130.81, dur: 1.1, vol: 0.16, type: 'sawtooth', filter: 1300, attack: 0.03, pan });
 }
 
 export function splitCue(audio: AudioEngine, x: number): void {
