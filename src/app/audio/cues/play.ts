@@ -27,13 +27,13 @@ export function brickCue(audio: AudioEngine, x: number): void {
 
 /**
  * An explosive brick going off: a big, deep blast (a punchy boom over a sub-bass thump, a crack on top and glass
- * crunching after it) with a cinematic brass hit blooming over it, ringing away over 2.4 s. Each a shade higher or
+ * crunching after it) with a warm, full brass hit blooming over it, ringing away over 2.4 s. Each a shade higher or
  * lower, so a chain going off doesn't repeat itself exactly. Until the clip has loaded, a synthesised one: a burst
  * darkening into a rumble, over a deep steady thump and a low brassy fifth.
  */
 export function explosionCue(audio: AudioEngine, x: number): void {
   const pan = panOf(x);
-  if (audio.sample('brickExplosion', { vol: 0.8, pan, rate: 0.95 + Math.random() * 0.1 })) return;
+  if (audio.sample('brickExplosion', { vol: 0.9, pan, rate: 0.95 + Math.random() * 0.1 })) return;
   audio.noise({ dur: 1.1, vol: 0.5, filter: 2400, endFilter: 180, pan });
   audio.tone({ freq: 55, dur: 0.7, vol: 0.5, pan });
   audio.tone({ freq: 110, dur: 0.25, vol: 0.3, type: 'triangle', pan });
