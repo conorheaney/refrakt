@@ -27,7 +27,7 @@ export function brickCue(audio: AudioEngine, x: number): void {
 
 /**
  * An explosive brick going off: a big, deep blast (a punchy boom over a sub-bass thump, a crack on top and glass
- * crunching after it) with a warm, full brass hit blooming over it, ringing away over 2.4 s. Each a shade higher or
+ * crunching after it) with a warm brass ensemble blooming over it in stereo, ringing away into a hall over 3 s. Each a shade higher or
  * lower, so a chain going off doesn't repeat itself exactly. Until the clip has loaded, a synthesised one: a burst
  * darkening into a rumble, over a deep steady thump and a low brassy fifth.
  */
