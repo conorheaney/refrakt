@@ -23,7 +23,12 @@ const PHASES = [
 ] as const;
 
 /** Each cueable hazard's name at the head of the tag row (short, to fit beside the lane names). */
-const SHORT_NAMES: Record<CueableHazard, string> = { snakes: 'Snakes', scarabs: 'Scarabs', wisps: 'Wisps' };
+const SHORT_NAMES: Record<CueableHazard, string> = {
+  snakes: 'Snakes',
+  scarabs: 'Scarabs',
+  wisps: 'Wisps',
+  wormholes: 'Wormholes',
+};
 
 const fmt = (n: number): string => String(Math.round(n * 10) / 10);
 const seconds = ([a, b]: SecondsRange): string => (a === b ? `${fmt(a)} s` : `${fmt(a)}–${fmt(b)} s`);

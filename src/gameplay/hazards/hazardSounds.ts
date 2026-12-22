@@ -7,6 +7,7 @@ import { IcicleSound } from './icicles/IcicleSound';
 import { ScarabSound } from './scarabs/ScarabSound';
 import { SnakeSound } from './snakes/SnakeSound';
 import { WispSound } from './wisps/WispSound';
+import { WormholeSound } from './wormholes/WormholeSound';
 
 /**
  * What the game's audio director (app/audio/AudioDirector.ts) hands each hazard's sound: the audio engine, whether
@@ -48,6 +49,7 @@ export const HAZARD_SOUNDS = {
   icicles: IcicleSound,
   scarabs: ScarabSound,
   wisps: WispSound,
+  wormholes: WormholeSound,
 } as const satisfies Record<WorldHazard, HazardSoundType>;
 
 /**

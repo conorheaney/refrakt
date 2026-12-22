@@ -111,4 +111,14 @@ export interface GameEvents {
   wispPull: { x: number; y: number; volume: number };
   /** A wisp's time is up and it dissolves into motes. */
   wispDissolve: { x: number; y: number; volume: number };
+  /**
+   * A wormhole (gameplay/hazards/wormholes/wormholes.ts) opens or shuts at (x, y); `exit`: it is there to let a ball
+   * out, not to take one in. `volume` is the world's wormhole volume (1: as mixed).
+   */
+  wormholeAppear: { x: number; y: number; exit: boolean; volume: number };
+  wormholeVanish: { x: number; y: number; exit: boolean; volume: number };
+  /** An entrance at (x, y) swallowed a ball. */
+  wormholeCatch: { x: number; y: number; volume: number };
+  /** An exit at (x, y) spat the ball out, heading (dirX, dirY). */
+  wormholeSpit: { x: number; y: number; dirX: number; dirY: number; volume: number };
 }

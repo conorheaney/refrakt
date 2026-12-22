@@ -203,7 +203,7 @@ describe('every shipped world', () => {
             world.step(SIM.step, input);
             if (world.phase === 'cleared') world.loadLevel(level);
             for (const ball of world.balls.items) {
-              if (!ball.active || ball.stuck || world.boundary.belowDrain(ball.x, ball.y)) {
+              if (!ball.active || ball.stuck || ball.away || world.boundary.belowDrain(ball.x, ball.y)) {
                 history.delete(ball);
                 continue;
               }

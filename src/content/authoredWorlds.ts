@@ -13,6 +13,7 @@ import {
 } from '../gameplay/arena/playAreas';
 import {
   hazardOf,
+  isPlaceless,
   isWorldHazard,
   validateHazardCues,
   validateHazards,
@@ -157,10 +158,10 @@ export function validateWorld(value: unknown): AuthoredWorld {
   // Only the world's own hazard can be cued.
   for (const key of Object.keys(hazardCues) as (keyof HazardCues)[]) if (key !== hazard) delete hazardCues[key];
   // The hazards as validated: upgraded from older names (wisps' `flameColor`), colours normalised, unknown keys
-  // dropped. Wisps are placed nowhere: a world that names them and has no settings for them gets the defaults.
+  // dropped. Wisps and wormholes are placed nowhere: a world that names them without settings gets the defaults.
   const hazards =
-    hazard === 'wisps' && !defs.length
-      ? [{ kind: 'wisps' } as HazardDef]
+    isPlaceless(hazard) && !defs.length
+      ? [{ kind: hazard } as HazardDef]
       : data.hazards !== undefined
         ? defs
         : undefined;

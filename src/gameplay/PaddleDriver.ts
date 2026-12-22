@@ -87,7 +87,7 @@ export class PaddleDriver {
     let target: number | null = null;
     let lowest = Infinity;
     for (const ball of world.balls.items) {
-      if (!ball.active || ball.stuck) continue;
+      if (!ball.active || ball.stuck || ball.away) continue;
       const urgency = ball.dy < 0 ? ball.y : ball.y + 40;
       if (urgency < lowest) {
         lowest = urgency;

@@ -176,6 +176,18 @@
       ]
     }
   ],
+  "hazard": "wormholes",
+  "hazards": [
+    {
+      "kind": "wormholes"
+    }
+  ],
+  "hazardCues": {
+    "wormholes": {
+      "action": "open",
+      "exit": "close"
+    }
+  },
   "ambience": {
     "kind": "stardust",
     "paths": [

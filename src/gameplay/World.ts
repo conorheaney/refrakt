@@ -7,6 +7,7 @@ import { SnakeSystem } from './hazards/snakes/snakes';
 import { IcicleSystem } from './hazards/icicles/icicles';
 import { ScarabSystem } from './hazards/scarabs/scarabs';
 import { WispSystem } from './hazards/wisps/wisps';
+import { WormholeSystem } from './hazards/wormholes/wormholes';
 import { AmbienceClock } from './ambience/AmbienceClock';
 import { HazardTriggers } from './hazards/HazardTriggers';
 import {
@@ -79,6 +80,7 @@ export class World implements WorldContext {
     stuck: false,
     stuckOffset: 0,
     stuckTime: 0,
+    away: false,
   }));
 
   /** The simulation's main random stream (launch angles, drops). */
@@ -99,11 +101,19 @@ export class World implements WorldContext {
   readonly scarabs = new ScarabSystem(this.hazardRng, this.events);
   /** The current world's will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts); off in worlds without them. */
   readonly wisps = new WispSystem(this.hazardRng, this.events, this.brickField.bricks);
+  /** The current world's wormholes (gameplay/hazards/wormholes/wormholes.ts); none in worlds without them. */
+  readonly wormholes = new WormholeSystem(this.hazardRng, this.events, this.brickField.bricks);
   /**
    * Every hazard system, loaded, reset and stepped alike (gameplay/hazards/hazards.ts). The order is part of
    * the simulation: they share hazardRng, so reordering changes every seeded run.
    */
-  readonly hazardSystems: readonly HazardSystem[] = [this.snakes, this.icicles, this.scarabs, this.wisps];
+  readonly hazardSystems: readonly HazardSystem[] = [
+    this.snakes,
+    this.icicles,
+    this.scarabs,
+    this.wisps,
+    this.wormholes,
+  ];
   /** When the current world's ambience pulses (gameplay/ambience/AmbienceClock.ts). */
   readonly ambience = new AmbienceClock(this.ambienceRng, this.events, (cue) => this.hazardTriggers.cue(cue));
   /** Sets off the hazards the current world cues on game events, such as its pulses (gameplay/hazards/HazardTriggers.ts). */

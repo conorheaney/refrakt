@@ -164,6 +164,7 @@ export class AudioDirector {
       icicles: new HAZARD_SOUNDS.icicles(kit, events),
       scarabs: new HAZARD_SOUNDS.scarabs(kit, events),
       wisps: new HAZARD_SOUNDS.wisps(kit),
+      wormholes: new HAZARD_SOUNDS.wormholes(kit, events),
     };
   }
 

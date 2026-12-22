@@ -237,7 +237,9 @@ export class GameView {
     const height = top - floor;
     const y = floor + height * 0.74;
     // If the ball is under the lettering at the freeze, move the callout to the other side of it.
-    const ball = this.world.balls.items.find((b) => b.active && Math.abs(b.x - x) < 7 && Math.abs(b.y - y) < 2.5);
+    const ball = this.world.balls.items.find(
+      (b) => b.active && !b.away && Math.abs(b.x - x) < 7 && Math.abs(b.y - y) < 2.5,
+    );
     if (!ball) return { x, y };
     return { x, y: floor + height * (ball.y > y ? 0.57 : 0.88) };
   }

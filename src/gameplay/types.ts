@@ -65,6 +65,8 @@ export interface Ball extends Poolable {
   stuck: boolean;
   stuckOffset: number;
   stuckTime: number;
+  /** Inside a wormhole (gameplay/hazards/wormholes): in play still, but nowhere to be seen or hit until it comes out. */
+  away?: boolean;
 }
 
 export interface Drop extends Poolable {

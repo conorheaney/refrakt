@@ -138,9 +138,9 @@ export class RefraktFx {
   }
 
   /** Refrakt ran out: each ball lets its light go in a last soft spectrum. */
-  end(balls: readonly { active: boolean; x: number; y: number }[]): void {
+  end(balls: readonly { active: boolean; away?: boolean; x: number; y: number }[]): void {
     for (const ball of balls) {
-      if (!ball.active) continue;
+      if (!ball.active || ball.away) continue;
       for (let i = 0; i < 12; i++) {
         this.rays.add(
           ball.x,

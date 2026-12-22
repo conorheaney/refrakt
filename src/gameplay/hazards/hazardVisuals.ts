@@ -5,6 +5,7 @@ import { IcicleVisual } from './icicles/IcicleVisual';
 import { ScarabVisual } from './scarabs/ScarabVisual';
 import { SnakeVisual } from './snakes/SnakeVisual';
 import { WispVisual } from './wisps/WispVisual';
+import { WormholeVisual } from './wormholes/WormholeVisual';
 
 /**
  * What GameView needs from each kind of hazard's presentation: made once, it builds its models in the scene and
@@ -26,4 +27,5 @@ export const HAZARD_VISUALS = {
   icicles: IcicleVisual,
   scarabs: ScarabVisual,
   wisps: WispVisual,
+  wormholes: WormholeVisual,
 } as const satisfies Record<string, new (scene: THREE.Scene, world: World, fx: FxKit) => HazardVisual>;

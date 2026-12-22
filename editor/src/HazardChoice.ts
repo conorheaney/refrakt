@@ -2,6 +2,7 @@ import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import {
   CUEABLE_HAZARDS,
   hazardOf,
+  isPlaceless,
   isWorldHazard,
   WORLD_HAZARDS,
   HAZARD_CUES,
@@ -16,6 +17,7 @@ import {
 } from '../../src/gameplay/hazards/hazards';
 import { WISP_DEFAULTS, WISP_FIELDS } from '../../src/gameplay/hazards/wisps/wispInfo';
 import { SNAKE_DEFAULTS, SNAKE_FIELDS } from '../../src/gameplay/hazards/snakes/snakeInfo';
+import { WORMHOLE_DEFAULTS, WORMHOLE_FIELDS } from '../../src/gameplay/hazards/wormholes/wormholeInfo';
 import { withSetting, type SettingField, type SettingValue } from '../../src/engine/core/settings';
 import { settingControl, type SettingControl } from './settingControls';
 import type { Mode } from './AreaEditor';
@@ -28,6 +30,7 @@ export const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerNa
   icicles: { label: 'Icicles', layer: 'icicles', layerName: 'Icicles' },
   scarabs: { label: 'Scarabs', layer: 'scarabs', layerName: 'Scarab nests' },
   wisps: { label: "Will-o'-the-wisps" },
+  wormholes: { label: 'Wormholes' },
 };
 
 /** The layer a hazard is placed on in the Hazard panel ('hazard' for one placed nowhere, like wisps, or none). */
@@ -52,7 +55,7 @@ interface SettingsSpec {
   unused?(responses: readonly HazardResponse[]): readonly string[];
 }
 
-type TunedHazard = 'wisps' | 'snakes';
+type TunedHazard = 'wisps' | 'snakes' | 'wormholes';
 
 const SETTINGS: Record<TunedHazard, SettingsSpec> = {
   wisps: {
@@ -76,6 +79,21 @@ const SETTINGS: Record<TunedHazard, SettingsSpec> = {
     unused: (responses) => [
       ...(responses.includes('appear') ? ['everyMin', 'everyMax', 'cooldown'] : []),
       ...(responses.includes('dissolve') ? ['life'] : []),
+    ],
+  },
+  wormholes: {
+    defaults: WORMHOLE_DEFAULTS,
+    fields: WORMHOLE_FIELDS,
+    groups: [
+      { id: 'timing', label: 'Timing', keys: ['stay', 'gapMin', 'gapMax', 'everyMin', 'everyMax', 'life'] },
+      { id: 'place', label: 'Size & place', keys: ['size', 'clear', 'safeZone'] },
+      { id: 'look', label: 'Appearance', keys: ['color', 'rimColor', 'glow'] },
+      { id: 'sound', label: 'Sound', keys: ['volume'] },
+    ],
+    // Their own times go when the ambience cycle starts or stops them instead.
+    unused: (responses) => [
+      ...(responses.includes('open') ? ['everyMin', 'everyMax'] : []),
+      ...(responses.includes('close') ? ['life'] : []),
     ],
   },
   snakes: {
@@ -284,7 +302,7 @@ export class HazardChoice {
     if (next === data.hazard) return;
     // Settings entries are not placed, so dropping them needs no asking.
     const old = (data.hazards ?? []).filter(
-      (def) => hazardOf(def) !== next && def.kind !== 'wisps' && def.kind !== 'snakes',
+      (def) => hazardOf(def) !== next && !isPlaceless(def.kind) && def.kind !== 'snakes',
     );
     if (
       old.length &&
@@ -297,7 +315,7 @@ export class HazardChoice {
     }
     const layerName = next && HAZARDS[next].layerName;
     this.commit(
-      { hazard: next, hazards: next === 'wisps' ? [{ kind: 'wisps' }] : undefined, hazardCues: undefined },
+      { hazard: next, hazards: isPlaceless(next) ? [{ kind: next }] : undefined, hazardCues: undefined },
       !next
         ? 'This world now has no hazard.'
         : layerName
@@ -334,4 +352,6 @@ export const RESPONSE_LABELS: Record<HazardResponse, string> = {
   swarm: 'Swarm out',
   appear: 'Appear',
   dissolve: 'Dissolve',
+  open: 'Start opening',
+  close: 'Stop opening',
 };

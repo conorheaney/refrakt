@@ -9,6 +9,7 @@ import {
 import { AMBIENCES } from '../src/gameplay/ambience/ambiences';
 import { SNAKE_DEFAULTS, SNAKE_FIELDS, validateSnakeSettings } from '../src/gameplay/hazards/snakes/snakeInfo';
 import { WISP_DEFAULTS, WISP_FIELDS, validateWispSettings } from '../src/gameplay/hazards/wisps/wispInfo';
+import { WORMHOLE_DEFAULTS, WORMHOLE_FIELDS } from '../src/gameplay/hazards/wormholes/wormholeInfo';
 
 const FIELDS: readonly SettingField[] = [
   { key: 'low', label: 'Low', kind: 'number', min: 0, max: 10, step: 1, default: 2, atMost: 'high' },
@@ -73,6 +74,7 @@ describe('every tunable thing', () => {
     for (const [name, fields, defaults] of [
       ['Snakes', SNAKE_FIELDS, SNAKE_DEFAULTS],
       ['Wisps', WISP_FIELDS, WISP_DEFAULTS],
+      ['Wormholes', WORMHOLE_FIELDS, WORMHOLE_DEFAULTS],
     ] as const) {
       expect(fields.map((f) => f.key).sort(), name).toEqual(Object.keys(defaults).sort());
       expect(validateSettings(fields, defaults, name)).toEqual(defaults);

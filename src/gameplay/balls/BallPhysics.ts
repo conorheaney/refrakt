@@ -60,6 +60,7 @@ export class BallPhysics {
     const ball = world.balls.acquire();
     if (!ball) return;
     ball.stuck = true;
+    ball.away = false;
     ball.stuckOffset = 0;
     ball.stuckTime = 0;
     ball.dx = 0;
@@ -76,7 +77,7 @@ export class BallPhysics {
 
   /**
    * Multiball: every ball in play splits into three. A ball held on the paddle (Magnet, or waiting to serve)
-   * stays put and its two copies launch upwards either side of it.
+   * stays put and its two copies launch upwards either side of it; one inside a wormhole has them launch off the paddle.
    */
   splitAll(): void {
     const sources = this.scratchBalls;
@@ -84,10 +85,14 @@ export class BallPhysics {
     for (const ball of this.world.balls.items) if (ball.active) sources.push(ball);
     for (let i = 0; i < sources.length; i++) {
       const src = sources[i];
-      const dx = src.stuck ? 0 : src.dx;
-      const dy = src.stuck ? 1 : src.dy;
-      this.spawnRotated(src.x, src.y, dx, dy, 0.32);
-      this.spawnRotated(src.x, src.y, dx, dy, -0.32);
+      const up = src.stuck || src.away;
+      const dx = up ? 0 : src.dx;
+      const dy = up ? 1 : src.dy;
+      const paddle = this.world.paddle;
+      const x = src.away ? paddle.x : src.x;
+      const y = src.away ? paddle.y + PADDLE.halfH + BALL.radius : src.y;
+      this.spawnRotated(x, y, dx, dy, 0.32);
+      this.spawnRotated(x, y, dx, dy, -0.32);
     }
     if (sources.length > 0) this.world.events.emit('ballsSplit', { x: sources[0].x, y: sources[0].y });
   }
@@ -99,6 +104,7 @@ export class BallPhysics {
       if (!ball.active) continue;
       ball.px = ball.x;
       ball.py = ball.y;
+      if (ball.away) continue;
 
       if (ball.stuck) {
         const half = paddle.width / 2 - 0.2;
@@ -161,6 +167,7 @@ export class BallPhysics {
     ball.dx = dx * c - dy * s;
     ball.dy = dx * s + dy * c;
     ball.stuck = false;
+    ball.away = false;
     ball.stuckOffset = 0;
     ball.stuckTime = 0;
     this.fixDirection(ball);

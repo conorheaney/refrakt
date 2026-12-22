@@ -4,29 +4,36 @@ import type { Ball, Paddle } from '../types';
 import type { ArenaBounds } from '../arena/boundary';
 import { validateWispSettings, type WispSettings } from './wisps/wispInfo';
 import { validateSnakeSettings, type SnakeSettings } from './snakes/snakeInfo';
+import { validateWormholeSettings, type WormholeSettings } from './wormholes/wormholeInfo';
 
 /**
  * Hazards are enemies that belong to a world rather than to a level: they live in the world's JSON file
  * (`hazards`, next to `playAreas`) and are active in all ten of its levels. This file holds their definitions and
  * validation. Wall snakes are run by SnakeSystem (gameplay/hazards/snakes/snakes.ts), falling icicles by IcicleSystem
- * (gameplay/hazards/icicles/icicles.ts), scarab nests by ScarabSystem (gameplay/hazards/scarabs/scarabs.ts) and
- * will-o'-the-wisps by WispSystem (gameplay/hazards/wisps/wisps.ts).
+ * (gameplay/hazards/icicles/icicles.ts), scarab nests by ScarabSystem (gameplay/hazards/scarabs/scarabs.ts),
+ * will-o'-the-wisps by WispSystem (gameplay/hazards/wisps/wisps.ts) and wormholes by WormholeSystem
+ * (gameplay/hazards/wormholes/wormholes.ts).
  */
-export type HazardKind = 'snake' | 'snakes' | 'icicle' | 'icicles' | 'scarabs' | 'wisps';
+export type HazardKind = 'snake' | 'snakes' | 'icicle' | 'icicles' | 'scarabs' | 'wisps' | 'wormholes';
 
 /**
  * The hazards a world can be given (AuthoredWorld.hazard), one per world: everything in its `hazards` list is of
  * that kind (see hazardOf).
  */
-export const WORLD_HAZARDS = ['snakes', 'icicles', 'scarabs', 'wisps'] as const;
+export const WORLD_HAZARDS = ['snakes', 'icicles', 'scarabs', 'wisps', 'wormholes'] as const;
 export type WorldHazard = (typeof WORLD_HAZARDS)[number];
+/** Hazards placed nowhere: a world that has one holds a single entry, its settings. */
+export const PLACELESS_HAZARDS = ['wisps', 'wormholes'] as const satisfies readonly WorldHazard[];
+export type PlacelessHazard = (typeof PLACELESS_HAZARDS)[number];
+export const isPlaceless = (hazard: unknown): hazard is PlacelessHazard =>
+  (PLACELESS_HAZARDS as readonly unknown[]).includes(hazard);
 export const isWorldHazard = (value: unknown): value is WorldHazard =>
   (WORLD_HAZARDS as readonly unknown[]).includes(value);
 
 /** The world hazard a definition belongs to. */
 export function hazardOf(def: HazardDef): WorldHazard {
   if (def.kind === 'snake' || def.kind === 'snakes') return 'snakes';
-  if (def.kind === 'scarabs' || def.kind === 'wisps') return def.kind;
+  if (def.kind === 'scarabs' || def.kind === 'wisps' || def.kind === 'wormholes') return def.kind;
   return 'icicles';
 }
 
@@ -34,7 +41,7 @@ export function hazardOf(def: HazardDef): WorldHazard {
  * Hazards that can respond to the world's ambience cycle instead of (or as well as) their own timer (see
  * HazardSystem.respond and HazardTriggers).
  */
-export const CUEABLE_HAZARDS = ['snakes', 'scarabs', 'wisps'] as const;
+export const CUEABLE_HAZARDS = ['snakes', 'scarabs', 'wisps', 'wormholes'] as const;
 export type CueableHazard = (typeof CUEABLE_HAZARDS)[number];
 
 /**
@@ -47,12 +54,14 @@ export type HazardCue = (typeof HAZARD_CUES)[number];
 
 /**
  * What each cueable hazard can do on a cue: wall snakes slide in from off the scene along their bodies, start
- * striking, or slide back out; scarabs swarm out of their nests; wisps appear, or dissolve away.
+ * striking, or slide back out; scarabs swarm out of their nests; wisps appear, or dissolve away; wormholes start
+ * to blink in and out, or stop.
  */
 export const HAZARD_RESPONSES = {
   snakes: ['slideIn', 'strike', 'slideOut'],
   scarabs: ['swarm'],
   wisps: ['appear', 'dissolve'],
+  wormholes: ['open', 'close'],
 } as const satisfies Record<CueableHazard, readonly string[]>;
 export type HazardResponse = (typeof HAZARD_RESPONSES)[CueableHazard][number];
 
@@ -136,13 +145,19 @@ export interface HazardArea {
   contains(x: number, y: number): boolean;
 }
 
-export type HazardDef = SnakeDef | SnakesDef | IcicleDef | IcicleAreaDef | ScarabNestDef | WispsDef;
+export type HazardDef = SnakeDef | SnakesDef | IcicleDef | IcicleAreaDef | ScarabNestDef | WispsDef | WormholesDef;
 
 /**
  * Will-o'-the-wisps (gameplay/hazards/wisps/wisps.ts): placed nowhere, they come out anywhere in the ball area.
  * The one entry holds the world's wisp settings; any left out are the defaults (wispInfo.ts, WISP_DEFAULTS).
  */
 export type WispsDef = { readonly kind: 'wisps' } & Readonly<Partial<WispSettings>>;
+
+/**
+ * Wormholes (gameplay/hazards/wormholes/wormholes.ts): placed nowhere, each opens somewhere new. The one entry
+ * holds the world's wormhole settings; any left out are the defaults (wormholeInfo.ts, WORMHOLE_DEFAULTS).
+ */
+export type WormholesDef = { readonly kind: 'wormholes' } & Readonly<Partial<WormholeSettings>>;
 
 /**
  * The world's wall snake settings (gameplay/hazards/snakes/snakeInfo.ts), beside its placed snakes (SnakeDef): at most
@@ -307,6 +322,11 @@ export function validateHazards(value: unknown): HazardDef[] {
       if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'wisps'))
         throw new Error(`Hazard ${i + 1}: a world has one set of wisp settings.`);
       return { kind: 'wisps', ...validateWispSettings(h, `Hazard ${i + 1}`) };
+    }
+    if (h.kind === 'wormholes') {
+      if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'wormholes'))
+        throw new Error(`Hazard ${i + 1}: a world has one set of wormhole settings.`);
+      return { kind: 'wormholes', ...validateWormholeSettings(h, `Hazard ${i + 1}`) };
     }
     if (h.kind === 'snakes') {
       if (value.slice(0, i).some((other: { kind?: unknown }) => other?.kind === 'snakes'))

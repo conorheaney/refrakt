@@ -427,9 +427,10 @@ export class BallsView {
       const mesh = this.meshes[i];
       const trail = this.trails[i];
       const ring = this.rings[i];
-      mesh.visible = ball.active;
-      ring.visible = ball.active && ringOn;
-      if (!ball.active) {
+      const shown = ball.active && !ball.away;
+      mesh.visible = shown;
+      ring.visible = shown && ringOn;
+      if (!shown) {
         trail.mesh.visible = false;
         this.wasActive[i] = false;
         continue;
