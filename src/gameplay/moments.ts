@@ -71,6 +71,11 @@ export const REFRAKT_START = {
   slowMo: { scale: 0.45, seconds: 0.5 },
 } as const;
 
+/** A wormhole opens in a ball's path: play runs slow for a moment as the ball is drawn in. */
+export const WORMHOLE_STRIKE = {
+  slowMo: { scale: 0.4, seconds: 0.3 },
+} as const;
+
 /** A life is lost: play slows and the screen dims as the last ball goes; the light returns as the next ball forms. */
 export const LIFE_LOST = {
   /** Play runs slow, for this long, as the ball goes. */

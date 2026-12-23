@@ -150,14 +150,15 @@ export const MAX_ACCENTS = 8;
 
 /** Accents worlds have without placing them, by world key (until the editor places them; see the file comment). */
 export const BUILT_IN_ACCENTS: Readonly<Record<string, readonly BackdropAccent[]>> = {
-  // The two power cores in the frame's pillars; and the four lamps along its top bar.
+  // The two power cores in the frame's pillars; and the five lamps along its top bar.
   'outer-space': [
-    { preset: 'power-core', x: 0.071, y: 0.422 },
-    { preset: 'power-core', x: 0.929, y: 0.422 },
-    { preset: 'signal-light', x: 0.175, y: 0.142 },
-    { preset: 'signal-light', x: 0.323, y: 0.142 },
-    { preset: 'signal-light', x: 0.676, y: 0.142 },
-    { preset: 'signal-light', x: 0.8375, y: 0.142 },
+    { preset: 'power-core', x: 0.065, y: 0.437 },
+    { preset: 'power-core', x: 0.935, y: 0.437 },
+    { preset: 'signal-light', x: 0.1713, y: 0.1633 },
+    { preset: 'signal-light', x: 0.3278, y: 0.1639 },
+    { preset: 'signal-light', x: 0.5019, y: 0.1628 },
+    { preset: 'signal-light', x: 0.6725, y: 0.1622 },
+    { preset: 'signal-light', x: 0.83, y: 0.1628 },
   ],
   // Its four red bromeliads: two high in the corners, two low on the rocks either side.
   'jungle-ruins': [

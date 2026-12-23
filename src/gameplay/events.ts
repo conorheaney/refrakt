@@ -118,7 +118,7 @@ export interface GameEvents {
   wormholeAppear: { x: number; y: number; exit: boolean; volume: number };
   wormholeVanish: { x: number; y: number; exit: boolean; volume: number };
   /** An entrance at (x, y) swallowed a ball. */
-  wormholeCatch: { x: number; y: number; volume: number };
+  wormholeCatch: { x: number; y: number; inside: number; volume: number };
   /** An exit at (x, y) spat the ball out, heading (dirX, dirY). */
   wormholeSpit: { x: number; y: number; dirX: number; dirY: number; volume: number };
 }

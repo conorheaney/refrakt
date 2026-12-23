@@ -1,5 +1,5 @@
 import { REFRAKT, SIM } from '../gameplay/config';
-import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START } from '../gameplay/moments';
+import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START, WORMHOLE_STRIKE } from '../gameplay/moments';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
@@ -602,6 +602,10 @@ export class GameFlow {
       this.timeFx.slowMo(LIFE_LOST.slowMo.scale, LIFE_LOST.slowMo.seconds);
       if (lives === 0 && missedCombo > 0) this.resultDelay = COMBO_LOSS.drop;
       ui.lifeLost(missedCombo);
+    });
+
+    ev.on('wormholeAppear', ({ exit }) => {
+      if (!world.demo && !exit) this.timeFx.slowMo(WORMHOLE_STRIKE.slowMo.scale, WORMHOLE_STRIKE.slowMo.seconds);
     });
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {

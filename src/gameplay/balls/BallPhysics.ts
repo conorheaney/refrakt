@@ -16,6 +16,8 @@ const enum HitKind {
 }
 
 const CONTACT_EPS = 1e-4;
+/** How much of a flung ball's extra speed (Ball.fling) goes each second. */
+const FLING_FADE = 0.7;
 /** How far outside a drawn ball area's bounds a ball must be before it counts as escaped. */
 const ESCAPE_MARGIN = BALL.radius * 4;
 
@@ -61,6 +63,7 @@ export class BallPhysics {
     if (!ball) return;
     ball.stuck = true;
     ball.away = false;
+    ball.fling = 0;
     ball.stuckOffset = 0;
     ball.stuckTime = 0;
     ball.dx = 0;
@@ -168,6 +171,7 @@ export class BallPhysics {
     ball.dy = dx * s + dy * c;
     ball.stuck = false;
     ball.away = false;
+    ball.fling = 0;
     ball.stuckOffset = 0;
     ball.stuckTime = 0;
     this.fixDirection(ball);
@@ -210,7 +214,9 @@ export class BallPhysics {
     const paddle = world.paddle;
     const fire = world.powerUps.grants('pierce');
     const refrakt = world.refraktTime > 0;
-    let remaining = this.speed * dt;
+    const fling = ball.fling ?? 0;
+    let remaining = this.speed * (1 + fling) * dt;
+    if (fling > 0) ball.fling = Math.max(0, fling - FLING_FADE * dt);
     const boundary = world.boundary;
     /** Wall contacts this step that made no progress (the ball wedged between surfaces). */
     let wedged = 0;

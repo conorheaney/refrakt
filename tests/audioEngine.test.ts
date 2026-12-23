@@ -118,10 +118,12 @@ describe('AudioEngine recordings', () => {
   let net: ReturnType<typeof fakeFetch>;
   let sources: ReturnType<typeof fakeContext>['sources'];
   let decoded: ReturnType<typeof fakeContext>['decoded'];
+  let ctx: Record<string, unknown>;
 
   beforeEach(() => {
     net = fakeFetch();
     const fake = fakeContext();
+    ctx = fake.ctx as unknown as Record<string, unknown>;
     sources = fake.sources;
     decoded = fake.decoded;
     audio = new AudioEngine();
@@ -170,6 +172,25 @@ describe('AudioEngine recordings', () => {
     audio.setLoop('drone', 0);
     audio.setLoop('drone', 0.5);
     expect(d[trim]).toBeCloseTo(trim + length, 3);
+  });
+
+  it('fades a loop in from silence, not down from full volume', async () => {
+    audio.want(['drone']);
+    await net.flush();
+    // As in a browser: a value just scheduled cannot be read back yet, so a new gain still reads 1.
+    const starts: number[] = [];
+    ctx.createGain = () => {
+      const gain = {
+        value: 1,
+        cancelScheduledValues: () => {},
+        setValueAtTime: () => {},
+        linearRampToValueAtTime: () => starts.push(gain.value),
+      };
+      return { gain, connect: () => {}, disconnect: () => {} };
+    };
+    audio.setLoop('drone', 0.5);
+    expect(starts.length).toBe(1);
+    expect(starts[0]).toBeLessThan(0.001);
   });
 
   it('stops a loop of a released recording, and restarts it when the recording is back', async () => {

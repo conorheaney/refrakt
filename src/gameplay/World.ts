@@ -81,6 +81,7 @@ export class World implements WorldContext {
     stuckOffset: 0,
     stuckTime: 0,
     away: false,
+    fling: 0,
   }));
 
   /** The simulation's main random stream (launch angles, drops). */

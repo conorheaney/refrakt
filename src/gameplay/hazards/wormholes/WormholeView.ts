@@ -4,6 +4,10 @@ import type { World } from '../../World';
 
 /** Drawn behind the play, so the ball passes over it. */
 const MOUTH_Z = -0.62;
+/** The dark that falls over the play while a ball is inside: in front of it all, how deep, and how fast it comes (a second). */
+const VEIL_Z = 3;
+const VEIL_DEPTH = 0.35;
+const VEIL_SPEED = 5;
 /** Half the drawn square's width, in its radii: room for the swirl's outer dust. */
 const EXTENT = 2;
 
@@ -83,6 +87,9 @@ void main() {
  */
 export class WormholeView {
   private readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private readonly veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** How far the dark has fallen, 0-1. */
+  private dark = 0;
   private clock = 0;
   /** How bright a ball going in or coming out has left it, 1 fading to 0. */
   private flare = 0;
@@ -113,6 +120,20 @@ export class WormholeView {
     this.mesh.renderOrder = 3;
     this.mesh.visible = false;
     scene.add(this.mesh);
+    this.veil = new THREE.Mesh(
+      new THREE.PlaneGeometry(120, 80),
+      new THREE.MeshBasicMaterial({
+        color: 0x05020f,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    );
+    this.veil.position.z = VEIL_Z;
+    this.veil.renderOrder = 50;
+    this.veil.visible = false;
+    scene.add(this.veil);
   }
 
   /** Lights up as a ball goes through. */
@@ -122,6 +143,11 @@ export class WormholeView {
 
   update(world: World, simDt: number): void {
     const w = world.wormholes;
+    // Dark while the ball is gone; the exit opening brings the light back.
+    const gone = w.carried !== null && !w.exit;
+    this.dark = Math.min(1, Math.max(0, this.dark + (gone ? 1 : -1) * VEIL_SPEED * simDt));
+    this.veil.visible = this.dark > 0;
+    this.veil.material.opacity = this.dark * VEIL_DEPTH;
     const out = w.phase !== 'hidden';
     this.mesh.visible = out;
     if (!out) {

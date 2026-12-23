@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { BACKDROP_LIGHT_GLSL } from '../../../engine/render/BackdropLights';
 import { reducedMotion } from '../../../engine/reducedMotion';
-import type { NoiseBed } from '../../../engine/audio/AudioEngine';
 import {
   between,
   envelope,
@@ -13,6 +12,9 @@ import {
   type AmbienceFrame,
 } from '../Ambience';
 import { ambienceOption } from '../settings';
+import solarRise from './sfx/solar-rise.mp3';
+import solarGust from './sfx/solar-gust.mp3';
+import solarWind from './sfx/solar-wind.mp3';
 import { SOLAR_WIND, STARDUST, STARDUST_SPREAD } from './stardustInfo';
 
 /** Specks drift both in front of the bricks and well behind them (see particleDepth). */
@@ -41,8 +43,28 @@ const METEOR_LIFE: readonly [number, number] = [0.45, 0.8];
 /** Meteors cross far behind the bricks. */
 const METEOR_Z = -7;
 
-/** The hum of the void (a low noise bed): calm, glimmering (the warning) and in the wind. */
-const HUM = { calm: 0.05, warning: 0.1, wind: 0.16 } as const;
+/**
+ * The recordings' levels: the warning's distant gust and swell, and the wind through the action. They tell of a hazard, so
+ * like the wisps' whispers they play as effects, not on the ambience bus.
+ */
+const GUST_LEVEL = 0.13;
+const RISE_LEVEL = 0.2;
+/**
+ * The wind, under the music. It never stops: a breeze in the calm; picking up as the aurora appears, which is the
+ * warning; and full in the action.
+ */
+const WIND_LEVEL = { calm: 0.07, warning: 0.18, action: 0.43 } as const;
+/** Seconds it takes to pick up in the warning, and to come up when play starts or resumes. */
+const WIND_APPEARS = 2;
+/** Length of the riser's recording (seconds): it peaks at its end, as the wind comes. */
+const RISE = 5.8;
+
+/** The aurora hangs behind the bricks and in front of the painted sky. */
+const AURORA_Z = -7.6;
+/** How bright the aurora grows: soon in the warning, and in the wind (faint: it must never compete with the play). */
+const AURORA = { warning: 0.2, wind: 0.42 } as const;
+/** Seconds without play (a pause, not a hit-stop) before the wind's sound hushes. */
+const HUSH_AFTER = 0.6;
 
 const VERTEX = /* glsl */ `
 ${PATH_GLSL}
@@ -51,6 +73,7 @@ uniform float uTime;
 uniform float uDrift;
 uniform float uWind;
 uniform float uStir;
+uniform float uGlow;
 uniform float uSize;
 uniform float uScale;
 uniform float uDensity;
@@ -98,7 +121,7 @@ void main() {
   vAlpha = edge * front * twinkle * (0.35 + 0.65 * aRand.x);
   // Their own faint colour, and the backdrop's light where it reaches them (a sun, a lamp in the frame).
   vec3 lit = backdropLight(clip.xy / clip.w * 0.5 + 0.5, ${LIGHT_REACH.toFixed(1)});
-  vColor = uColor * (0.32 + 0.4 * uWind) + lit * ${LIGHT_GAIN.toFixed(2)};
+  vColor = uColor * (0.32 + 0.5 * uWind + 0.7 * uGlow) + lit * ${LIGHT_GAIN.toFixed(2)};
 }
 `;
 
@@ -109,6 +132,51 @@ void main() {
   float a = vAlpha * (1.0 - smoothstep(0.3, 1.0, length(gl_PointCoord - 0.5) * 2.0));
   if (a < 0.003) discard;
   gl_FragColor = vec4(vColor, a);
+}
+`;
+
+const AURORA_VERTEX = /* glsl */ `
+varying vec2 vP;
+void main() {
+  vP = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+/**
+ * Curtains of light across the sky, faint: tall folds of drifting noise, violet above and green-blue below.
+ */
+const AURORA_FRAGMENT = /* glsl */ `
+uniform float uFlow;
+uniform float uLight;
+/** The play area as seen at this depth: left, bottom, right, top. */
+uniform vec4 uSky;
+varying vec2 vP;
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  float fold = noise(vec2(vP.x * 0.09 - uFlow * 0.25, vP.y * 0.05)) * 9.0;
+  float x = vP.x + fold - uFlow;
+  float rays = noise(vec2(x * 0.55, vP.y * 0.05)) * 0.6 + noise(vec2(x * 1.7, vP.y * 0.08 + 7.0)) * 0.4;
+  float hem = -5.0 + 5.0 * noise(vec2(vP.x * 0.12 - uFlow * 0.3, 3.0));
+  float up = vP.y - hem;
+  float curtain = smoothstep(0.0, 1.6, up) * exp(-max(0.0, up) * 0.12);
+  float glow = curtain * pow(rays, 2.2) * 1.5;
+  vec3 hue = mix(vec3(0.12, 0.85, 0.8), vec3(0.55, 0.22, 1.0), smoothstep(0.0, 11.0, up));
+  // Out in the open sky only: it fades at the edges of the play area, where a world's frame begins.
+  vec2 lo = smoothstep(uSky.xy - 1.0, uSky.xy + 0.8, vP);
+  vec2 hi = 1.0 - smoothstep(uSky.zw - 0.8, uSky.zw + 1.0, vP);
+  float open = lo.x * lo.y * hi.x * hi.y;
+  gl_FragColor = vec4(hue * glow * uLight * open, 1.0);
 }
 `;
 
@@ -126,12 +194,13 @@ interface Meteor {
  * Stardust: fine specks drifting weightless along the stardust's paths, in one draw call animated on the GPU,
  * additive so they shine against the dark. They take the backdrop's light where it reaches them (BackdropLights:
  * a painted sun, the lamps of a frame), warming and brightening near it, whatever world they are in. The ball
- * brushes them aside. Its pulse is a solar wind: the specks glimmer as it comes (the warning), then stream across the
- * scene, brighter, while meteors flash by far behind the bricks; heard as the low hum of the void rising to a rush.
+ * brushes them aside. Its pulse is a solar wind: the specks glimmer as it comes (the warning) and a faint aurora gathers,
+ * with a distant gust and a swell; then they stream across the scene, brighter, under the aurora, while meteors flash by
+ * far behind the bricks and the wind blows hard until the exit. It dies back to a breeze in the calm.
  */
 export class Stardust extends Ambience {
   static readonly info = STARDUST;
-  static readonly samples = {};
+  static readonly samples = { solarGust, solarRise, solarWind };
 
   private readonly geometry = new THREE.BufferGeometry();
   private readonly starts = new Float32Array(MAX_SPECKS * 3);
@@ -145,12 +214,25 @@ export class Stardust extends Ambience {
     uDrift: { value: 0 },
     uWind: { value: 0 },
     uStir: { value: 0 },
+    uGlow: { value: 0 },
     uSize: { value: SIZE },
     uScale: { value: 600 },
     uDensity: { value: 1 },
     uBall: { value: new THREE.Vector2(999, 999) },
     uColor: { value: new THREE.Color() },
   };
+  private readonly aurora = {
+    uFlow: { value: 0 },
+    uLight: { value: 0 },
+    uSky: { value: new THREE.Vector4() },
+  };
+  private readonly sky: THREE.Mesh;
+  /** How bright the aurora is, easing. */
+  private light = 0;
+  /** How loud the wind was last asked to be (0: silent). */
+  private blowing = 0;
+  /** Seconds since play last moved on. */
+  private still = 0;
   private readonly meteorPos = new Float32Array(METEORS * 2 * 3);
   private readonly meteorColor = new Float32Array(METEORS * 2 * 3);
   private readonly meteorGeometry = new THREE.BufferGeometry();
@@ -165,7 +247,6 @@ export class Stardust extends Ambience {
   private stir = 0;
   private stirRate = 0;
   private untilMeteor = 0;
-  private hum: NoiseBed | null = null;
 
   constructor(ctx: AmbienceContext) {
     super(ctx, STARDUST, Stardust.samples);
@@ -209,12 +290,31 @@ export class Stardust extends Ambience {
     );
     meteors.frustumCulled = false;
     meteors.renderOrder = 9;
-    this.group.add(specks, meteors);
+    this.sky = new THREE.Mesh(
+      new THREE.PlaneGeometry(110, 50),
+      new THREE.ShaderMaterial({
+        uniforms: this.aurora,
+        vertexShader: AURORA_VERTEX,
+        fragmentShader: AURORA_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.sky.position.z = AURORA_Z;
+    this.sky.renderOrder = 1;
+    this.sky.visible = false;
+    this.group.add(this.sky, specks, meteors);
   }
 
   /** How strong the solar wind is right now, 0 (calm) to 1. */
   get wind(): number {
     return this.active ? this.windNow : 0;
+  }
+
+  /** How bright the aurora is right now (0: none). */
+  get auroraLight(): number {
+    return this.sky.visible ? this.aurora.uLight.value : 0;
   }
 
   /** How many specks there are (more for wider paths; fewer drawn at lower density). */
@@ -260,14 +360,24 @@ export class Stardust extends Ambience {
     this.windNow = 0;
     this.stir = 0;
     this.stirRate = 0;
+    this.light = 0;
+    this.sky.visible = false;
+    this.setWind(0, 1);
     this.meteors.length = 0;
     this.drawMeteors();
   }
 
-  /** The warning (the wind in `seconds`): the specks begin to glimmer, and the hum swells. */
+  /** The warning (the wind in `seconds`): a distant gust, then a swell that peaks as it comes, and the specks begin to glimmer. */
   protected override onWarning(seconds: number): void {
     this.stirRate = 1 / Math.max(0.5, seconds);
-    this.hum?.setLevel(HUM.warning, Math.max(0.5, seconds));
+    const sound = this.sound;
+    if (!sound) return;
+    sound.audio.sample('solarGust', { vol: GUST_LEVEL, pan: -0.3, when: sound.now });
+    sound.audio.sample('solarRise', {
+      vol: RISE_LEVEL,
+      offset: Math.max(0, RISE - seconds),
+      when: sound.now + Math.max(0, seconds - RISE),
+    });
   }
 
   /** The solar wind: it rises, holds until the exit (`seconds`), and dies away. */
@@ -277,30 +387,17 @@ export class Stardust extends Ambience {
     this.stirRate = 0;
     this.stir = 1;
     this.untilMeteor = 0.4;
-    const sound = this.sound;
-    if (!sound) return;
-    this.hum?.setLevel(HUM.wind, SOLAR_WIND.rise);
-    // The rush of the wind: a long, airy swell sweeping up.
-    sound.audio.swell({
-      source: 'noise',
-      filterType: 'bandpass',
-      filter: 260,
-      endFilter: 1300,
-      q: 0.7,
-      vol: 0.11,
-      attack: SOLAR_WIND.rise,
-      hold: this.windHold,
-      release: SOLAR_WIND.fall,
-      pan: -0.3,
-      when: sound.now,
-      bus: 'ambience',
-    });
+  }
+
+  /** Takes the wind's sound to `level` over `fade` seconds. */
+  private setWind(level: number, fade: number): void {
+    if (level === this.blowing) return;
+    this.blowing = level;
+    this.ctx.audio?.setLoop('solarWind', level, fade, 'sfx');
   }
 
   protected override onSound(on: boolean): void {
-    if (on) return;
-    this.hum?.stop(1.5);
-    this.hum = null;
+    if (!on) this.setWind(0, 1);
   }
 
   protected override onViewport(pointScale: number): void {
@@ -317,27 +414,53 @@ export class Stardust extends Ambience {
     // The wind plays out on the wall clock, like the dust itself.
     this.windNow = 0;
     if (this.windAge >= 0) {
-      this.windAge += dt;
+      // Rising and dying away keep their own pace; holding, it waits with the play (a pause does not run it down).
+      const holding = this.windAge >= SOLAR_WIND.rise && this.windAge < SOLAR_WIND.rise + this.windHold;
+      this.windAge += holding ? frame.simDt : dt;
       this.windNow = envelope(this.windAge, SOLAR_WIND.rise, this.windHold, SOLAR_WIND.fall);
-      if (this.windAge > SOLAR_WIND.rise + this.windHold + SOLAR_WIND.fall) {
-        this.windAge = -1;
-        this.hum?.setLevel(HUM.calm, 3);
-      }
+      if (this.windAge > SOLAR_WIND.rise + this.windHold + SOLAR_WIND.fall) this.windAge = -1;
     }
-    this.stir = this.windAge >= 0 ? this.windNow : Math.min(1, this.stir + this.stirRate * dt);
+    this.stir = this.windAge >= 0 ? this.windNow : Math.min(1, this.stir + this.stirRate * frame.simDt);
     this.drift += (DRIFT + WIND * this.windNow) * calm * dt;
     this.uniforms.uDrift.value = this.drift;
     this.uniforms.uWind.value = this.windNow;
     this.uniforms.uStir.value = this.stir;
+    this.updateSky(frame, calm);
     const ball = frame.ball;
     this.uniforms.uBall.value.set(ball ? ball.x : 999, ball ? ball.y : 999);
 
     this.updateMeteors(dt);
-    // The hum needs a running audio context, so it starts on the first frame that has one.
-    const sound = this.sound;
-    if (sound && !this.hum) {
-      this.hum = sound.audio.noiseBed({ filter: 110, q: 0.8, bus: 'ambience' });
-      this.hum?.setLevel(HUM.calm, 3);
+  }
+
+  /** The aurora, and the wind's sound, which follow the wind. */
+  private updateSky(frame: AmbienceFrame, calm: number): void {
+    const dt = frame.realDt;
+    const wind = this.windNow;
+    const warning = this.windAge < 0 && this.stirRate > 0 ? this.stir : 0;
+    const light = Math.max(AURORA.warning * Math.min(1, warning * 2), AURORA.wind * wind);
+    // It carries over from the warning into the wind with no dip.
+    this.light += (light - this.light) * Math.min(1, dt * 1.5);
+    const a = this.aurora;
+    a.uFlow.value = (a.uFlow.value + (0.4 + 1.8 * wind) * calm * dt) % 4000;
+    a.uLight.value = this.light;
+    const cam = this.pathUniforms.uCam.value;
+    const far = (cam.z - AURORA_Z) / cam.z;
+    const b = frame.world.boundary.bounds;
+    a.uSky.value.set(
+      cam.x + (b.left - cam.x) * far,
+      cam.y + (b.bottom - cam.y) * far,
+      cam.x + (b.right - cam.x) * far,
+      cam.y + (b.top - cam.y) * far,
+    );
+    this.sky.visible = this.light > 0.004;
+    this.uniforms.uGlow.value = 0.5 * warning;
+    this.still = frame.simDt > 0 ? 0 : this.still + dt;
+    const blows = this.windAge >= 0 && this.windAge < SOLAR_WIND.rise + this.windHold;
+    if (this.still > HUSH_AFTER) this.setWind(0, 0.4);
+    else if (this.sound) {
+      if (blows) this.setWind(WIND_LEVEL.action, SOLAR_WIND.rise);
+      else if (this.windAge < 0 && this.stirRate > 0) this.setWind(WIND_LEVEL.warning, WIND_APPEARS);
+      else this.setWind(WIND_LEVEL.calm, this.blowing === 0 ? WIND_APPEARS : SOLAR_WIND.fall);
     }
   }
 
@@ -357,7 +480,6 @@ export class Stardust extends Ambience {
           age: 0,
           life: between(...METEOR_LIFE),
         });
-        this.meteorSound(this.meteors[this.meteors.length - 1].x);
       }
     }
     for (let i = this.meteors.length - 1; i >= 0; i--) {
@@ -385,21 +507,5 @@ export class Stardust extends Ambience {
     });
     this.meteorGeometry.getAttribute('position').needsUpdate = true;
     this.meteorGeometry.getAttribute('color').needsUpdate = true;
-  }
-
-  /** A meteor's faint hiss, from where it is. */
-  private meteorSound(x: number): void {
-    const sound = this.sound;
-    if (!sound) return;
-    sound.audio.noise({
-      dur: 0.5,
-      vol: 0.035,
-      filterType: 'highpass',
-      filter: 2600,
-      endFilter: 5200,
-      pan: Math.max(-0.8, Math.min(0.8, x / 24)),
-      when: sound.now,
-      bus: 'ambience',
-    });
   }
 }

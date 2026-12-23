@@ -67,6 +67,8 @@ export interface Ball extends Poolable {
   stuckTime: number;
   /** Inside a wormhole (gameplay/hazards/wormholes): in play still, but nowhere to be seen or hit until it comes out. */
   away?: boolean;
+  /** Extra speed, as a part of its usual speed, just flung out of a wormhole; it eases off (BallPhysics). */
+  fling?: number;
 }
 
 export interface Drop extends Poolable {

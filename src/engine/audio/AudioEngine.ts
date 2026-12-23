@@ -372,7 +372,8 @@ export class AudioEngine {
       src.loopStart = region.start;
       src.loopEnd = region.end;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, t);
+      // Set outright: a scheduled value is not read back below yet, and the fade would start from full volume.
+      gain.gain.value = 0.0001;
       const panner = ctx.createStereoPanner();
       panner.pan.setValueAtTime(state.pan, t);
       src.connect(gain);

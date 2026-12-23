@@ -48,11 +48,11 @@ export class WormholeVisual implements HazardVisual {
       this.readColours();
       const s = size();
       fx.flashes.spawn(x, y, s * 1.8, 0.36, 1.6);
-      fx.shockwaves.spawn(x, y, this.rim, s * 2.2, 0.45);
+      fx.shockwaves.spawn(x, y, this.rim, s * 3, 0.55);
       // It bursts out the way it is heading.
-      fx.particles.sparks(x, y, dirX, dirY, this.rim, 18, 11);
+      fx.particles.sparks(x, y, dirX, dirY, this.rim, 34, 17);
       fx.particles.burst(x, y, this.color, 14, 5, 0.2, 0.5, 1.2);
-      fx.impact(0.06);
+      fx.impact(0.1);
     });
   }
 
