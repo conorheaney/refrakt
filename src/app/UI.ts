@@ -5,7 +5,6 @@ import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { POWERUP_KIND_COUNT, PowerUpKind } from '../gameplay/types';
 import type { World } from '../gameplay/World';
 import type { Campaign } from '../content/campaign';
-import { levelNumber } from '../content/worlds';
 import { reducedMotion } from '../engine/reducedMotion';
 import { clock } from './clock';
 import { fmt, hexColor } from './format';
@@ -257,7 +256,7 @@ export class UI {
     const world = this.ref('worldName');
     world.textContent = name;
     world.title = name;
-    this.ref('levelNum').textContent = String(levelNumber(index));
+    this.ref('levelNum').textContent = String(this.campaign.stageOf(index) + 1);
   }
 
   banner(title: string, subtitle = '', seconds = 1.8): void {

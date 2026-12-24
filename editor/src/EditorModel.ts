@@ -31,7 +31,7 @@ export interface HazardParts {
 export class EditorModel {
   /** The world as edited. Replaced (never mutated in place) by undo, redo and open. */
   data: AuthoredWorld;
-  /** The level shown, 0-9. */
+  /** The zero-based level shown. */
   selected = 0;
   /** Changed since it was last saved or opened. A new world starts unsaved. */
   dirty = true;
@@ -58,7 +58,7 @@ export class EditorModel {
 
   /** The seconds the selected level must be cleared in. */
   get timeLimit(): number {
-    return timeLimitOf(this.level, this.selected);
+    return timeLimitOf(this.level, this.selected, this.data.levels.length);
   }
 
   /** Records an undo step for the edit about to be made (dropping the redo steps), and marks the world changed. */
@@ -127,7 +127,7 @@ export class EditorModel {
     this.snapshot();
     const { timeLimit: _old, ...level } = this.level;
     this.data.levels[this.selected] =
-      seconds === defaultTimeLimit(this.selected) ? level : { ...level, timeLimit: seconds };
+      seconds === defaultTimeLimit(this.selected, this.data.levels.length) ? level : { ...level, timeLimit: seconds };
   }
 
   setMusic(music: MusicTrackId): void {

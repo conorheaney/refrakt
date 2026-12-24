@@ -1,0 +1,92 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refrakt · Outer Space playtest</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:42px 22px 65px;max-width:1180px;background:#090e1b;color:#eff4ff;font:16px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{border-top:3px solid #64dfef;padding:20px 0 0}
+h1{font-size:clamp(34px,5vw,55px);line-height:1.04;letter-spacing:-.04em;margin:10px 0 15px}
+small,.meta{font:600 13px/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;color:#71e1f3}
+p{color:#b4c3db;max-width:88ch;margin:9px 0}
+h2{font-size:19px;display:flex;align-items:center;gap:14px;margin:32px 0 12px}
+h2:after{content:"";height:1px;flex:auto;background:#273652}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+a{display:block;color:inherit;text-decoration:none;background:#121b30;border:1px solid #283955;border-radius:10px;padding:14px}
+a:hover,a:focus-visible{border-color:#71e1f3;background:#1a2845;outline:none}
+h3{margin:5px 0;font-size:17px;letter-spacing:-.025em}
+svg{display:block;width:100%;margin:12px auto;max-width:290px;background:#080e1b;border-radius:5px}
+.meta{display:flex;justify-content:space-between}
+.line{font-size:13px;color:#c5d3eb}
+.intro{color:#ffdc8d;font-size:13px;margin:6px 0 0}
+footer{margin-top:30px;font-size:14px}
+strong{color:#eaf2ff}
+</style>
+<header><small>Refrakt &nbsp; / &nbsp; World 01 &nbsp; / &nbsp; Playtest</small>
+<h1>Outer Space</h1>
+<p>Choose a formation, then press <strong>Play</strong> in the game and select your loadout. Each link starts a run at that level. For a full run, start at Ignition.</p>
+<p>Glass uses the seven game colours. The diagram labels special bricks with <strong>2</strong> ceramic, <strong>3</strong> armoured, <strong>X</strong> explosive, <strong>P</strong> prism, <strong>G</strong> phase and <strong>S</strong> steel.</p>
+<p>Glass opens the run. Ceramic joins on Level 3, two explosives on Level 4, one prism on Level 5, phase on Level 8, armour on Level 10 and steel on Level 12. Each brick type stays in every level after its debut. The three loadout choices determine which pickups can fall. Drops arrive at evenly spaced points as you break glass, ceramic, phase or armoured bricks.</p></header>
+<main></main>
+<footer><small>Reading the measurements</small>
+<p>Each score estimates difficulty within this world. The scale runs from 3 to 9 and combines starting speed and wormhole progression (45%), raw breakable HP (25%) and the median share of the clock used in simulation (30%). Each measure is scaled between the first and last levels. Timeouts use the full allowance. Steel does not count towards HP.</p>
+<p>Each level was checked with 41 fixed seeds and an automated paddle aiming at bricks, with Barrier, Extra Life and Expand available. The counts show clears before the original deadline, without buying time. Use these results for tuning. Human success rates will vary. Overlapping outcomes are expected.</p>
+<p>Launch links use the Refrakt development server at 127.0.0.1:5173 when this file is opened directly.</p></footer>
+<script>
+const levels = [
+  {"name":"Ignition","speed":9.6,"score":3,"clears":40,"time":32.4,"drops":1,"rows":[".............",".............",".............","......y......",".....oyo.....","....royor....",".....oyo.....","......r......",".............",".............",".............","............."]},
+  {"name":"Blue Shift","speed":9.96,"score":3.4,"clears":41,"time":35.5,"drops":1,"rows":[".............",".............",".............","....b...b....","...ib...bi...","..viibbbiiv..","......v......",".............",".............",".............",".............","............."]},
+  {"name":"Lunar Lander","speed":10.32,"score":4,"clears":41,"time":39.9,"drops":1,"rows":[".............",".............","......b......",".....bib.....","....ib.bi....","....by2yb....","....o...o....","...oo...oo...",".............",".............",".............","............."]},
+  {"name":"Solar Sail","speed":10.68,"score":4.6,"clears":41,"time":43.6,"drops":1,"rows":[".............",".............","......y......",".....oyo.....","....royor....","....ooyoo....","...r2.y.2r...","...ro...or...","...vX...Xv...",".............",".............","............."]},
+  {"name":"Orbital Dock","speed":11.04,"score":5,"clears":39,"time":44.3,"drops":1,"rows":[".............",".............","..bb.....bb..","..bib...bib..",".biXiyPyiXib.","...v2.y.2v...","....vi2iv....","....v.v.v....",".............",".............",".............","............."]},
+  {"name":"Red Dwarf","speed":11.4,"score":5.3,"clears":39,"time":65.3,"drops":2,"rows":[".............",".............","......y......",".....oro.....","...royPyor...","..rooyyyoor..","..Xr2yyy2rX..","...v22o22v...","....v2i2v....","......v......",".............","............."]},
+  {"name":"Twin Pulsars","speed":11.76,"score":5.7,"clears":39,"time":67,"drops":2,"rows":[".............",".............",".vib.....biv.","..iXi...iXi..","..b2b...b2b..",".gyyggPggyyg.","..b2b...b2b..","..i2i...i2i..","..y2y...y2y..","...g.....g...",".............","............."]},
+  {"name":"Eclipse","speed":12.12,"score":6.3,"clears":38,"time":74.6,"drops":2,"rows":[".............",".............","....viviv....","..viibbbiiv..",".ib2.G.G.2bi.","..b2..P..2b..","..byy...yyb..","...yooyooy...","...Xrr2rrX...","....o2y2o....",".............","............."]},
+  {"name":"Photon Drive","speed":12.48,"score":6.6,"clears":28,"time":77.7,"drops":2,"rows":[".............",".............","..iXv...vXi..","..igi...igi..","..bb2...2bb..","..gb22P22bg..","..b2Gy2yG2b..","....ioGoi....","....vooov....",".....r2r.....","......r......","............."]},
+  {"name":"Comet Fall","speed":12.84,"score":7.1,"clears":29,"time":80.3,"drops":2,"rows":[".............",".............","Xb....i...v..",".ibg...b...iX","..bg2..iP....","...2yo..bg2..","...oy2o..2yo.","....22o...o2r","..G..r3....3r","...G.o3..2.2r","......oG..o3r","............."]},
+  {"name":"Deep Space Relay","speed":13.2,"score":7.3,"clears":37,"time":102.2,"drops":2,"rows":[".............",".............",".v...iPi...v.",".X...b2b...X.",".vi..b3b..iv.","b2b..g2g..b2b",".giGgyGygGig.","y2y..o2o..y2y",".io..o3o..oi.","..v2.vGv.2v..",".....232.....","............."]},
+  {"name":"Gravity Well","speed":13.56,"score":7.6,"clears":35,"time":103.6,"drops":3,"rows":[".............",".............","XviiiiviiiivX",".ibbgggggbbi.",".bg2..2..2gb.","..G2..3..2G..","...2.GPG.2...","....2o2o2....",".....r3r.....","....rr3rr....","...v2.G.2v...","..S.3...3.S.."]},
+  {"name":"Ion Storm","speed":13.92,"score":8,"clears":29,"time":107.1,"drops":3,"rows":[".............",".............",".vii..S..iiv.",".ibbG...Gbbi.",".bg2b.P.b2gb.",".g2o2g2g2o2g.",".X2yyo2oyy2X.","...Go3r3oG...","....r3r3r....",".....r3r.....","...S.o3o.S...",".....v3v....."]},
+  {"name":"Star Fort","speed":14.28,"score":8.6,"clears":21,"time":118,"drops":4,"rows":[".............",".............","...v..v..v...","..ii.ibi.ii..",".b2b.b2b.b2b.",".g2ggyyygg2g.",".S.G2oPo2G.S.","..b2o3r3o2b..","..i2rG2Gr2i..","..v2..3..2v..","..vX.r3r.Xv..",".....o3o....."]},
+  {"name":"Event Horizon","speed":14.64,"score":9,"clears":11,"time":120,"drops":4,"rows":[".............",".............","..viii2iiiv..",".ibbg3g3gbbi.",".bg2yG.Gy2gb.",".g3o.....o3g.",".Gy3..S..3yG.",".g2o..P..o2g.","..bGXr3rXGb..","..i2rr2rr2i..","S.vv3vSv3vv.S","............."]}
+];
+const colours = { r:'#ff2a3a',o:'#ff8424',y:'#ffd21f',g:'#2fd45a',b:'#2f84ff',i:'#4b3cff',v:'#b44cff',
+  2:'#f8d6a1',3:'#95a1bc',S:'#53637e',X:'#fa5d35',P:'#fff7ed',G:'#a9eaff' };
+const coloursKey = {2:'Ceramic',3:'Armoured',S:'Steel',X:'Explosive',P:'Prism',G:'Phase'};
+const base = location.protocol === 'file:' ? 'http://127.0.0.1:5173' : location.origin;
+const seen = new Set();
+const main = document.querySelector('main');
+let section;
+for (const [i,level] of levels.entries()) {
+  if(i%5===0){
+    main.insertAdjacentHTML('beforeend','<h2>Levels '+(i+1)+'–'+(i+5)+' <small>'+['1:00','1:30','2:00'][i/5]+'</small></h2>');
+    section=document.createElement('section');
+    main.append(section);
+  }
+  let diagram='',hp=0;
+  const symbols={};
+  const intro=[];
+  level.rows.forEach((row,r)=>[...row].forEach((ch,c)=>{
+    if(ch==='.')return;
+    if(ch!=='S')hp+=Number(ch)||1;
+    const type=coloursKey[ch]||'Glass';
+    if(!seen.has(type))intro.push(type);
+    seen.add(type);
+    symbols[type]=(symbols[type]||0)+1;
+    const x=9+20*c,y=6+12.5*r;
+    diagram+='<rect x="'+x+'" y="'+y+'" width="18.7" height="11.1" rx="1.8" fill="'+colours[ch]+'"/>';
+    if(coloursKey[ch])diagram+='<text x="'+(x+9.4)+'" y="'+(y+9)+'" font-size="10" font-weight="700" fill="'+(ch==='S'?'white':'#0a1427')+'" text-anchor="middle">'+ch+'</text>';
+  }));
+  const link=document.createElement('a');
+  link.href=base+'/?debug=0&level='+(i+1);
+  link.target='_blank';link.rel='noopener';
+  link.title=Object.entries(symbols).map(([k,v])=>k+' × '+v).join(' · ');
+  link.innerHTML='<div class="meta"><span>'+String(i+1).padStart(2,'0')+' ↗</span><span>'+level.score.toFixed(1)+' / 10</span></div><h3>'+level.name+'</h3>'+
+    '<svg viewBox="0 0 278 162" role="img" aria-label="'+link.title+'">'+diagram+'</svg>'+
+    '<div class="line">'+level.drops+(level.drops===1?' pickup':' pickups')+' · '+(symbols.Prism||0)+' prism'+(symbols.Prism?'':'s')+'</div><div class="line">'+hp+' HP · '+level.speed.toFixed(2)+' units/s</div><div class="line">'+level.clears+' / 41 timed clears</div><div class="line">Median · '+level.time.toFixed(1)+' s</div>'+
+    (intro.length?'<div class="intro">New · '+intro.join(' + ')+'</div>':'');
+  section.append(link);
+}
+</script>
+</html>

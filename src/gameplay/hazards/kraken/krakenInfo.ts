@@ -5,10 +5,10 @@ import { validateSettings, type SettingField } from '../../../engine/core/settin
  * Headless: the simulation, world validation and the editor all read this one table (KRAKEN_FIELDS).
  */
 export interface KrakenSettings {
-  /** Seconds from one tentacle to the next during an attack, on a world's first level and its tenth. */
+  /** Seconds from one tentacle to the next during an attack, on a world's first level and its last. */
   gapFirst: number;
   gapLast: number;
-  /** Seconds the floor boils where one is coming, on the first level and the tenth. */
+  /** Seconds the floor boils where one is coming, on the first level and the last. */
   warnFirst: number;
   warnLast: number;
   /** Longest it holds the paddle, and how much sooner it lets go for each wrench the other way. */
@@ -52,9 +52,9 @@ export const KRAKEN_DEFAULTS: Readonly<KrakenSettings> = {
 /** Every setting with its limits and name, in the order the editor shows them. */
 export const KRAKEN_FIELDS = [
   { key: 'gapFirst', label: 'Between tentacles, level 1 (s)', kind: 'number', min: 0.8, max: 10, step: 0.1 },
-  { key: 'gapLast', label: 'Between tentacles, level 10 (s)', kind: 'number', min: 0.8, max: 10, step: 0.1 },
+  { key: 'gapLast', label: 'Between tentacles, last level (s)', kind: 'number', min: 0.8, max: 10, step: 0.1 },
   { key: 'warnFirst', label: 'Boils for, level 1 (s)', kind: 'number', min: 0.4, max: 3, step: 0.05 },
-  { key: 'warnLast', label: 'Boils for, level 10 (s)', kind: 'number', min: 0.4, max: 3, step: 0.05 },
+  { key: 'warnLast', label: 'Boils for, last level (s)', kind: 'number', min: 0.4, max: 3, step: 0.05 },
   { key: 'hold', label: 'Holds the paddle for (s)', kind: 'number', min: 0.3, max: 4, step: 0.1 },
   { key: 'wrench', label: 'Each wrench saves (s)', kind: 'number', min: 0, max: 1, step: 0.05 },
   { key: 'everyMin', label: 'Attacks every (s, from)', kind: 'number', min: 4, max: 120, step: 1, atMost: 'everyMax' },

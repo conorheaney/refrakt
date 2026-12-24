@@ -337,7 +337,7 @@ function replace(...args: Parameters<EditorModel['open']>): void {
 el('new').addEventListener('click', () => {
   if (canReplace()) {
     replace(createWorld(crypto.randomUUID()), false);
-    status('Created 10 blank levels. Choose a background and start painting.');
+    status(`Created ${model.data.levels.length} blank levels. Choose a background and start painting.`);
   }
 });
 el('library').addEventListener('change', () => {

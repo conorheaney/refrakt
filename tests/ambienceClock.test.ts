@@ -236,7 +236,7 @@ describe('ambience cycle in the game', () => {
   it("the tomb's action brings its scarabs; other worlds' scarabs would keep their own time", () => {
     const world = new World(SHIPPED_CAMPAIGN);
     const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Pharoughs Tomb');
-    world.newGame(3, index * 10);
+    world.newGame(3, SHIPPED_CAMPAIGN.firstLevel(index));
     expect(world.scarabs.nests.length).toBeGreaterThan(0);
     expect(world.scarabs.cues.responses).toEqual({ action: 'swarm' });
     const kinds: string[] = [];
@@ -250,7 +250,7 @@ describe('ambience cycle in the game', () => {
   it('gives every shipped world with ambience a cycle, and none without', () => {
     const world = new World(SHIPPED_CAMPAIGN);
     SHIPPED_CAMPAIGN.worlds.forEach((entry, i) => {
-      world.newGame(1, i * 10);
+      world.newGame(1, SHIPPED_CAMPAIGN.firstLevel(i));
       expect(Number.isFinite(world.ambience.calmLeft), entry.def.name).toBe(!!entry.ambience);
     });
   });

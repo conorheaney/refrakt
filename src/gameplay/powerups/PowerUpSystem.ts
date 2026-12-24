@@ -1,6 +1,6 @@
 import { DROP, LASER, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
 import { Pool } from '../../engine/core/Pool';
-import { POWERUP_KIND_COUNT, PowerUpKind, type Drop, type Laser } from '../types';
+import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop, type Laser } from '../types';
 import type { WorldContext } from '../WorldContext';
 import { POWERUPS, type PowerUpFlag } from './powerUps';
 
@@ -24,6 +24,9 @@ export class PowerUpSystem {
   private loadoutKinds: readonly PowerUpKind[] | null = null;
   /** Power-ups released so far in the current level (capped by DROP.maxPerLevel). */
   private dropsThisLevel = 0;
+  private scheduledDrops?: number;
+  private eligibleTotal = 0;
+  private eligibleBroken = 0;
   private laserCooldown = 0;
 
   constructor(private readonly world: WorldContext) {}
@@ -75,9 +78,18 @@ export class PowerUpSystem {
     for (const k of kinds) this.allowedKinds[k] = 1;
   }
 
-  /** A new level: its drop allowance starts over. */
-  startLevel(): void {
+  /** Called after the formation loads. Losing a life clears effects but keeps this progress. */
+  startLevel(scheduledDrops?: number): void {
     this.dropsThisLevel = 0;
+    this.scheduledDrops = scheduledDrops;
+    this.eligibleBroken = 0;
+    this.eligibleTotal = 0;
+    if (scheduledDrops === undefined) return;
+    // BrickField.destroy only calls maybeDrop for ordinary breakable bricks.
+    for (const { alive, kind } of this.world.brickField.bricks) {
+      if (alive && kind !== BrickKind.Steel && kind !== BrickKind.Explosive && kind !== BrickKind.Prism)
+        this.eligibleTotal++;
+    }
   }
 
   /** Ends every effect and clears drops and lasers (a life lost or a level change). */
@@ -119,9 +131,16 @@ export class PowerUpSystem {
   /** A brick broke at (x, y): maybe release a power-up from the loadout. */
   maybeDrop(x: number, y: number): void {
     const world = this.world;
-    if (world.phase === 'cleared' || this.drops.activeCount >= DROP.maxActive) return;
-    if (this.dropsThisLevel >= DROP.maxPerLevel) return;
-    if (!world.rng.chance(DROP.chance)) return;
+    if (world.phase === 'cleared' || this.dropsThisLevel >= DROP.maxPerLevel) return;
+    if (this.scheduledDrops === undefined) {
+      if (this.drops.activeCount >= DROP.maxActive || !world.rng.chance(DROP.chance)) return;
+    } else {
+      // For example, two drops arrive at one-third and two-thirds of the eligible breaks.
+      // A chain reaction may cross several thresholds while earlier drops are still in flight.
+      this.eligibleBroken++;
+      if (this.dropsThisLevel >= this.scheduledDrops) return;
+      if (this.eligibleBroken * (this.scheduledDrops + 1) < this.eligibleTotal * (this.dropsThisLevel + 1)) return;
+    }
     // Weighted pick restricted to the loadout. With every kind allowed this is exactly the original pick
     // (same RNG calls, same weights), so runs without a loadout are unchanged.
     const allowed = this.allowedKinds;

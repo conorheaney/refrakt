@@ -1,7 +1,7 @@
 import { isMusicTrack } from './musicTracks';
 import { accentsFor, validateAccents, type BackdropAccent } from './backdropAccents';
 import { validateLighting, type WorldLighting } from './worldLighting';
-import { FIELD, GRID, PADDLE } from '../gameplay/config';
+import { DROP, FIELD, GRID, PADDLE } from '../gameplay/config';
 import {
   defaultBallArea,
   defaultPaddleArea,
@@ -21,7 +21,7 @@ import {
 } from '../gameplay/hazards/hazards';
 import { validateHazardCues, type HazardCues } from '../gameplay/hazards/hazardCues';
 import { isTimeLimit, parseLevel, TIME_LIMITS, type LevelDef } from './levels';
-import { isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
+import { checkStageCount, isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
 import {
   upgradeAmbience,
@@ -145,8 +145,8 @@ export function validateWorld(value: unknown): AuthoredWorld {
       hazardCues.scarabs = { action: 'swarm' };
     }
   }
-  if (!Array.isArray(data.levels) || data.levels.length !== STAGES_PER_WORLD)
-    throw new Error('A world must contain exactly 10 levels.');
+  if (!Array.isArray(data.levels)) throw new Error('Expected an array of levels.');
+  checkStageCount(data.levels.length);
   data.levels.forEach((value: unknown, i: number) => {
     const level = record(value);
     name(level.name);
@@ -154,6 +154,12 @@ export function validateWorld(value: unknown): AuthoredWorld {
       throw new Error(`Level ${i + 1}: invalid rows.`);
     if (level.timeLimit !== undefined && !isTimeLimit(level.timeLimit))
       throw new Error(`Level ${i + 1}: the time goal must be ${TIME_LIMITS.min}–${TIME_LIMITS.max} whole seconds.`);
+    const drops = level.powerUpDrops;
+    if (
+      drops !== undefined &&
+      (typeof drops !== 'number' || !Number.isInteger(drops) || drops < 0 || drops > DROP.maxPerLevel)
+    )
+      throw new Error(`Level ${i + 1}: powerUpDrops must be a whole number from 0 to ${DROP.maxPerLevel}.`);
     parseLevel(level as unknown as LevelDef, i);
   });
   // Only the world's own hazard can be cued.
@@ -174,7 +180,12 @@ export function validateWorld(value: unknown): AuthoredWorld {
     key: data.key,
     world: inOrder<WorldDef>(world, { name: world.name, music: world.music, tier: world.tier }),
     levels: (data.levels as Record<string, unknown>[]).map((level) =>
-      inOrder<LevelDef>(level, { name: level.name, timeLimit: level.timeLimit, rows: [...(level.rows as string[])] }),
+      inOrder<LevelDef>(level, {
+        name: level.name,
+        timeLimit: level.timeLimit,
+        powerUpDrops: level.powerUpDrops,
+        rows: [...(level.rows as string[])],
+      }),
     ),
     backgroundImage: data.backgroundImage,
     playAreas,

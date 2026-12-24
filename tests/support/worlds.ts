@@ -2,7 +2,7 @@ import { validateWorld, type AuthoredWorld } from '../../src/content/authoredWor
 import { Campaign, worldEntry, type WorldAreas, type WorldExtras } from '../../src/content/campaign';
 import { buildCampaign } from '../../src/content/fileWorlds';
 import type { LevelDef } from '../../src/content/levels';
-import { STAGES_PER_WORLD, type WorldDef } from '../../src/content/worlds';
+import { LEGACY_STAGES, type WorldDef } from '../../src/content/worlds';
 import { FIELD } from '../../src/gameplay/config';
 import { defaultBallArea, defaultPaddleArea } from '../../src/gameplay/arena/playAreas';
 import index from '../../public/worlds/index.json';
@@ -70,18 +70,12 @@ export function classicCampaign(
       first,
     );
   return new Campaign([
-    world(SPACE, CLASSIC_LEVELS.slice(0, STAGES_PER_WORLD), SPACE_AREAS, parts.space, 0),
-    world(
-      FOREST,
-      CLASSIC_LEVELS.slice(STAGES_PER_WORLD, 2 * STAGES_PER_WORLD),
-      FOREST_AREAS,
-      parts.forest,
-      STAGES_PER_WORLD,
-    ),
+    world(SPACE, CLASSIC_LEVELS.slice(0, LEGACY_STAGES), SPACE_AREAS, parts.space, 0),
+    world(FOREST, CLASSIC_LEVELS.slice(LEGACY_STAGES, 2 * LEGACY_STAGES), FOREST_AREAS, parts.forest, LEGACY_STAGES),
   ]);
 }
 
 /** The classic test campaign with default arenas. */
 export const CLASSIC: Campaign = classicCampaign();
 /** First level of the classic Forest world. */
-export const FOREST_LEVEL = STAGES_PER_WORLD;
+export const FOREST_LEVEL = LEGACY_STAGES;

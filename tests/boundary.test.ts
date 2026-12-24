@@ -7,7 +7,6 @@ import {
   validateArea,
   type BallArea,
 } from '../src/gameplay/arena/playAreas';
-import { STAGES_PER_WORLD } from '../src/content/worlds';
 import { Contact, PolygonBoundary, TrapGuard } from '../src/gameplay/arena/boundary';
 import type { SweepHit } from '../src/gameplay/arena/collision';
 import type { Ball } from '../src/gameplay/types';
@@ -184,7 +183,7 @@ describe('every shipped world', () => {
     it(`keeps every ball inside ${entry.def.name}'s ball area at top speed`, { timeout: 60000 }, () => {
       const area = entry.playAreas.ball;
       for (const stage of [0, 6]) {
-        const level = w * STAGES_PER_WORLD + stage;
+        const level = SHIPPED_CAMPAIGN.firstLevel(w) + stage;
         const world = new World(SHIPPED_CAMPAIGN);
         world.newGame(4242 + level, level);
         world.lives = 1000;

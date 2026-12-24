@@ -35,8 +35,8 @@ it('contains ten complete Tomb formations inside the saved arena with increasing
 });
 
 it('can clear every exported formation in the real simulation', () => {
-  const first = campaign.worlds.findIndex((world) => world.def.name === 'Pharoughs Tomb') * 10;
-  expect(first).toBe(20);
+  const first = campaign.firstLevel(campaign.worlds.findIndex((world) => world.def.name === 'Pharoughs Tomb'));
+  expect(campaign.worlds[2].def.name).toBe(data.world.name);
   for (let level = 0; level < 10; level++) {
     let cleared = false;
     for (let seed = 1; seed <= 3 && !cleared; seed++) {

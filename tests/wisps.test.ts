@@ -300,7 +300,7 @@ describe('wisps in the game', () => {
     expect(index).toBeGreaterThanOrEqual(0);
     const world = new World(SHIPPED_CAMPAIGN);
     world.demo = true;
-    world.newGame(5, index * 10);
+    world.newGame(5, SHIPPED_CAMPAIGN.firstLevel(index));
     expect(world.wisps.enabled).toBe(true);
     let seen = 0;
     for (let t = 0; t < 90; t += DT) {
@@ -357,7 +357,7 @@ describe('wisps in the game', () => {
       waves++;
       waveTimes.push(world.time);
     });
-    world.newGame(21, index * 10);
+    world.newGame(21, SHIPPED_CAMPAIGN.firstLevel(index));
     expect(world.wisps.cues.responses).toEqual({ action: 'appear', exit: 'dissolve' });
     for (let t = 0; t < 120; t += DT)
       world.step(DT, { targetX: world.balls.items.find((b) => b.active)?.x ?? 0, axis: 0, action: true });

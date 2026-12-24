@@ -40,8 +40,8 @@ it('has ten complete formations with increasing durability, all seven block type
 
 it('can clear every Frozen Sanctuary formation at its actual campaign speed', () => {
   // In the shipped campaign: Outer Space and Verdant Hollow (the main campaign), then Tomb, then Frozen Sanctuary.
-  const first = campaign.worlds.findIndex((world) => world.def.name === 'Frozen Sanctuary') * 10;
-  expect(first).toBe(30);
+  const first = campaign.firstLevel(campaign.worlds.findIndex((world) => world.def.name === 'Frozen Sanctuary'));
+  expect(campaign.worlds[3].def.name).toBe(data.world.name);
   for (let level = 0; level < 10; level++) {
     let cleared = false;
     for (let seed = 1; seed <= 3 && !cleared; seed++) {

@@ -7,7 +7,6 @@ import {
   type LibraryResult,
 } from './authoredWorlds';
 import { Campaign, type WorldEntry } from './campaign';
-import { STAGES_PER_WORLD } from './worlds';
 
 /** The manifest provides stable play order on both Vite and static hosting. */
 export async function loadFileWorlds(base: URL, request: typeof fetch = fetch): Promise<LibraryResult> {
@@ -61,6 +60,10 @@ export function buildCampaign(files: readonly AuthoredWorld[], saved: readonly A
   const playableSaves = saved.filter((world) => !fileKeys.has(world.key)).filter(isPlayable);
   const ordered = [...playableFiles, ...playableSaves];
   const entries: WorldEntry[] = [];
-  for (const world of ordered) entries.push(authoredEntry(world, entries.length * STAGES_PER_WORLD));
+  let first = 0;
+  for (const world of ordered) {
+    entries.push(authoredEntry(world, first));
+    first += world.levels.length;
+  }
   return new Campaign(entries);
 }

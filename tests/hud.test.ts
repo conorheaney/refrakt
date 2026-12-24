@@ -41,7 +41,7 @@ describe('time goal', () => {
     for (let t = 0; t < seconds; t += SIM.step) world.step(SIM.step, IDLE);
   };
 
-  it('is 1:00 on levels 1-5 of every world and 2:00 on 6-10, unless the level sets its own', () => {
+  it('is 1:00 on levels 1-5 of legacy worlds and 2:00 on 6-10, unless the level sets its own', () => {
     const limits = Array.from({ length: 20 }, (_, i) => CLASSIC.timeLimit(i));
     const world = [60, 60, 60, 60, 60, 120, 120, 120, 120, 120];
     expect(limits).toEqual([...world, ...world]);

@@ -9,7 +9,14 @@ Every playable world has a drawn **ball area** (the walls the ball bounces off,
 with one drain edge) and a drawn **paddle area** (the lane the paddle runs in).
 The ball's walls come only from the ball area.
 
-Each world is its own ten-level run; the menu lists them in `index.json` order.
+Each world is its own run. The menu lists them in `index.json` order.
+New worlds have 15 levels. Existing 10-level worlds remain playable.
+
+An optional per-level `powerUpDrops` value (0–4) spaces pickups evenly across
+the glass, ceramic, armoured and phase bricks destroyed. Include at least that
+many eligible bricks. Explosions count when they destroy eligible bricks.
+The loadout still determines which pickups appear. Omitting the field keeps
+the random drop rules.
 Every world shares one arena, camera, brick grid and paddle; its look comes from
 its embedded background image. `verdant-hollow.json` is the original forest
 formations under the name **Verdant Hollow**, with the tree-arch painting as
@@ -30,7 +37,7 @@ To add or update a world:
 You can still add JSON manually and list its filename in `index.json`. Use letters,
 numbers, hyphens or underscores in filenames.
 
-Each file includes ten complete levels, its background and its ball and paddle
+Each file includes its levels, background and ball and paddle
 areas; a world with ambience also has its `ambience` settings (which ambience, the
 lines it comes from, how often it pulses and, for fog, its `options`: `color`,
 `minThickness` and `maxThickness`; older files that saved it as `weather`, or

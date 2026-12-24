@@ -7,14 +7,14 @@ import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { COMBO, REFRAKT, TIME_LIMIT } from '../src/gameplay/config';
 import { PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
-import { CLASSIC } from './support/worlds';
+import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
 const FRAME = 1 / 60;
 const PICKS = [PowerUpKind.Expand, PowerUpKind.Laser, PowerUpKind.Shield];
 
-/** A GameFlow on the classic test campaign with fakes that record what it asks of the view, HUD, sound and storage. */
-function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyRecords()) {
-  const world = new World(CLASSIC);
+/** A GameFlow with fakes that record what it asks of the view, HUD, sound and storage. */
+function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyRecords(), campaign = CLASSIC) {
+  const world = new World(campaign);
   const view = {
     intensity: 1,
     update() {},
@@ -139,7 +139,7 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
   };
   const flow = new GameFlow(
     world,
-    CLASSIC,
+    campaign,
     { ...parseLaunchOptions(''), ...options },
     {
       view,
@@ -466,6 +466,27 @@ describe('GameFlow', () => {
     skipRewards();
     expect(flow.state).toBe('loadout');
     expect(world.levelIndex).toBe(1);
+  });
+
+  it('continues past Outer Space 10, records stages 10–15 and ends before Verdant Hollow', () => {
+    const { flow, world, store, run, clearLevel, skipRewards } = harness(
+      { level: 10 },
+      emptyRecords(),
+      SHIPPED_CAMPAIGN,
+    );
+    flow.start();
+    flow.onUiAction('play');
+    for (let n = 10; n <= 15; n++) {
+      expect(flow.state).toBe('loadout');
+      flow.confirmLoadout(PICKS);
+      expect(world.levelIndex).toBe(n - 1);
+      expect(world.timeLimit).toBe(n === 10 ? 90 : 120);
+      clearLevel();
+      run(2);
+      skipRewards();
+      expect(store.records.times[levelKey('Outer Space', n)]).toBeGreaterThanOrEqual(0);
+    }
+    expect(flow.state).toBe('victory');
   });
 
   it('ends a run that reaches its last level in victory, keeping a new best score', () => {

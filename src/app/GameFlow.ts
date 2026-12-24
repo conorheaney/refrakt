@@ -4,7 +4,6 @@ import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
 import type { MusicTrackId } from '../content/musicTracks';
-import { levelNumber, STAGES_PER_WORLD } from '../content/worlds';
 import { StateMachine } from '../engine/core/StateMachine';
 import { FixedStepper, frameTime, TimeFx, type FrameTime } from '../engine/core/Time';
 import type { World } from '../gameplay/World';
@@ -113,7 +112,7 @@ function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): numb
   if (options.editorPreview) {
     // The previewed world is the whole campaign (see main.ts).
     const { stage } = options.editorPreview;
-    return stage < STAGES_PER_WORLD && stage < campaign.levelCount ? stage : 0;
+    return stage >= 0 && stage < campaign.levelCount ? stage : 0;
   }
   const level = options.level;
   return level !== null && level >= 1 && level <= campaign.levelCount ? level - 1 : null;
@@ -264,10 +263,10 @@ export class GameFlow {
 
   /** The next run and menu demo start in the selected world. */
   selectWorld(index: number): void {
-    if (index === this.startWorld || index < 0 || index * STAGES_PER_WORLD >= this.campaign.levelCount) return;
+    if (index === this.startWorld || index < 0 || index >= this.campaign.worlds.length) return;
     this.startWorld = index;
     if (!this.fsm.is('menu')) return;
-    this.demoLevel = index * STAGES_PER_WORLD;
+    this.demoLevel = this.campaign.firstLevel(index);
     this.demoTimer = 0;
     this.ui.setMenuBest(this.bestIn(this.demoLevel));
     this.audio.setMusicTrack(this.campaign.musicTrackOf(this.demoLevel));
@@ -333,7 +332,7 @@ export class GameFlow {
         view.intensity = 0.3;
         this.timeFx.reset();
         this.stepper.reset();
-        this.demoLevel = this.startWorld * STAGES_PER_WORLD;
+        this.demoLevel = this.campaign.firstLevel(this.startWorld);
         this.demoTimer = 0;
         world.setLoadout(null); // attract mode drops every kind
         world.newGame(this.seed(), this.demoLevel);
@@ -351,8 +350,8 @@ export class GameFlow {
           if (this.demoTimer > 2.2) {
             this.demoTimer = 0;
             // Cycle through the picked world's levels.
-            const first = this.startWorld * STAGES_PER_WORLD;
-            this.demoLevel = first + ((this.demoLevel - first + 1) % STAGES_PER_WORLD);
+            const first = this.campaign.firstLevel(this.startWorld);
+            this.demoLevel = this.demoLevel + 1 < this.campaign.runEndLevel(first) ? this.demoLevel + 1 : first;
             world.loadLevel(this.demoLevel);
           }
         }
@@ -507,7 +506,7 @@ export class GameFlow {
     this.input.consumeAction();
     this.paddle.reset();
     this.pendingState = null;
-    const start = startLevelFromOptions(this.options, this.campaign) ?? this.startWorld * STAGES_PER_WORLD;
+    const start = startLevelFromOptions(this.options, this.campaign) ?? this.campaign.firstLevel(this.startWorld);
     this.runEnd = this.options.editorPreview ? start + 1 : this.campaign.runEndLevel(start);
     world.newGame(this.seed(), start);
     this.ui.resetRun();
@@ -595,7 +594,7 @@ export class GameFlow {
     ev.on('levelCleared', ({ index, parts, time, tally }) => {
       if (world.demo) return;
       const name = this.campaign.worldDefAt(index).name;
-      const key = levelKey(name, levelNumber(index));
+      const key = levelKey(name, this.campaign.stageOf(index) + 1);
       const before = bestTime(this.records, key);
       const records = withTime(this.records, key, time);
       // A new best is what withTime keeps, so the flag and the stored (rounded) time always agree.

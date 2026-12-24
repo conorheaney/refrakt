@@ -853,7 +853,7 @@ describe('scarabs and the paddle', () => {
     for (const stage of [0, 4, 7]) {
       for (const park of [null, -1, 1]) {
         const world = new World(SHIPPED_CAMPAIGN);
-        world.newGame(1000 + stage, w * 10 + stage);
+        world.newGame(1000 + stage, SHIPPED_CAMPAIGN.firstLevel(w) + stage);
         world.lives = 1e6;
         const input: StepInput = { targetX: 0, axis: 0, action: false };
         for (let i = 0; i < 120 * 40; i++) {
@@ -869,7 +869,7 @@ describe('scarabs and the paddle', () => {
           input.action = i % 90 === 0;
           world.step(SIM.step, input);
           if (world.phase === 'cleared' || world.phase === 'over') {
-            world.newGame(1000 + stage, w * 10 + stage);
+            world.newGame(1000 + stage, SHIPPED_CAMPAIGN.firstLevel(w) + stage);
             world.lives = 1e6;
           }
           for (const s of world.scarabs.items) {

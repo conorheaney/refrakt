@@ -37,14 +37,14 @@ const { send, evaluate, until, upload, close, errors } = await openBrowser(artif
 try {
   await send('Page.navigate', { url: `${origin}/editor/` });
   await until(() => evaluate('document.querySelectorAll(".cell").length === 156'), 'editor loaded');
-  assert.equal(await evaluate('document.querySelectorAll("#level-select option").length'), 10);
+  assert.equal(await evaluate('document.querySelectorAll("#level-select option").length'), 15);
   await evaluate(`document.querySelector('#world-name').value='Browser smoke world'; document.querySelector('#world-name').dispatchEvent(new Event('change'));
     document.querySelector('#save').click();`);
   await until(
     () => evaluate('document.querySelector("#status").textContent.includes("Draft saved")'),
     'draft disk save',
   );
-  await evaluate(`for(let i=0;i<10;i++){const s=document.querySelector('#level-select');s.value=String(i);s.dispatchEvent(new Event('change'));document.querySelector('#fill').click();}
+  await evaluate(`for(let i=0;i<15;i++){const s=document.querySelector('#level-select');s.value=String(i);s.dispatchEvent(new Event('change'));document.querySelector('#fill').click();}
     document.querySelector('#clear').click(); document.querySelector('#undo').click();`);
   assert.equal(
     await evaluate(`Array.from(document.querySelectorAll('.cell')).filter(cell => cell.dataset.symbol === '1').length`),

@@ -165,7 +165,7 @@ export const DROP = {
   speed: 4.6,
   /** Chance that a breakable brick releases a power-up when destroyed. */
   chance: 0.06,
-  /** Most power-ups falling at the same time. */
+  /** Maximum concurrent random drops. Scheduled drops may overlap during a chain reaction. */
   maxActive: 2,
   /** Most power-ups released in a single level (reset on level load). */
   maxPerLevel: 4,

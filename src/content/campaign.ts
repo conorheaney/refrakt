@@ -6,7 +6,7 @@ import type { HazardCues } from '../gameplay/hazards/hazardCues';
 import type { HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
 import { parseLevel, timeLimitOf, type LevelCell, type LevelDef } from './levels';
-import { levelNumber, STAGES_PER_WORLD, type WorldDef } from './worlds';
+import { checkStageCount, type WorldDef } from './worlds';
 
 /** A playable world's drawn areas: the walls the ball bounces off and the lane the paddle runs in. */
 export interface WorldAreas {
@@ -30,10 +30,9 @@ export interface WorldExtras {
   readonly accents?: readonly BackdropAccent[];
 }
 
-/** One world of a campaign: its definition, its ten levels and everything authored alongside them. */
+/** One world of a campaign: its definition, its levels and everything authored alongside them. */
 export interface WorldEntry extends WorldExtras {
   readonly def: WorldDef;
-  /** Exactly STAGES_PER_WORLD levels. */
   readonly levels: readonly LevelDef[];
   /** `levels` parsed into brick cells (parseLevel), once, when the entry is made. */
   readonly cells: readonly (readonly LevelCell[])[];
@@ -52,7 +51,7 @@ export function worldEntry(
   extras: WorldExtras = {},
   firstLevel = 0,
 ): WorldEntry {
-  if (levels.length !== STAGES_PER_WORLD) throw new Error(`A world must contain exactly ${STAGES_PER_WORLD} levels.`);
+  checkStageCount(levels.length);
   if (!areas.ball || !areas.paddle) throw new Error(`${def.name}: draw a ball area and a paddle area before playing.`);
   const ambience = extras.ambience && ambienceProblem(extras.ambience);
   if (ambience) throw new Error(`${def.name}: ${ambience} (draw one before playing).`);
@@ -74,17 +73,23 @@ export function worldEntry(
  * The worlds a game plays, in order: built once at boot from the project's world files and browser saves (see
  * content/fileWorlds.ts) and handed to the simulation, view and UI. Immutable; the `with...` methods return a
  * new campaign.
- *
- * Level index n belongs to worlds[floor(n / STAGES_PER_WORLD)].
  */
 export class Campaign {
   /** Every level in play order (worlds[w].levels flattened). */
   readonly levels: readonly LevelDef[];
 
+  private readonly starts: readonly number[];
+
   constructor(readonly worlds: readonly WorldEntry[]) {
     if (worlds.length === 0)
       throw new Error('No playable worlds: add a finished world file with a ball area and a paddle area.');
-    this.levels = worlds.flatMap((world) => world.levels);
+    const levels: LevelDef[] = [];
+    this.starts = worlds.map((world) => {
+      const first = levels.length;
+      levels.push(...world.levels);
+      return first;
+    });
+    this.levels = levels;
   }
 
   get levelCount(): number {
@@ -93,7 +98,19 @@ export class Campaign {
 
   /** The world a level belongs to (clamped to the campaign). */
   worldIndexOf(levelIndex: number): number {
-    return Math.min(this.worlds.length - 1, Math.max(0, Math.floor(levelIndex / STAGES_PER_WORLD)));
+    for (let i = this.starts.length - 1; i > 0; i--) {
+      if (levelIndex >= this.starts[i]) return i;
+    }
+    return 0;
+  }
+
+  firstLevel(worldIndex: number): number {
+    return this.starts[worldIndex];
+  }
+
+  /** Zero-based level within the containing world. */
+  stageOf(levelIndex: number): number {
+    return levelIndex - this.firstLevel(this.worldIndexOf(levelIndex));
   }
 
   worldAt(levelIndex: number): WorldEntry {
@@ -111,12 +128,12 @@ export class Campaign {
   }
 
   levelCells(levelIndex: number): readonly LevelCell[] {
-    return this.worldAt(levelIndex).cells[levelIndex % STAGES_PER_WORLD];
+    return this.worldAt(levelIndex).cells[this.stageOf(levelIndex)];
   }
 
   /** The seconds a level must be cleared in. */
   timeLimit(levelIndex: number): number {
-    return timeLimitOf(this.level(levelIndex), levelIndex % STAGES_PER_WORLD);
+    return timeLimitOf(this.level(levelIndex), this.stageOf(levelIndex), this.worldAt(levelIndex).levels.length);
   }
 
   /** The soundtrack for the world a level belongs to. */
@@ -126,12 +143,12 @@ export class Campaign {
 
   /** "Sunken Citadel Level 3". */
   stageLabel(levelIndex: number): string {
-    return `${this.worldDefAt(levelIndex).name} Level ${levelNumber(levelIndex)}`;
+    return `${this.worldDefAt(levelIndex).name} Level ${this.stageOf(levelIndex) + 1}`;
   }
 
-  /** Index one past a run's last level: a run plays the ten levels of the world it starts in. */
+  /** Index one past a run's last level: a run plays the world it starts in. */
   runEndLevel(start: number): number {
-    return (Math.floor(start / STAGES_PER_WORLD) + 1) * STAGES_PER_WORLD;
+    return this.starts[this.worldIndexOf(start) + 1] ?? this.levelCount;
   }
 
   /** This campaign with `entry` appended as a new world. */
@@ -139,7 +156,7 @@ export class Campaign {
     return new Campaign([...this.worlds, entry]);
   }
 
-  /** This campaign with world `index` replaced by `entry` (levels keep their position). */
+  /** This campaign with world `index` replaced by `entry`. */
   withWorldAt(index: number, entry: WorldEntry): Campaign {
     if (!Number.isInteger(index) || index < 0 || index >= this.worlds.length)
       throw new Error(`No world slot ${index}.`);

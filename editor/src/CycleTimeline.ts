@@ -110,7 +110,7 @@ export function drawCycleTimeline(box: HTMLElement, ambience: AmbienceSettings, 
     laneY(2),
     calmColor,
     firstWait,
-    `Level start to the first warning: ${seconds(firstWait)} (level 10: ${seconds([lastCalm[0] * FIRST_WAIT, lastCalm[1] * FIRST_WAIT])})`,
+    `Level start to the first warning: ${seconds(firstWait)} (last level: ${seconds([lastCalm[0] * FIRST_WAIT, lastCalm[1] * FIRST_WAIT])})`,
   );
   node('line', { x1: PLOT_L, x2: PLOT_L, y1: TAG_H - 4, y2: lanesBottom, class: 'timeline-start' });
   text('Level start', { x: PLOT_L + 4, y: TAG_H / 2 - 1, class: 'timeline-start-label' });
@@ -122,7 +122,7 @@ export function drawCycleTimeline(box: HTMLElement, ambience: AmbienceSettings, 
     node('line', { x1: PLOT_L, x2: plotR, y1: mid, y2: mid, class: 'timeline-track' });
     const tip =
       `${phase.label}: ${seconds(range)} each cycle` +
-      (phase.key === 'calm' ? ` (level 10: ${seconds(lastCalm)})` : '');
+      (phase.key === 'calm' ? ` (last level: ${seconds(lastCalm)})` : '');
     bar(x(spans[phase.key].start), x(spans[phase.key].end), y, phase.color, range, tip);
   });
 

@@ -1,3 +1,4 @@
+import { LEGACY_STAGES, STAGES_PER_WORLD } from './worlds';
 import { BrickKind } from '../gameplay/types';
 import { GLASS_COLOURS, GRID } from '../gameplay/config';
 
@@ -5,6 +6,8 @@ export interface LevelDef {
   readonly name: string;
   /** Seconds to clear it in, whole (isTimeLimit). Absent: the default for its place in the world (defaultTimeLimit). */
   readonly timeLimit?: number;
+  /** Fixed number of pickups spaced through the level. Absent keeps the random drop chance. */
+  readonly powerUpDrops?: number;
   /**
    * One string per brick row, top first, exactly GRID.cols characters:
    * `.` empty, `1` glass (coloured by row), `r` `o` `y` `g` `b` `i` `v` glass in that colour of the rainbow
@@ -20,14 +23,15 @@ export function isTimeLimit(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= TIME_LIMITS.min && (value as number) <= TIME_LIMITS.max;
 }
 
-/** The time goal of a level that sets none, by its place in its world (`stage`, 0-9): 1:00 for the first five, then 2:00. */
-export function defaultTimeLimit(stage: number): number {
-  return stage < 5 ? 60 : 120;
+/** Five-stage bands. Existing ten-level worlds retain their original two-minute second half. */
+export function defaultTimeLimit(stage: number, count = STAGES_PER_WORLD): number {
+  if (stage < 5) return 60;
+  return count === LEGACY_STAGES || stage >= 10 ? 120 : 90;
 }
 
-/** The seconds a level must be cleared in; `stage` is its place in its world (0-9). */
-export function timeLimitOf(level: LevelDef, stage: number): number {
-  return level.timeLimit ?? defaultTimeLimit(stage);
+/** The seconds a level must be cleared in; `stage` is its zero-based position in its world. */
+export function timeLimitOf(level: LevelDef, stage: number, count = STAGES_PER_WORLD): number {
+  return level.timeLimit ?? defaultTimeLimit(stage, count);
 }
 
 export interface LevelCell {

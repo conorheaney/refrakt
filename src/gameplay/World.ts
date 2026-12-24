@@ -13,7 +13,7 @@ import {
   TIME_LIMIT,
 } from './config';
 import type { Campaign } from '../content/campaign';
-import { speedSteps, STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
+import { speedSteps, type WorldDef } from '../content/worlds';
 import { clearBonus, emptyTally, type LevelTally } from './scoring';
 import type { HazardSystem } from './hazards/hazards';
 import { SnakeSystem } from './hazards/snakes/snakes';
@@ -347,15 +347,16 @@ export class World implements WorldContext {
     // The hazards reset as they load: resetting the last level's first would draw on the hazard stream for
     // hazards about to be replaced, so a seed would play differently depending on where the World had been.
     this.clearTransient(false);
-    const difficulty = (levelIndex % STAGES_PER_WORLD) / (STAGES_PER_WORLD - 1);
+    const stage = campaign.stageOf(levelIndex);
+    const difficulty = stage / (entry.levels.length - 1);
     this.ambience.load(entry.ambience, difficulty);
     // Without ambience there are no pulses, so hazards cued by them keep their own timer.
     this.hazardTriggers.load(entry.ambience ? entry.hazardCues : undefined);
     for (const system of this.hazardSystems)
       system.load(entry.hazards, difficulty, this.boundary.bounds, this.boundary);
-    this.powerUps.startLevel();
     this.brickField.load(campaign.levelCells(levelIndex), this.time);
-    this.ballPhysics.startLevel(speedSteps(levelIndex % STAGES_PER_WORLD, entry.def.tier));
+    this.powerUps.startLevel(def.powerUpDrops);
+    this.ballPhysics.startLevel(speedSteps(stage, entry.def.tier));
     this.phase = 'serve';
     this.ballPhysics.serve();
     this.events.emit('levelLoaded', { index: levelIndex, name: def.name });

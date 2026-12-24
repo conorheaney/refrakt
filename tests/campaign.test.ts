@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Campaign, worldEntry } from '../src/content/campaign';
-import { STAGES_PER_WORLD } from '../src/content/worlds';
+import { LEGACY_STAGES } from '../src/content/worlds';
 import { World } from '../src/gameplay/World';
 import { glassColourByRow, isSandstone, SIM } from '../src/gameplay/config';
 import { BrickKind } from '../src/gameplay/types';
 import { CLASSIC_LEVELS } from './support/classicLevels';
 import { CLASSIC, classicCampaign, SHIPPED_CAMPAIGN, SPACE_AREAS } from './support/worlds';
 
-const levels = Array.from({ length: STAGES_PER_WORLD }, (_, i) => ({
+const levels = Array.from({ length: LEGACY_STAGES }, (_, i) => ({
   name: `Stage ${i}`,
   rows: ['1............'],
 }));
@@ -48,7 +48,7 @@ describe('Campaign', () => {
 
   it('holds its worlds and their levels in play order', () => {
     expect(CLASSIC.levels).toEqual(CLASSIC_LEVELS);
-    expect(CLASSIC.worldDefAt(STAGES_PER_WORLD + 3).name).toBe('Forest');
+    expect(CLASSIC.worldDefAt(LEGACY_STAGES + 3).name).toBe('Forest');
     expect(CLASSIC.stageLabel(12)).toBe('Forest Level 3');
     expect(CLASSIC.musicTrackOf(0)).toBe('space');
   });
@@ -58,15 +58,15 @@ describe('Campaign', () => {
     const extra = CLASSIC.withWorld(worldEntry({ name: 'Extra' }, levels, SPACE_AREAS));
     expect(CLASSIC.worlds).toBe(before);
     expect(extra.worlds).toHaveLength(before.length + 1);
-    expect(extra.levelCount).toBe(CLASSIC.levelCount + STAGES_PER_WORLD);
+    expect(extra.levelCount).toBe(CLASSIC.levelCount + LEGACY_STAGES);
     expect(extra.levelCells(CLASSIC.levelCount)).toEqual([{ col: 0, row: 0, kind: 0 }]);
     // A run plays the ten levels of the world it starts in.
-    expect(extra.runEndLevel(0)).toBe(STAGES_PER_WORLD);
+    expect(extra.runEndLevel(0)).toBe(LEGACY_STAGES);
     expect(extra.runEndLevel(CLASSIC.levelCount + 4)).toBe(extra.levelCount);
 
     const replaced = CLASSIC.withWorldAt(
       1,
-      worldEntry({ name: 'Other forest' }, levels, SPACE_AREAS, {}, STAGES_PER_WORLD),
+      worldEntry({ name: 'Other forest' }, levels, SPACE_AREAS, {}, LEGACY_STAGES),
     );
     expect(replaced.worlds[1].def.name).toBe('Other forest');
     expect(replaced.levelCount).toBe(CLASSIC.levelCount);

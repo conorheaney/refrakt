@@ -1,0 +1,94 @@
+import { expect, it } from 'vitest';
+import { BALL, BRICK_HP, GRID } from '../src/gameplay/config';
+import { BrickKind, PowerUpKind } from '../src/gameplay/types';
+import { World } from '../src/gameplay/World';
+import { areaContour } from '../src/gameplay/arena/playAreas';
+import { pointInPolygon } from './support/polygons';
+import { SHIPPED_CAMPAIGN as campaign } from './support/worlds';
+
+it('loads Outer Space as a timed 15-stage run with three five-level bands', () => {
+  expect(campaign.worlds[0].levels).toHaveLength(15);
+  expect(campaign.stageLabel(14)).toBe('Outer Space Level 15');
+  expect(campaign.stageLabel(15)).toBe('Verdant Hollow Level 1');
+  expect(campaign.timeLimit(15)).toBe(60);
+  for (let stage = 0; stage < 15; stage++) {
+    expect(campaign.timeLimit(stage)).toBe([60, 90, 120][Math.floor(stage / 5)]);
+    expect(campaign.runEndLevel(stage)).toBe(15);
+  }
+});
+
+it('increases Outer Space durability while limiting power bricks and keeping full ball clearance', () => {
+  const space = campaign.worlds[0];
+  const contour = areaContour(space.playAreas.ball);
+  const introductions = [
+    [BrickKind.Glass, 1],
+    [BrickKind.Ceramic, 3],
+    [BrickKind.Explosive, 4],
+    [BrickKind.Prism, 5],
+    [BrickKind.Phase, 8],
+    [BrickKind.Armoured, 10],
+    [BrickKind.Steel, 12],
+  ] as const;
+  let lastHP = 0;
+  for (const [stage, cells] of space.cells.entries()) {
+    const name = space.levels[stage].name;
+    const count = (kind: BrickKind) => cells.filter((cell) => cell.kind === kind).length;
+    for (const [kind, first] of introductions)
+      expect(count(kind) > 0, `${name}: ${BrickKind[kind]}`).toBe(stage + 1 >= first);
+    expect(count(BrickKind.Explosive), name).toBe(stage + 1 >= 4 ? 2 : 0);
+    expect(count(BrickKind.Prism), name).toBeLessThanOrEqual(2);
+    let hp = 0;
+    for (const { col, row, kind } of cells) {
+      if (kind !== BrickKind.Steel) hp += BRICK_HP[kind];
+      const x = (col - (GRID.cols - 1) / 2) * GRID.cellW;
+      const y = GRID.topY - row * GRID.cellH;
+      for (const dx of [-1, 1]) {
+        for (const dy of [-1, 1]) {
+          const corner = { x: x + dx * (GRID.halfW + BALL.radius), y: y + dy * (GRID.halfH + BALL.radius) };
+          expect(pointInPolygon(corner, contour), `${name} at ${col},${row}`).toBe(true);
+        }
+      }
+    }
+    expect(hp, name).toBeGreaterThan(lastHP);
+    lastHP = hp;
+  }
+});
+
+it('releases the scheduled pickups even when explosions overlap, and respects the chosen loadout', () => {
+  const world = new World(campaign);
+  world.setLoadout([PowerUpKind.Expand]);
+  const schedule = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
+  for (const [stage, expected] of schedule.entries()) {
+    world.newGame(41, stage);
+    expect(campaign.level(stage).powerUpDrops).toBe(expected);
+    const destroy = () => {
+      for (const b of world.bricks) if (b.kind !== BrickKind.Steel) world.brickField.destroy(b, 'ball');
+    };
+    destroy();
+    expect(world.drops.activeCount, campaign.level(stage).name).toBe(expected);
+    expect(world.drops.items.filter((d) => d.active).every((d) => d.kind === PowerUpKind.Expand)).toBe(true);
+    world.restartLevel();
+    expect(world.drops.activeCount).toBe(0);
+    destroy();
+    expect(world.drops.activeCount).toBe(expected);
+  }
+});
+
+it('keeps the pickup allowance across a life loss', () => {
+  const world = new World(campaign);
+  world.newGame(7, 5);
+  const eligible = world.bricks.filter(
+    (b) => b.alive && ![BrickKind.Steel, BrickKind.Prism, BrickKind.Explosive].includes(b.kind),
+  );
+  const firstDrop = Math.ceil(eligible.length / 3);
+  const secondDrop = Math.ceil((2 * eligible.length) / 3);
+  for (const [i, brick] of eligible.entries()) {
+    world.brickField.destroy(brick, 'ball');
+    const broken = i + 1;
+    expect(world.drops.activeCount).toBe(broken === firstDrop || broken >= secondDrop ? 1 : 0);
+    if (broken === firstDrop) {
+      world.loseLife();
+      expect(world.drops.activeCount).toBe(0);
+    }
+  }
+});

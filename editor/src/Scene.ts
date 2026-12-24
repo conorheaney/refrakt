@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { STAGES_PER_WORLD } from '../../src/content/worlds';
 import { Campaign } from '../../src/content/campaign';
 import { authoredEntry, type AuthoredWorld } from '../../src/content/authoredWorlds';
 import { GameView } from '../../src/app/GameView';
@@ -88,7 +87,7 @@ export class EditorScene {
           .catch(() => this.onError('The uploaded background could not be displayed.'));
     }
     this.world.time = 0;
-    this.world.loadLevel(this.index * STAGES_PER_WORLD + this.level);
+    this.world.loadLevel(this.level);
     // The editor draws the bricks itself on a flat, axis-aligned grid over the scene (see layoutGrid in
     // main.ts), so the camera's perspective view of the bricks is left out here, except while lighting is designed.
     if (!this.showBricks) for (const brick of this.world.bricks) brick.alive = false;

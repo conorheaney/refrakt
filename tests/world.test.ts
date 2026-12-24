@@ -11,7 +11,7 @@ import {
   SHIELD_PICKUP,
   SIM,
 } from '../src/gameplay/config';
-import { STAGES_PER_WORLD, speedSteps, WORLD_TIERS, type WorldTier } from '../src/content/worlds';
+import { LEGACY_STAGES, speedSteps, WORLD_TIERS, type WorldTier } from '../src/content/worlds';
 import { Pool } from '../src/engine/core/Pool';
 import { Random } from '../src/engine/core/Random';
 import { FixedStepper } from '../src/engine/core/Time';
@@ -270,7 +270,7 @@ function fingerprint(world: World): string {
 
 describe('levels', () => {
   it('are all well-formed and winnable', () => {
-    expect(LEVELS.length).toBe(WORLDS.length * STAGES_PER_WORLD);
+    expect(LEVELS.length).toBe(WORLDS.length * LEGACY_STAGES);
     LEVELS.forEach((level, i) => {
       for (const row of level.rows) expect(row.length).toBe(GRID.cols);
       const breakable = CLASSIC.levelCells(i).filter((c) => c.kind !== BrickKind.Steel).length;
@@ -302,20 +302,20 @@ describe('levels', () => {
   });
 
   it('open each harder tier slower than the tier below it ends, and finish faster', () => {
-    const last = STAGES_PER_WORLD - 1;
+    const last = LEGACY_STAGES - 1;
     for (const tier of [2, 3, 4] as const) {
       const below = (tier - 1) as WorldTier;
       expect(speedSteps(0, tier)).toBeLessThan(speedSteps(last, below));
       expect(speedSteps(last, tier)).toBeGreaterThan(speedSteps(last, below));
     }
     for (const { tier } of WORLD_TIERS)
-      for (let i = 1; i < STAGES_PER_WORLD; i++) expect(speedSteps(i, tier)).toBeGreaterThan(speedSteps(i - 1, tier));
+      for (let i = 1; i < LEGACY_STAGES; i++) expect(speedSteps(i, tier)).toBeGreaterThan(speedSteps(i - 1, tier));
   });
 
   it("sets a level's ball speed from its world's tier, wherever the world sits in the list", () => {
     const world = new World(CLASSIC);
-    world.newGame(1, STAGES_PER_WORLD + 3);
-    const tier = CLASSIC.worldDefAt(STAGES_PER_WORLD).tier;
+    world.newGame(1, LEGACY_STAGES + 3);
+    const tier = CLASSIC.worldDefAt(LEGACY_STAGES).tier;
     expect(world.ballSpeed).toBeCloseTo(BALL.baseSpeed + speedSteps(3, tier) * BALL.speedPerLevel, 9);
   });
 });
@@ -333,7 +333,7 @@ describe('World', () => {
 
   it('gives every world the same arena, brick grid and paddle; only the drawn areas differ', () => {
     const world = new World(CLASSIC);
-    world.newGame(1, STAGES_PER_WORLD + 1);
+    world.newGame(1, LEGACY_STAGES + 1);
     expect(world.field).toBe(FIELD);
     expect(world.grid).toBe(GRID);
     expect(world.paddle.width).toBe(PADDLE.width);
@@ -379,7 +379,7 @@ describe('World', () => {
       return fingerprint(world);
     };
     SHIPPED_CAMPAIGN.worlds.forEach((entry, index) => {
-      const level = index * STAGES_PER_WORLD + 2;
+      const level = SHIPPED_CAMPAIGN.firstLevel(index) + 2;
       const reused = new World(SHIPPED_CAMPAIGN);
       const first = play(reused, level);
       expect(play(reused, level), entry.def.name).toBe(first);

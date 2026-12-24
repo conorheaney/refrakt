@@ -26,6 +26,17 @@ function saved(worlds: unknown[]): Pick<Storage, 'getItem'> {
 }
 
 describe('authored world files and persistence', () => {
+  it('keeps scheduled pickup counts and rejects invalid requests', () => {
+    const data = createWorld('drops');
+    const withDrops = (powerUpDrops: unknown) => ({
+      ...data,
+      levels: data.levels.map((level, i) => (i === 0 ? { ...level, powerUpDrops } : level)),
+    });
+    expect(validateWorld(withDrops(4)).levels[0].powerUpDrops).toBe(4);
+    expect(validateWorld(data).levels[0].powerUpDrops).toBeUndefined();
+    for (const bad of [-1, 5, 1.5, '2', null]) expect(() => validateWorld(withDrops(bad))).toThrow('powerUpDrops');
+  });
+
   it("keeps a level's time goal, and refuses one out of range", () => {
     const data = createWorld('test');
     const timed = (timeLimit: unknown) => ({
@@ -37,10 +48,10 @@ describe('authored world files and persistence', () => {
       expect(() => validateWorld(timed(bad))).toThrow('Level 3: the time goal');
   });
 
-  it('creates ten independent blank levels in the existing row format', () => {
+  it('creates fifteen independent blank levels in the existing row format', () => {
     const data = createWorld('test');
-    expect(data.levels).toHaveLength(10);
-    expect(unfinishedLevels(data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(data.levels).toHaveLength(15);
+    expect(unfinishedLevels(data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(data.levels[0].rows).not.toBe(data.levels[1].rows);
     expect(
       data.levels.every(
@@ -190,7 +201,7 @@ describe('authored world files and persistence', () => {
     data.backgroundImage = 'data:image/jpeg;base64,YQ==';
     const campaign = buildCampaign(SHIPPED_WORLDS, [data]);
     const index = campaign.worlds.length - 1;
-    const first = index * 10;
+    const first = campaign.firstLevel(index);
     // A browser save comes after every project file.
     expect(campaign.worlds[index].def).toEqual(data.world);
     expect(campaign.worlds[index].background).toBe(data.backgroundImage);
@@ -205,8 +216,8 @@ describe('authored world files and persistence', () => {
     expect(campaign.runEndLevel(first)).toBe(first + 10);
     expect(campaign.runEndLevel(first + 9)).toBe(first + 10);
     // Every world is its own run, the first one included.
-    expect(campaign.runEndLevel(0)).toBe(10);
-    expect(campaign.runEndLevel(10)).toBe(20);
+    expect(campaign.runEndLevel(0)).toBe(15);
+    expect(campaign.runEndLevel(15)).toBe(15 + SHIPPED_WORLDS[1].levels.length);
   });
 
   it("needs its ambience's lines to be played, and validates them", () => {

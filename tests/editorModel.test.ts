@@ -80,10 +80,10 @@ describe('editor model', () => {
     expect(model.data.world.name).toBe('Name 4');
   });
 
-  it('edits only the selected level, which stays within the ten', () => {
+  it('edits only the selected level, which stays within the world', () => {
     const model = opened();
     model.selectLevel(42);
-    expect(model.selected).toBe(9);
+    expect(model.selected).toBe(14);
     model.selectLevel(-3);
     expect(model.selected).toBe(0);
     model.selectLevel(4);
@@ -104,6 +104,8 @@ describe('editor model', () => {
     model.history(true);
     expect(model.timeLimit).toBe(90);
     model.selectLevel(5);
+    expect(model.timeLimit).toBe(90);
+    model.selectLevel(10);
     expect(model.timeLimit).toBe(120);
   });
 

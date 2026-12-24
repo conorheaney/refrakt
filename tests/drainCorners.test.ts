@@ -19,7 +19,7 @@ describe('balls near the drain corners (review 004 Q3)', () => {
     it(`leave ${c.name} only through the drain`, { timeout: 60000 }, () => {
       const w = SHIPPED_CAMPAIGN.worlds.findIndex((entry) => entry.def.name === c.world);
       expect(w).toBeGreaterThanOrEqual(0);
-      const level = w * 10 + c.stage;
+      const level = SHIPPED_CAMPAIGN.firstLevel(w) + c.stage;
       const outcomes = { drained: 0, escaped: [] as string[] };
       for (const bonus of [0, BALL.maxSpeedBonus / 2, BALL.maxSpeedBonus]) {
         for (const side of [-1, 1]) {

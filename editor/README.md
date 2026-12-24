@@ -13,7 +13,7 @@ host can play the exported worlds but cannot write to the project's disk.
 
 ## Making a world
 
-1. **New** creates ten blank levels. Every world shares the same camera, bricks, ball and paddle; what makes one different is its background, its drawn areas, its levels and its settings.
+1. **New** creates fifteen blank levels. Existing ten-level worlds can still be opened and saved. Every world shares the same camera, bricks, ball and paddle. Its background, drawn areas, levels and settings give it a distinct look.
 2. **World settings** (**⋯**, next to the world list) holds its name, difficulty, background, music, ambience and hazard.
 3. The **design menu**, between the world and the level, picks what you are working on; the panel on the left shows its tools (below).
 4. **Test level** runs the current layout in the actual game, including its normal loadout screen. Close the playtest to resume editing. Testing plays just this world and saves nothing.
@@ -34,7 +34,7 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
 
-**Time goal** is how long the player has to clear the level, as m:ss (0:05 to 59:59; plain seconds work too). Unless changed, levels 1–5 have 1:00 and levels 6–10 have 2:00. At 0:00 the player restarts the level or trades a spare life for 30 more seconds. **Test level** runs the clock too.
+**Time goal** is how long the player has to clear the level. Enter m:ss from 0:05 to 59:59 or use plain seconds. New worlds default to 1:00 for levels 1–5, 1:30 for levels 6–10 and 2:00 for levels 11–15. Ten-level worlds keep 2:00 for levels 6–10. At 0:00 the player restarts the level or trades a spare life for 30 more seconds. **Test level** runs the clock too.
 
 ### Arena
 
