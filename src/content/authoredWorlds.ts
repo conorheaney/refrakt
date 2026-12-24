@@ -158,7 +158,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
   // Only the world's own hazard can be cued.
   for (const key of Object.keys(hazardCues) as (keyof HazardCues)[]) if (key !== hazard) delete hazardCues[key];
   // The hazards as validated: upgraded from older names (wisps' `flameColor`), colours normalised, unknown keys
-  // dropped. Wisps and wormholes are placed nowhere: a world that names them without settings gets the defaults.
+  // dropped. Wisps, wormholes and the kraken are placed nowhere: a world that names them without settings gets the defaults.
   const hazards =
     isPlaceless(hazard) && !defs.length
       ? [{ kind: hazard } as HazardDef]

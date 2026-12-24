@@ -105,5 +105,12 @@ export interface Paddle {
    * gameplay/paddle.ts) and rolls the drawn paddle.
    */
   lean: number;
+  /** A hazard (a kraken's tentacle, gameplay/hazards/kraken/kraken.ts) has it fast at `heldX`: input only strains it. */
+  held: boolean;
+  heldX: number;
+  /** How far it can strain from there just now: more as the hold on it loosens. */
+  heldGive: number;
+  /** Where the player is steering it right now (field x), whether or not it can go there. */
+  steer: number;
   hitTime: number;
 }

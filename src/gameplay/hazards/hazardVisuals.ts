@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { FxKit } from '../fx/FxKit';
 import type { World } from '../World';
 import { IcicleVisual } from './icicles/IcicleVisual';
+import { KrakenVisual } from './kraken/KrakenVisual';
 import { ScarabVisual } from './scarabs/ScarabVisual';
 import { SnakeVisual } from './snakes/SnakeVisual';
 import { WispVisual } from './wisps/WispVisual';
@@ -28,4 +29,5 @@ export const HAZARD_VISUALS = {
   scarabs: ScarabVisual,
   wisps: WispVisual,
   wormholes: WormholeVisual,
+  kraken: KrakenVisual,
 } as const satisfies Record<string, new (scene: THREE.Scene, world: World, fx: FxKit) => HazardVisual>;

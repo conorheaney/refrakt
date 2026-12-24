@@ -97,6 +97,13 @@ export const PADDLE = {
   maxBounceAngle: 1.1,
 } as const;
 
+/**
+ * The paddle held fast by a hazard (Paddle.held): how far the player must steer away for most of the strain it is
+ * allowed (Paddle.heldGive), how quickly it heaves, how far off a held key counts as steering, and how far it rolls
+ * for each unit it has strained (radians, drawn only: the end it heaves towards lifts).
+ */
+export const HELD = { pull: 1.3, rate: 26, key: 3, roll: 0.13 } as const;
+
 /** Stretch the whole lost-life sequence together, including the simulation delay and real-time cues. */
 export function lossTime(seconds: number): number {
   return seconds * 1.2;

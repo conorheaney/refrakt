@@ -96,6 +96,15 @@ export const ACCENT_PRESETS = {
     size: 0.05,
     effects: [{ kind: 'glow', rhythm: 'blink', strength: 1.2 }],
   },
+  crystal: {
+    label: 'Crystal',
+    color: '#00cdb4',
+    size: 0.11,
+    effects: [
+      { kind: 'glow', rhythm: 'breathe', strength: 0.8, speed: 0.7 },
+      { kind: 'motes', motion: 'rise', color: '#a8fff2', count: 12, speed: 1.6, size: 0.9 },
+    ],
+  },
   sparkle: {
     label: 'Sparkle',
     color: '#e8f4ff',
@@ -159,6 +168,11 @@ export const BUILT_IN_ACCENTS: Readonly<Record<string, readonly BackdropAccent[]
     { preset: 'signal-light', x: 0.5019, y: 0.1628 },
     { preset: 'signal-light', x: 0.6725, y: 0.1622 },
     { preset: 'signal-light', x: 0.83, y: 0.1628 },
+  ],
+  // The crystals burning in the bowls on its two pillars.
+  'sunken-citadel': [
+    { preset: 'crystal', x: 0.09, y: 0.58 },
+    { preset: 'crystal', x: 0.91, y: 0.58 },
   ],
   // Its four red bromeliads: two high in the corners, two low on the rocks either side.
   'jungle-ruins': [

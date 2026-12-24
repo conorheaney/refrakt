@@ -16,6 +16,10 @@ function paddle(x: number): Paddle {
     tilt: 0,
     slide: 0,
     lean: 0,
+    held: false,
+    heldX: 0,
+    heldGive: 0,
+    steer: 0,
     hitTime: -10,
   };
 }

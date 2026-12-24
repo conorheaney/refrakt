@@ -4,6 +4,7 @@ import type { GameEvents } from '../events';
 import type { World } from '../World';
 import { hazardOf, type HazardDef, type WorldHazard } from './hazards';
 import { IcicleSound } from './icicles/IcicleSound';
+import { KrakenSound } from './kraken/KrakenSound';
 import { ScarabSound } from './scarabs/ScarabSound';
 import { SnakeSound } from './snakes/SnakeSound';
 import { WispSound } from './wisps/WispSound';
@@ -50,6 +51,7 @@ export const HAZARD_SOUNDS = {
   scarabs: ScarabSound,
   wisps: WispSound,
   wormholes: WormholeSound,
+  kraken: KrakenSound,
 } as const satisfies Record<WorldHazard, HazardSoundType>;
 
 /**

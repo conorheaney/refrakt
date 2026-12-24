@@ -24,7 +24,22 @@ const ARENA = { left: -14, right: 14, top: 10.4, bottom: -10.7 };
 const DT = SIM.step;
 
 function paddle(): Paddle {
-  return { x: 0, px: 0, y: PADDLE.y, width: PADDLE.width, vx: 0, shove: 0, tilt: 0, slide: 0, lean: 0, hitTime: -10 };
+  return {
+    x: 0,
+    px: 0,
+    y: PADDLE.y,
+    width: PADDLE.width,
+    vx: 0,
+    shove: 0,
+    tilt: 0,
+    slide: 0,
+    lean: 0,
+    held: false,
+    heldX: 0,
+    heldGive: 0,
+    steer: 0,
+    hitTime: -10,
+  };
 }
 
 function ball(x: number, y: number, dx: number, dy: number): Ball {

@@ -6,6 +6,7 @@ import { SNOW } from './snow/snowInfo';
 import { DUST } from './dust/dustInfo';
 import { FOG } from './fog/fogInfo';
 import { STARDUST } from './stardust/stardustInfo';
+import { UNDERSEA } from './undersea/underseaInfo';
 
 /**
  * What a kind of ambience is: its name, the paths it comes from and the settings a world starts with. Each ambience
@@ -60,6 +61,7 @@ export const AMBIENCES = {
   dust: DUST,
   fog: FOG,
   stardust: STARDUST,
+  undersea: UNDERSEA,
 } as const satisfies Record<string, AmbienceInfo>;
 
 export type AmbienceKind = keyof typeof AMBIENCES;

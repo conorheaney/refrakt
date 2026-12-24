@@ -299,6 +299,11 @@ export class PolygonBoundary {
     return this.hasDrain && (x - this.drainX) * this.drainNx + (y - this.drainY) * this.drainNy < 0;
   }
 
+  /** The area's outline, corner by corner. */
+  contour(): { x: number; y: number }[] {
+    return Array.from(this.ax, (x, i) => ({ x, y: this.ay[i] }));
+  }
+
   /** Even-odd test against the sampled outline (the drain counts as an edge). */
   contains(x: number, y: number): boolean {
     let inside = false;

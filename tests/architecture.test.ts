@@ -101,7 +101,7 @@ describe('source layout', () => {
    * long as they are, and must leave the list once under.
    */
   const APP_LINE_BUDGET = 800;
-  const OVER_BUDGET: Record<string, number> = { 'app/audio/Music.ts': 905 };
+  const OVER_BUDGET: Record<string, number> = {};
   const linesOf = (file: string): number => SOURCES[file].split('\n').length - (SOURCES[file].endsWith('\n') ? 1 : 0);
 
   it(`keeps app files within ${APP_LINE_BUDGET} lines`, () => {

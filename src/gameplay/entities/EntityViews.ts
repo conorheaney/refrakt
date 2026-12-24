@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BALL, COMBO, FIELD, LASER, PADDLE, SHIELD_CHARGES } from '../config';
+import { BALL, COMBO, FIELD, LASER, HELD, PADDLE, SHIELD_CHARGES } from '../config';
 import { COMBO_START } from '../moments';
 import { POWERUPS } from '../powerups/powerUps';
 import { clamp, easeOutCubic, lerp } from '../../engine/core/math';
@@ -538,10 +538,16 @@ export function paddleRoll(p: Paddle): number {
   return paddleTilt(p.tilt, p.width / 2) + paddleSlope(p);
 }
 
+/** How it is heaved over by a hazard holding it, from how far it has strained: the end it pulls towards lifts. */
+export function heldRoll(strain: number): number {
+  return strain * HELD.roll;
+}
+
 export class PaddleView {
   readonly group = new THREE.Group();
   /** Countdowns for the paddle's timed powers, on its front face (PaddlePowers). */
   readonly powers = new PaddlePowers(PADDLE_HALF_D + 0.035);
+  private heave = 0;
   private readonly bar: THREE.Mesh;
   private readonly stretch = new THREE.Group();
   private readonly cannonL: THREE.Mesh;
@@ -653,8 +659,10 @@ export class PaddleView {
     const hitT = Math.min(1, Math.max(0, 1 - (world.time - p.hitTime) / 0.3));
     const hit = hitT * hitT;
 
-    this.group.position.set(x, p.y - hit * 0.03, 0);
-    this.group.rotation.z = paddleRoll(p);
+    // Held, it is heaved about by the player; let go, it settles level.
+    this.heave = p.held ? heldRoll(x - p.heldX) : this.heave * Math.exp(-9 * dt);
+    this.group.position.set(x, p.y - hit * 0.03 + Math.abs(this.heave) * half * 0.6, 0);
+    this.group.rotation.z = paddleRoll(p) + this.heave;
     this.stretch.scale.set(p.width / PADDLE.width, 1 - hit * 0.05, 1);
     this.contact.scale.x = p.width / PADDLE.width;
 

@@ -1,4 +1,4 @@
-import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, ICICLE, type GridDef, PADDLE, PLAYER } from './config';
+import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, HELD, ICICLE, type GridDef, PADDLE, PLAYER } from './config';
 import type { Campaign } from '../content/campaign';
 import { speedSteps, STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
 import { clearBonus, emptyTally, type LevelTally } from './scoring';
@@ -8,6 +8,7 @@ import { IcicleSystem } from './hazards/icicles/icicles';
 import { ScarabSystem } from './hazards/scarabs/scarabs';
 import { WispSystem } from './hazards/wisps/wisps';
 import { WormholeSystem } from './hazards/wormholes/wormholes';
+import { KrakenSystem } from './hazards/kraken/kraken';
 import { AmbienceClock } from './ambience/AmbienceClock';
 import { HazardTriggers } from './hazards/HazardTriggers';
 import {
@@ -67,6 +68,10 @@ export class World implements WorldContext {
     tilt: 0,
     slide: 0,
     lean: 0,
+    held: false,
+    heldX: 0,
+    heldGive: 0,
+    steer: 0,
     hitTime: -10,
   };
   readonly balls = new Pool<Ball>(BALL.capacity, () => ({
@@ -104,6 +109,8 @@ export class World implements WorldContext {
   readonly wisps = new WispSystem(this.hazardRng, this.events, this.brickField.bricks);
   /** The current world's wormholes (gameplay/hazards/wormholes/wormholes.ts); none in worlds without them. */
   readonly wormholes = new WormholeSystem(this.hazardRng, this.events, this.brickField.bricks);
+  /** The current world's kraken (gameplay/hazards/kraken/kraken.ts); never seen in worlds without one. */
+  readonly kraken = new KrakenSystem(this.hazardRng, this.events);
   /**
    * Every hazard system, loaded, reset and stepped alike (gameplay/hazards/hazards.ts). The order is part of
    * the simulation: they share hazardRng, so reordering changes every seeded run.
@@ -114,6 +121,7 @@ export class World implements WorldContext {
     this.scarabs,
     this.wisps,
     this.wormholes,
+    this.kraken,
   ];
   /** When the current world's ambience pulses (gameplay/ambience/AmbienceClock.ts). */
   readonly ambience = new AmbienceClock(this.ambienceRng, this.events, (cue) => this.hazardTriggers.cue(cue));
@@ -392,7 +400,13 @@ export class World implements WorldContext {
       p.x += move;
       p.slide -= move;
     }
-    if (p.shove !== 0) {
+    const from = p.held ? p.heldX : p.x;
+    p.steer = input.axis !== 0 ? from + clamp(input.axis, -1, 1) * HELD.key : (input.targetX ?? from);
+    if (p.held) {
+      // Held fast: it strains the way the player steers, and springs back.
+      const strain = p.heldGive * Math.tanh((p.steer - p.heldX) / HELD.pull);
+      p.x += (p.heldX + strain - p.x) * Math.min(1, dt * HELD.rate);
+    } else if (p.shove !== 0) {
       // A snake bite's push overrides input until it has played out.
       const move = Math.abs(p.shove) < 0.02 ? p.shove : p.shove * Math.min(1, dt * BITE.rate);
       p.x += move;
@@ -460,6 +474,7 @@ export class World implements WorldContext {
     this.paddle.tilt = 0;
     this.paddle.slide = 0;
     this.paddle.lean = 0;
+    this.paddle.held = false;
     this.paddle.hitTime = -10;
     if (resetHazards) for (const system of this.hazardSystems) system.reset();
     this.resetCombo();

@@ -18,6 +18,7 @@ import {
 import { WISP_DEFAULTS, WISP_FIELDS } from '../../src/gameplay/hazards/wisps/wispInfo';
 import { SNAKE_DEFAULTS, SNAKE_FIELDS } from '../../src/gameplay/hazards/snakes/snakeInfo';
 import { WORMHOLE_DEFAULTS, WORMHOLE_FIELDS } from '../../src/gameplay/hazards/wormholes/wormholeInfo';
+import { KRAKEN_DEFAULTS, KRAKEN_FIELDS } from '../../src/gameplay/hazards/kraken/krakenInfo';
 import { withSetting, type SettingField, type SettingValue } from '../../src/engine/core/settings';
 import { settingControl, type SettingControl } from './settingControls';
 import type { Mode } from './AreaEditor';
@@ -31,6 +32,7 @@ export const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerNa
   scarabs: { label: 'Scarabs', layer: 'scarabs', layerName: 'Scarab nests' },
   wisps: { label: "Will-o'-the-wisps" },
   wormholes: { label: 'Wormholes' },
+  kraken: { label: 'Kraken' },
 };
 
 /** The layer a hazard is placed on in the Hazard panel ('hazard' for one placed nowhere, like wisps, or none). */
@@ -55,7 +57,7 @@ interface SettingsSpec {
   unused?(responses: readonly HazardResponse[]): readonly string[];
 }
 
-type TunedHazard = 'wisps' | 'snakes' | 'wormholes';
+type TunedHazard = 'wisps' | 'snakes' | 'wormholes' | 'kraken';
 
 const SETTINGS: Record<TunedHazard, SettingsSpec> = {
   wisps: {
@@ -112,6 +114,25 @@ const SETTINGS: Record<TunedHazard, SettingsSpec> = {
     unused: (responses) => [
       ...(responses.includes('open') ? ['everyMin', 'everyMax'] : []),
       ...(responses.includes('close') ? ['life'] : []),
+    ],
+  },
+  kraken: {
+    defaults: KRAKEN_DEFAULTS,
+    fields: KRAKEN_FIELDS,
+    groups: [
+      {
+        id: 'attack',
+        label: 'Attacks',
+        keys: ['gapFirst', 'gapLast', 'warnFirst', 'warnLast', 'everyMin', 'everyMax', 'life'],
+      },
+      { id: 'hold', label: 'Hold', keys: ['hold', 'wrench'] },
+      { id: 'look', label: 'Appearance', keys: ['size', 'skinColor', 'bellyColor', 'glowColor', 'glow'] },
+      { id: 'sound', label: 'Sound', keys: ['volume'] },
+    ],
+    // Its own times go when the ambience cycle starts or stops it instead.
+    unused: (responses) => [
+      ...(responses.includes('stir') || responses.includes('attack') ? ['everyMin', 'everyMax'] : []),
+      ...(responses.includes('withdraw') ? ['life'] : []),
     ],
   },
   snakes: {
@@ -372,4 +393,7 @@ export const RESPONSE_LABELS: Record<HazardResponse, string> = {
   dissolve: 'Dissolve',
   open: 'Start opening',
   close: 'Stop opening',
+  stir: 'Stir',
+  attack: 'Attack',
+  withdraw: 'Withdraw',
 };

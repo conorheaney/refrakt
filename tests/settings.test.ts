@@ -8,6 +8,7 @@ import {
 } from '../src/engine/core/settings';
 import { AMBIENCES } from '../src/gameplay/ambience/ambiences';
 import { SNAKE_DEFAULTS, SNAKE_FIELDS, validateSnakeSettings } from '../src/gameplay/hazards/snakes/snakeInfo';
+import { KRAKEN_DEFAULTS, KRAKEN_FIELDS } from '../src/gameplay/hazards/kraken/krakenInfo';
 import { WISP_DEFAULTS, WISP_FIELDS, validateWispSettings } from '../src/gameplay/hazards/wisps/wispInfo';
 import { WORMHOLE_DEFAULTS, WORMHOLE_FIELDS } from '../src/gameplay/hazards/wormholes/wormholeInfo';
 
@@ -75,6 +76,7 @@ describe('every tunable thing', () => {
       ['Snakes', SNAKE_FIELDS, SNAKE_DEFAULTS],
       ['Wisps', WISP_FIELDS, WISP_DEFAULTS],
       ['Wormholes', WORMHOLE_FIELDS, WORMHOLE_DEFAULTS],
+      ['Kraken', KRAKEN_FIELDS, KRAKEN_DEFAULTS],
     ] as const) {
       expect(fields.map((f) => f.key).sort(), name).toEqual(Object.keys(defaults).sort());
       expect(validateSettings(fields, defaults, name)).toEqual(defaults);

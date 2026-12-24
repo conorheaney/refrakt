@@ -121,4 +121,18 @@ export interface GameEvents {
   wormholeCatch: { x: number; y: number; inside: number; volume: number };
   /** An exit at (x, y) spat the ball out, heading (dirX, dirY). */
   wormholeSpit: { x: number; y: number; dirX: number; dirY: number; volume: number };
+  /** The kraken (gameplay/hazards/kraken/kraken.ts) is coming. `volume` is the world's kraken volume (1: as mixed). */
+  krakenStir: { volume: number };
+  /** The floor starts to boil at `x`, where a tentacle comes up in `time` seconds; then it bursts through. */
+  krakenBoil: { x: number; time: number; volume: number };
+  krakenBurst: { x: number; volume: number };
+  /** A tentacle came down at `x`: on the paddle (`caught`) or the floor. */
+  krakenSlam: { x: number; caught: boolean; volume: number };
+  /** A tentacle has the paddle fast; the player wrenched it (`way`: -1 left, 1 right; `loose`: how
+   * far its hold has gone, 0-1); it let go (`forced`: wrenched off). */
+  krakenGrab: { x: number; volume: number };
+  krakenWrench: { x: number; way: number; loose: number; volume: number };
+  krakenRelease: { x: number; forced: boolean; volume: number };
+  /** A ball came up against a tentacle, which only shivers. */
+  krakenBrushed: { x: number; volume: number };
 }

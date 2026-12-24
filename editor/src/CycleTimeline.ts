@@ -28,6 +28,7 @@ const SHORT_NAMES: Record<CueableHazard, string> = {
   scarabs: 'Scarabs',
   wisps: 'Wisps',
   wormholes: 'Wormholes',
+  kraken: 'Kraken',
 };
 
 const fmt = (n: number): string => String(Math.round(n * 10) / 10);

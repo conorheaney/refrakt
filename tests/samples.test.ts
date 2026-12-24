@@ -13,7 +13,8 @@ it("loads each world's hazard sounds with it, and only those", () => {
   expect(byWorld['Pharoughs Tomb']).toEqual(['scarabCrunch']);
   expect(byWorld['Verdant Hollow']).toEqual(['wispWhispers']);
   expect(byWorld['Outer Space']).toEqual(WORMHOLES);
-  for (const name of ['Frozen Sanctuary', 'Sunken Citadel', 'Volcanic Forge']) expect(byWorld[name]).toEqual([]);
+  expect(byWorld['Sunken Citadel']).toEqual(Object.keys(HAZARD_SOUNDS.kraken.samples));
+  for (const name of ['Frozen Sanctuary', 'Volcanic Forge']) expect(byWorld[name]).toEqual([]);
 });
 
 it("keeps each hazard's recordings with the hazard: every one loads for a world with it", () => {
@@ -21,9 +22,10 @@ it("keeps each hazard's recordings with the hazard: every one loads for a world 
   expect(Object.keys(HAZARD_SOUNDS.scarabs.samples)).toEqual(['scarabCrunch']);
   expect(Object.keys(HAZARD_SOUNDS.wisps.samples)).toEqual(['wispWhispers']);
   expect(Object.keys(HAZARD_SOUNDS.wormholes.samples).sort()).toEqual(WORMHOLES);
+  expect(Object.keys(HAZARD_SOUNDS.kraken.samples)).toHaveLength(8);
   expect(Object.keys(HAZARD_SOUNDS.icicles.samples)).toEqual([]);
   const world = {
-    hazards: [{ kind: 'snake' }, { kind: 'scarabs' }, { kind: 'wisps' }, { kind: 'wormholes' }],
+    hazards: [{ kind: 'snake' }, { kind: 'scarabs' }, { kind: 'wisps' }, { kind: 'wormholes' }, { kind: 'kraken' }],
   } as unknown as Parameters<typeof worldSamples>[0];
   const hazardNames = Object.values(HAZARD_SOUNDS).flatMap((type) => Object.keys(type.samples));
   expect(worldSamples(world).sort()).toEqual(hazardNames.sort());
