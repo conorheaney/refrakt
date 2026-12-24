@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth01 } from '../../../engine/core/math';
+import { LateWork } from '../../../engine/lateWork';
 import { reducedMotion } from '../../../engine/reducedMotion';
 import { PADDLE } from '../../config';
-import { heldRoll } from '../../entities/EntityViews';
+import { heldRoll } from '../../entities/paddlePose';
 import type { FxKit } from '../../fx/FxKit';
 import type { World } from '../../World';
 import type { HazardVisual } from '../hazardVisuals';
@@ -13,7 +14,7 @@ import { KRAKEN_DEFAULTS } from './krakenInfo';
 import { SeaBedRift } from './SeaBedRift';
 import { ROOT_Z, TentacleMesh, type Hold } from './TentacleMesh';
 import { WrenchHint } from './WrenchHint';
-import { createTentacleSkin, suckerColor, type TentacleSkin } from './tentacleSkin';
+import { createTentacleSkin, paintTentacleSkin, suckerColor } from './tentacleSkin';
 
 /** Silt thrown up from the sea bed (linear RGB). */
 const SILT = [0.1, 0.27, 0.31] as const;
@@ -38,8 +39,13 @@ export class KrakenVisual implements HazardVisual {
   readonly shadow = new DeepShadow();
   readonly hint = new WrenchHint();
   private readonly limbs: Limb[];
-  private skin: TentacleSkin;
-  private painted = '';
+  private readonly skin = createTentacleSkin();
+  readonly late = new LateWork(() =>
+    paintTentacleSkin(this.skin, KRAKEN_DEFAULTS.skinColor, KRAKEN_DEFAULTS.bellyColor),
+  );
+  /** The colours the skin is (or is being) painted in, and those all of it is coloured with. */
+  private skinOf = KRAKEN_DEFAULTS.skinColor + KRAKEN_DEFAULTS.bellyColor;
+  private coloured = '';
   private readonly suckerMaterial = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: 0.38,
@@ -57,14 +63,13 @@ export class KrakenVisual implements HazardVisual {
     private readonly world: World,
     private readonly fx: FxKit,
   ) {
-    this.skin = createTentacleSkin(KRAKEN_DEFAULTS.skinColor, KRAKEN_DEFAULTS.bellyColor);
     this.limbs = world.kraken.tentacles.map(() => ({
       mesh: new TentacleMesh(this.skin, this.suckerMaterial),
       rift: new SeaBedRift(),
       since: 0,
       owed: 0,
     }));
-    this.paint();
+    this.colour();
     for (const { mesh, rift } of this.limbs) scene.add(rift.group, mesh.group);
     scene.add(this.bubbles.points, this.shadow.mesh, this.hint.mesh);
     this.bind();
@@ -74,22 +79,28 @@ export class KrakenVisual implements HazardVisual {
     return this.world.paddle.y - PADDLE.halfH;
   }
 
-  /** Its colours, painted again when a world has its own. */
+  /** Finishes its skin, painted afresh when a world has its own colours. */
   private paint(): void {
-    const { skinColor, bellyColor, glowColor } = this.world.kraken.settings;
-    const key = skinColor + bellyColor + glowColor;
-    if (key === this.painted) return;
-    if (this.painted) {
-      for (const texture of Object.values(this.skin) as THREE.Texture[]) texture.dispose();
-      this.skin = createTentacleSkin(skinColor, bellyColor);
+    const { skinColor, bellyColor } = this.world.kraken.settings;
+    if (skinColor + bellyColor !== this.skinOf) {
+      this.skinOf = skinColor + bellyColor;
+      this.late.restart(() => paintTentacleSkin(this.skin, skinColor, bellyColor));
     }
-    this.painted = key;
+    this.late.finish();
+  }
+
+  /** The world's colours for everything but the skin. */
+  private colour(): void {
+    const { bellyColor, glowColor } = this.world.kraken.settings;
+    const key = bellyColor + glowColor;
+    if (key === this.coloured) return;
+    this.coloured = key;
     this.glow.set(glowColor);
     this.suckerMaterial.color.copy(suckerColor(bellyColor));
     this.shadow.tint(this.glow);
     this.hint.tint(this.glow);
     for (const { mesh, rift } of this.limbs) {
-      mesh.paint(this.skin, this.glow);
+      mesh.tint(this.glow);
       rift.tint(this.glow);
     }
   }
@@ -206,6 +217,7 @@ export class KrakenVisual implements HazardVisual {
       return;
     }
     this.paint();
+    this.colour();
     this.time += simDt;
     const calm = reducedMotion() ? 0.5 : 1;
     const { size, glow } = kraken.settings;

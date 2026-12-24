@@ -1,10 +1,11 @@
+import { okRadius, RADIUS_RULE } from '../placement';
 import { validateSettings, type SettingField } from '../../../engine/core/settings';
 
 /**
  * Wall snakes (gameplay/hazards/snakes/snakes.ts): the settings a world can tune, the limits each may take and their
  * defaults. Headless: the simulation, world validation and the editor all read this one table (SNAKE_FIELDS, checked
  * and shown by engine/core/settings.ts), so a new setting is one more entry here (and its use). What stays fixed (the
- * lunge's timing, the bite's reach from the snout) is SNAKE in gameplay/config.ts.
+ * lunge's timing, the bite's reach from the snout) is SNAKE, below.
  */
 
 export interface SnakeSettings {
@@ -105,4 +106,75 @@ export const SNAKE_RAMP_FLOOR = 0.25;
  */
 export function validateSnakeSettings(h: Record<string, unknown>, where: string): Partial<SnakeSettings> {
   return validateSettings(SNAKE_FIELDS, h, where, { defaults: SNAKE_DEFAULTS }) as Partial<SnakeSettings>;
+}
+
+/**
+ * Wall snakes (gameplay/hazards/snakes/snakes.ts). Each one waits in its den, rears back with a warning, lunges at where the
+ * paddle was when the warning began, holds briefly and pulls back. Timers only run while the ball is in play. What a
+ * world can tune (waits, warning, feints, the bite's shove, looks, sound) is SnakeSettings; this is what stays fixed: the lunge's feel and the bite's fit to the model.
+ */
+export const SNAKE = {
+  strike: 0.12,
+  hold: 0.28,
+  retract: 0.45,
+  /** How far back (as a fraction of the strike) the head rears during the warning. */
+  rear: 0.16,
+  /** Collision radius of the head. */
+  headRadius: 0.45,
+  /** Strike height above the paddle's centre. */
+  aimLift: 0.15,
+  /** Wait before trying again when the paddle is out of reach or another snake is busy. */
+  retry: [0.8, 1.8],
+  /**
+   * For snakes cued by the ambience cycle (hazardCues): the wait before the first strike once they may strike
+   * (instead of a full wait).
+   */
+  firstStrike: [0.4, 1.4],
+} as const;
+
+/** One placed snake, in a world's hazards. */
+export interface SnakeDef {
+  readonly kind: 'snake';
+  /** The den: where the head rests. A den left of centre strikes rightwards, and vice versa. */
+  readonly x: number;
+  readonly y: number;
+  /** Furthest the head can travel from the den, in world units. */
+  readonly reach: number;
+  /**
+   * Optional resting pose, for looks only: points from the tail to just before the den that the body lies
+   * along (e.g. draped over the scenery's rocks). On a strike the body slides forward along it. Without one
+   * the snake rests coiled at the den.
+   */
+  readonly body?: readonly { readonly x: number; readonly y: number }[];
+  /** How much the body's bends are rounded off (engine/core/paths.ts); 0 or absent: as given. */
+  readonly radius?: number;
+}
+
+/** Checks a placed snake from a world file. */
+export function validateSnake(h: Record<string, unknown>, where: string): SnakeDef {
+  const limits: Record<string, [number, number]> = { x: [-25, 25], y: [-12, 12], reach: [1, 16] };
+  for (const [key, [min, max]] of Object.entries(limits)) {
+    const n = h[key];
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max)
+      throw new Error(`${where}: invalid ${key}.`);
+  }
+  if (h.x === 0) throw new Error(`${where}: a snake's den must be left or right of centre.`);
+  if (h.radius !== undefined && !okRadius(h.radius)) throw new Error(`${where}: ${RADIUS_RULE}`);
+  const def: SnakeDef = {
+    kind: 'snake',
+    x: h.x as number,
+    y: h.y as number,
+    reach: h.reach as number,
+    ...(h.radius ? { radius: h.radius as number } : {}),
+  };
+  if (h.body === undefined) return def;
+  const ok = (p: unknown): p is { x: number; y: number } => {
+    if (!p || typeof p !== 'object') return false;
+    const { x, y } = p as Record<string, unknown>;
+    return typeof x === 'number' && typeof y === 'number' && Math.abs(x) <= 40 && Math.abs(y) <= 20;
+  };
+  if (!Array.isArray(h.body) || h.body.length < 1 || h.body.length > 32 || !h.body.every(ok)) {
+    throw new Error(`${where}: body must be 1-32 points with x and y.`);
+  }
+  return { ...def, body: h.body.map(({ x, y }) => ({ x, y })) };
 }

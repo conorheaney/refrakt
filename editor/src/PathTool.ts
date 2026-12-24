@@ -661,7 +661,6 @@ export class PathTool {
     for (const group of this.host.groups) {
       // One thing at a time: groups not being worked on are not shown.
       if (!this.editable(group.kind)) continue;
-      const editable = true;
       (model[group.kind] ?? []).forEach((path, index) => {
         const chosen = sel?.kind === group.kind && sel.index === index;
         const g = svg('g', {
@@ -669,26 +668,22 @@ export class PathTool {
           style: `color: ${group.color}`,
         });
         layer.append(g);
-        const attrs = (part: Part, point = -1): Record<string, string> =>
-          editable
-            ? {
-                'data-group': group.kind,
-                'data-index': String(index),
-                'data-part': part,
-                ...(point >= 0 ? { 'data-point': String(point) } : {}),
-              }
-            : {};
+        const attrs = (part: Part): Record<string, string> => ({
+          'data-group': group.kind,
+          'data-index': String(index),
+          'data-part': part,
+        });
         const curve = (group.outline?.(path) ?? roundedPath(path.points, group.closed, path.radius)).map(this.project);
         const d = curve.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ') + (group.closed ? ' Z' : '');
         if (group.closed) g.append(svg('path', { d, class: 'path-fill', ...attrs('body') }));
         g.append(svg('path', { d, class: 'path-line' }));
         // A wide invisible stroke to grab and double-click along.
-        if (editable) g.append(svg('path', { d, class: 'path-hit', ...attrs('line') }));
+        g.append(svg('path', { d, class: 'path-hit', ...attrs('line') }));
         if (!chosen) {
           // Unselected: just its anchors, to grab it by.
           path.points.forEach((q, i) => {
             if ((group.role?.(path, i) ?? '').includes('anchor'))
-              this.handle(g, this.project(q), group, path, { kind: group.kind, index }, i, editable);
+              this.handle(g, this.project(q), group, path, { kind: group.kind, index }, i);
           });
           return;
         }
@@ -702,9 +697,7 @@ export class PathTool {
             }),
           );
         }
-        path.points.forEach((q, i) =>
-          this.handle(g, this.project(q), group, path, { kind: group.kind, index }, i, editable),
-        );
+        path.points.forEach((q, i) => this.handle(g, this.project(q), group, path, { kind: group.kind, index }, i));
       });
     }
 
@@ -755,44 +748,34 @@ export class PathTool {
     this.host.changed?.(model, sel);
   }
 
-  private handle(
-    g: Element,
-    p: Point,
-    group: PathGroup,
-    path: EditPath,
-    sel: Selection,
-    i: number,
-    editable: boolean,
-  ): void {
+  private handle(g: Element, p: Point, group: PathGroup, path: EditPath, sel: Selection, i: number): void {
     const role = group.role?.(path, i) ?? '';
     const size = role.includes('anchor') ? 8 : group.closed ? 5 : 6;
     const node = group.closed
       ? svg('rect', { x: String(p.x - size), y: String(p.y - size), width: String(size * 2), height: String(size * 2) })
       : svg('circle', { cx: String(p.x), cy: String(p.y), r: String(size) });
     node.setAttribute('class', `path-handle ${role}`);
-    if (editable) {
-      const fixed = group.fixed?.(path).includes(i);
-      const attrs: Record<string, string> = {
-        'data-group': group.kind,
-        'data-index': String(sel.index),
-        'data-part': 'point',
-        'data-point': String(i),
-        tabindex: '0',
-        role: 'button',
-        'aria-label': `${group.noun[0].toUpperCase()}${group.noun.slice(1)} ${sel.index + 1} point ${i + 1}. Drag or use arrow keys${fixed ? '' : '; Delete or right-click removes it'}.`,
-      };
-      Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
-      node.addEventListener('keydown', (event) => this.nudge(sel, i, event as KeyboardEvent));
-      node.addEventListener('focus', () => {
-        if (this.selection?.kind === sel.kind && this.selection.index === sel.index) return;
-        this.select(sel);
-        (
-          this.host.layer.querySelector(
-            `[data-group="${sel.kind}"][data-index="${sel.index}"][data-point="${i}"]`,
-          ) as SVGElement | null
-        )?.focus();
-      });
-    }
+    const fixed = group.fixed?.(path).includes(i);
+    const attrs: Record<string, string> = {
+      'data-group': group.kind,
+      'data-index': String(sel.index),
+      'data-part': 'point',
+      'data-point': String(i),
+      tabindex: '0',
+      role: 'button',
+      'aria-label': `${group.noun[0].toUpperCase()}${group.noun.slice(1)} ${sel.index + 1} point ${i + 1}. Drag or use arrow keys${fixed ? '' : '; Delete or right-click removes it'}.`,
+    };
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    node.addEventListener('keydown', (event) => this.nudge(sel, i, event as KeyboardEvent));
+    node.addEventListener('focus', () => {
+      if (this.selection?.kind === sel.kind && this.selection.index === sel.index) return;
+      this.select(sel);
+      (
+        this.host.layer.querySelector(
+          `[data-group="${sel.kind}"][data-index="${sel.index}"][data-point="${i}"]`,
+        ) as SVGElement | null
+      )?.focus();
+    });
     g.append(node);
   }
 }

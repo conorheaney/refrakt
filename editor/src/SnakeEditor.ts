@@ -1,12 +1,12 @@
+import { button, el, input } from './dom';
+import { round } from './round';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { SNAKE_DEPTH } from '../../src/gameplay/hazards/snakes/SnakeView';
-import { MAX_HAZARDS, validateHazards, type HazardDef, type SnakeDef } from '../../src/gameplay/hazards/hazards';
+import { MAX_HAZARDS, validateHazards, type HazardDef } from '../../src/gameplay/hazards/hazards';
+import type { SnakeDef } from '../../src/gameplay/hazards/snakes/snakeInfo';
 import type { Point } from '../../src/gameplay/arena/playAreas';
 import { PathTool, svg, type EditPath, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
-
-const button = (id: string): HTMLButtonElement => document.getElementById(id) as HTMLButtonElement;
-const input = (id: string): HTMLInputElement => document.getElementById(id) as HTMLInputElement;
 
 /** A snake as a path: from its tail along its body to its head at the den (the last point), and its strike reach. */
 interface SnakePath extends EditPath {
@@ -14,7 +14,6 @@ interface SnakePath extends EditPath {
 }
 
 const MAX_BODY = 32;
-const round = (n: number): number => Math.round(n * 100) / 100;
 
 /**
  * Places the world's wall snakes (AuthoredWorld.hazards, kind 'snake') with the shared path tool (PathTool):
@@ -24,7 +23,7 @@ const round = (n: number): number => Math.round(n * 100) / 100;
  */
 export class SnakeEditor {
   private readonly tool: PathTool;
-  private readonly layer = document.getElementById('snake-layer')!;
+  private readonly layer = el('snake-layer');
   /** The reach slider's change in progress; null when idle. */
   private pending: PathModel | null = null;
 
@@ -142,7 +141,7 @@ export class SnakeEditor {
 
   private panel(snakes: SnakePath[], selected: number): void {
     const active = document.body.dataset.tool === 'snakes';
-    document.getElementById('snake-tools')!.hidden = !active;
+    el('snake-tools').hidden = !active;
     if (!active) return;
     const current = snakes[selected];
     button('snake-delete').disabled = !current;
@@ -151,10 +150,10 @@ export class SnakeEditor {
       (this.getData().hazards ?? []).filter((h) => h.kind !== 'snake').length + snakes.length >= MAX_HAZARDS;
     if (current) {
       if (document.activeElement !== input('snake-reach')) input('snake-reach').value = String(current.reach);
-      document.getElementById('snake-reach-value')!.textContent = current.reach.toFixed(1);
+      el('snake-reach-value').textContent = current.reach.toFixed(1);
     }
     const head = current?.points[current.points.length - 1];
-    document.getElementById('snake-summary')!.textContent = !snakes.length
+    el('snake-summary').textContent = !snakes.length
       ? 'No snakes in this world yet.'
       : head
         ? `${snakes.length} snake${snakes.length === 1 ? '' : 's'} · selected: snake ${selected + 1}, head at (${head.x.toFixed(1)}, ${head.y.toFixed(1)})`

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { ParticleSystem } from '../src/engine/render/ParticleSystem';
 import { ComboFx } from '../src/gameplay/combo/ComboFx';
 import { COMBO_PAYOUT } from '../src/gameplay/moments';
-import type { ImpactFlashPool, ShockwavePool } from '../src/gameplay/entities/EntityViews';
+import type { ImpactFlashPool, ShockwavePool } from '../src/gameplay/fx/impactPools';
 import { LightRays } from '../src/gameplay/entities/LightRays';
 import type { FxKit } from '../src/gameplay/fx/FxKit';
 

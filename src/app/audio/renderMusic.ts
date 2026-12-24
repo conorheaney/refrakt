@@ -1,6 +1,7 @@
 import { AudioEngine } from '../../engine/audio/AudioEngine';
 import type { MusicTrackId } from '../../content/musicTracks';
-import { Music, type MusicMode } from './Music';
+import { Music } from './Music';
+import type { MusicMode } from './tracks/trackKit';
 
 /** One stretch of a recording: the part played, for how long, and its intensity ramping from `from` to `to`. */
 export interface RecordingPart {

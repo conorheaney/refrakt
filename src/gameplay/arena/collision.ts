@@ -118,35 +118,6 @@ export function sweepCircleAabb(
   return true;
 }
 
-/** Continuous collision of a moving circle against a static circle. */
-export function sweepCircleCircle(
-  px: number,
-  py: number,
-  dx: number,
-  dy: number,
-  r: number,
-  cx: number,
-  cy: number,
-  cr: number,
-  out: SweepHit,
-): boolean {
-  const R = r + cr;
-  const mx = px - cx;
-  const my = py - cy;
-  const a = dx * dx + dy * dy;
-  const b = mx * dx + my * dy;
-  const c = mx * mx + my * my - R * R;
-  if (c <= 0 || b >= 0 || a < EPS) return false;
-  const disc = b * b - a * c;
-  if (disc < 0) return false;
-  const t = (-b - Math.sqrt(disc)) / a;
-  if (t < 0 || t > 1) return false;
-  out.t = t;
-  out.nx = (mx + dx * t) / R;
-  out.ny = (my + dy * t) / R;
-  return true;
-}
-
 /**
  * Static overlap of a circle and an AABB. On overlap `out` holds the
  * minimum-translation normal and `out.t` the penetration depth.

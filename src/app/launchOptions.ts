@@ -21,7 +21,7 @@ export interface LaunchOptions {
   /** `?debugArena`: draw the walls the ball bounces off over the scene (GameView). */
   readonly debugArena: boolean;
   /**
-   * `?debugWisps`: the will-o'-the-wisp panel (app/WispDebugPanel.ts): force them on in any world, spawn and
+   * `?debugWisps`: the will-o'-the-wisp panel (app/debug/WispDebugPanel.ts): force them on in any world, spawn and
    * remove them, draw their fields and tune their settings live.
    */
   readonly debugWisps: boolean;
@@ -31,16 +31,6 @@ export interface LaunchOptions {
    */
   readonly debugLights: boolean;
 }
-
-export const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
-  level: null,
-  autopilot: false,
-  editorPreview: null,
-  debug: false,
-  debugArena: false,
-  debugWisps: false,
-  debugLights: false,
-};
 
 /**
  * Reads the flags from a URL query string (`location.search`). Malformed numbers count as absent. `dev`: running

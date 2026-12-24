@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { LateWork, type Slices } from '../../../engine/lateWork';
 import { ambienceOption } from '../settings';
 import { between, envelope, Ambience, type AmbienceContext, type AmbienceFrame } from '../Ambience';
 import fogDrone from './sfx/fog-drone.mp3';
 import foghornEcho from './sfx/foghorn-echo.mp3';
 import foghornFar from './sfx/foghorn-far.mp3';
 import { BANK, FOG } from './fogInfo';
-import { smooth01 } from '../../../engine/core/math';
+import { lerp, smooth01 } from '../../../engine/core/math';
 
 /**
  * The fog is a volume, drawn in two full-screen slices that sample one drifting 3D noise volume: one just in front
@@ -345,7 +346,13 @@ export class Fog extends Ambience {
   static readonly samples = { fogDrone, foghornFar, foghornEcho };
 
   /** Made the first time fog is used. */
-  private noise: THREE.Data3DTexture | null = null;
+  override readonly late = new LateWork(() =>
+    makeNoise(NOISE_SIZE, ({ texture, data }) => {
+      this.uniforms.uNoise.value = texture;
+      // What the patch shapes average over the noise, so the fog averages the density wanted however patchy.
+      this.uniforms.uPatchMean.value.set(patchMean(data, PATCH_CALM), patchMean(data, PATCH_BANK));
+    }),
+  );
   private readonly regionsNow = Array.from({ length: PATHS }, () => new THREE.Vector4());
   private readonly ghostLights4 = Array.from({ length: GHOSTS }, () => new THREE.Vector4());
   /** Uniforms both slices share. */
@@ -531,13 +538,7 @@ export class Fog extends Ambience {
   }
 
   protected onStart(fresh: boolean): void {
-    if (!this.noise) {
-      const { texture, data } = makeNoise(NOISE_SIZE);
-      this.noise = texture;
-      // What the patch shapes average over the noise, so the fog averages the density wanted however patchy.
-      this.uniforms.uPatchMean.value.set(patchMean(data, PATCH_CALM), patchMean(data, PATCH_BANK));
-    }
-    this.uniforms.uNoise.value = this.noise;
+    this.late.finish();
     this.applyLook();
     // The fog fills the space above each path, from its line (its points' average height) up.
     const paths = this.settings.paths;
@@ -765,7 +766,7 @@ export class Fog extends Ambience {
  * A tileable cube of soft fractal noise (0-1) that the fog is cut from: smooth value noise in four octaves, each
  * repeating exactly across the cube so the fog drifts through it without a seam.
  */
-function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Array } {
+function* makeNoise(size: number, done: (noise: { texture: THREE.Data3DTexture; data: Uint8Array }) => void): Slices {
   const field = new Float32Array(size * size * size);
   let amp = 1;
   for (let cells = 4; cells <= 32; cells *= 2) {
@@ -774,6 +775,7 @@ function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Arr
       lattice[((k % cells) * cells + (j % cells)) * cells + (i % cells)];
     const scale = cells / size;
     for (let z = 0; z < size; z++) {
+      yield;
       const fz = z * scale;
       const z0 = Math.floor(fz);
       const sz = smooth01(fz - z0);
@@ -785,7 +787,6 @@ function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Arr
           const fx = x * scale;
           const x0 = Math.floor(fx);
           const sx = smooth01(fx - x0);
-          const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
           const plane = (k: number): number =>
             lerp(lerp(at(x0, y0, k), at(x0 + 1, y0, k), sx), lerp(at(x0, y0 + 1, k), at(x0 + 1, y0 + 1, k), sx), sy);
           field[(z * size + y) * size + x] += lerp(plane(z0), plane(z0 + 1), sz) * amp;
@@ -812,12 +813,13 @@ function makeNoise(size: number): { texture: THREE.Data3DTexture; data: Uint8Arr
   texture.minFilter = THREE.LinearFilter;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
-  return { texture, data };
+  done({ texture, data });
 }
 
 /**
  * What the patch shape (the noise's rise from `low` to `high`, the seep between patches left out) averages over the
- * noise, sampling it as the fog does: a coarse and a fine look-up at unrelated places, mixed as the fog mixes them (NOISE_MIX).
+ * noise, sampling it as the fog does: a coarse and a fine look-up at unrelated places, mixed as the fog mixes them
+ * (NOISE_MIX).
  */
 function patchMean(data: Uint8Array, patch: { readonly low: number; readonly high: number }): number {
   let sum = 0;

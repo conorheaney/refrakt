@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BACKDROP_LIGHT_GLSL, type BackdropLights } from '../../engine/render/BackdropLights';
+import { uploadFirst } from '../../engine/render/uploads';
 
 const VERTEX = /* glsl */ `
 ${BACKDROP_LIGHT_GLSL}
@@ -153,6 +154,6 @@ export class BubbleSprites {
   /** The first `count` are drawn as they were last set. */
   commit(count: number): void {
     this.geometry.setDrawRange(0, count);
-    this.position.needsUpdate = this.shape.needsUpdate = this.look.needsUpdate = true;
+    for (const attribute of [this.position, this.shape, this.look]) uploadFirst(attribute, count);
   }
 }

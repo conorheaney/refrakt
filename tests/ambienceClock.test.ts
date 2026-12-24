@@ -3,8 +3,8 @@ import { SIM } from '../src/gameplay/config';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
 import type { GameEvents } from '../src/gameplay/events';
-import type { HazardCue, HazardResponse, HazardSystem } from '../src/gameplay/hazards/hazards';
-import { validateHazardCues } from '../src/gameplay/hazards/hazards';
+import type { HazardSystem } from '../src/gameplay/hazards/hazards';
+import { CueSet, validateHazardCues, type HazardCue, type HazardResponse } from '../src/gameplay/hazards/hazardCues';
 import { HazardTriggers } from '../src/gameplay/hazards/HazardTriggers';
 import { AmbienceClock } from '../src/gameplay/ambience/AmbienceClock';
 import { validateAmbience, type AmbienceSettings } from '../src/gameplay/ambience/settings';
@@ -32,8 +32,7 @@ const CYCLE: AmbienceSettings = { ...SNOW, warning: [4, 4], action: [10, 10] };
 /** A hazard recording what it is asked to do on each cue. */
 function cueable(): HazardSystem & { done: HazardResponse[] } {
   return {
-    cueable: 'wisps',
-    cues: {},
+    cues: new CueSet('wisps'),
     done: [],
     respond(response: HazardResponse) {
       this.done.push(response);
@@ -158,11 +157,11 @@ describe('ambience cycle', () => {
     const clock = new AmbienceClock(new Random(4), events, (cue) => triggers.cue(cue));
     clock.load(CYCLE, 0);
     triggers.load(undefined);
-    expect(hazard.cues).toEqual({});
+    expect(hazard.cues?.responses).toEqual({});
     for (let t = 0; t < 100; t += SIM.step) clock.update(SIM.step, true);
     expect(hazard.done).toEqual([]);
     triggers.load({ wisps: { action: 'appear', exit: 'dissolve' } });
-    expect(hazard.cues).toEqual({ action: 'appear', exit: 'dissolve' });
+    expect(hazard.cues?.responses).toEqual({ action: 'appear', exit: 'dissolve' });
     for (let t = 0; t < 200; t += SIM.step) clock.update(SIM.step, true);
     expect(hazard.done.length).toBeGreaterThan(4);
     // They come and go in turn (switched on mid-cycle, the first may be a going).
@@ -239,7 +238,7 @@ describe('ambience cycle in the game', () => {
     const index = SHIPPED_CAMPAIGN.worlds.findIndex((w) => w.def.name === 'Pharoughs Tomb');
     world.newGame(3, index * 10);
     expect(world.scarabs.nests.length).toBeGreaterThan(0);
-    expect(world.scarabs.cues).toEqual({ action: 'swarm' });
+    expect(world.scarabs.cues.responses).toEqual({ action: 'swarm' });
     const kinds: string[] = [];
     world.events.on('actionPulse', ({ kind }) => kinds.push(kind));
     world.phase = 'live';

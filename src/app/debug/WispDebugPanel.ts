@@ -1,5 +1,5 @@
-import type { WispSystem } from '../gameplay/hazards/wisps/wisps';
-import { WISP_FIELDS, type WispSettings } from '../gameplay/hazards/wisps/wispInfo';
+import type { WispSystem } from '../../gameplay/hazards/wisps/wisps';
+import { WISP_FIELDS, type WispSettings } from '../../gameplay/hazards/wisps/wispInfo';
 
 /**
  * The will-o'-the-wisp debug panel (`?debugWisps`, app/launchOptions.ts): forces wisps on in any world (alongside
@@ -115,7 +115,7 @@ export class WispDebugPanel {
     let pull = 0;
     for (const item of w.items) if (item.active) pull = Math.max(pull, item.influence);
     this.status.textContent = w.enabled
-      ? `${w.activeCount} out · pull ${pull.toFixed(2)}${Object.keys(w.cues).length ? ' · on the ambience cycle' : ''}`
+      ? `${w.activeCount} out · pull ${pull.toFixed(2)}${Object.keys(w.cues.responses).length ? ' · on the ambience cycle' : ''}`
       : 'Off in this world (force them on to test)';
   }
 

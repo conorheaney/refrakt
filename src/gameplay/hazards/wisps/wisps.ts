@@ -1,30 +1,20 @@
+import { inPlay } from '../../balls/inPlay';
 import { BALL, GRID, PADDLE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { ArenaBounds } from '../../arena/boundary';
 import type { GameEvents } from '../../events';
 import type { Ball, Brick, Paddle } from '../../types';
-import type { CueResponses, HazardArea, HazardDef, HazardResponse, HazardSystem, WispsDef } from '../hazards';
-import {
-  MAX_WISPS,
-  WISP_DEFAULTS,
-  WISP_DEPTH,
-  WISP_DISSOLVE,
-  WISP_FAR,
-  WISP_FIRST_DELAY,
-  WISP_NEAR,
-  WISP_MATERIALISE,
-  WISP_STROKE_RATE,
-  WISP_STROKE_SURGE,
-  type WispSettings,
-} from './wispInfo';
-import { smoothstep } from '../../../engine/core/math';
+import { CueSet, type HazardResponse } from '../hazardCues';
+import type { HazardArea, HazardDef, HazardSystem, WispsDef } from '../hazards';
+import { MAX_WISPS, WISP_DEFAULTS, WISP, type WispSettings } from './wispInfo';
+import { clamp, smoothstep } from '../../../engine/core/math';
 
 export interface Wisp {
   active: boolean;
   x: number;
   y: number;
-  /** How far into the scene it is: 0 at the play, down to -WISP_DEPTH × depth roaming behind it. */
+  /** How far into the scene it is: 0 at the play, down to -WISP.depth × depth roaming behind it. */
   z: number;
   /** Position at the previous step, for render interpolation. */
   px: number;
@@ -35,7 +25,7 @@ export interface Wisp {
   vz: number;
   /** Seconds since it began to materialise. */
   age: number;
-  /** Seconds it stays once materialised (then it dissolves over WISP_DISSOLVE). */
+  /** Seconds it stays once materialised (then it dissolves over WISP.dissolve). */
   life: number;
   /** Its own phase for the drift and the drawn flame (0-1000). */
   seed: number;
@@ -46,7 +36,7 @@ export interface Wisp {
   /** Past its life and dissolving. */
   dissolving: boolean;
   /**
-   * Where it is in its swimming stroke (radians, growing): it surges on as sin(stroke) peaks (WISP_STROKE_SURGE);
+   * Where it is in its swimming stroke (radians, growing): it surges on as sin(stroke) peaks (WISP.strokeSurge);
    * the view times its bell's contraction and its tails' swish to it.
    */
   stroke: number;
@@ -87,23 +77,12 @@ const FELT = 0.05;
  * which steps it with every other HazardSystem after the balls have moved; deterministic for a given seed.
  */
 export class WispSystem implements HazardSystem {
-  readonly cueable = 'wisps' as const;
   /**
    * What they do on the ambience cycle's cues (HazardTriggers). Appearing on one, waves keep no timer of their own;
    * dissolving on one, they stay out until then instead of for their lifetime.
    */
-  get cues(): CueResponses {
-    return this.cueMap;
-  }
-
-  set cues(cues: CueResponses) {
-    this.cueMap = cues;
-    this.cued = new Set(Object.values(cues));
-  }
-
-  private cueMap: CueResponses = {};
-  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
-  private cued: ReadonlySet<HazardResponse> = new Set();
+  /** What they do on the ambience cycle's cues (HazardTriggers). */
+  readonly cues = new CueSet('wisps');
   readonly items: Wisp[] = Array.from({ length: MAX_WISPS }, () => ({
     active: false,
     x: 0,
@@ -126,7 +105,7 @@ export class WispSystem implements HazardSystem {
   /** The settings in force: the world's (or the defaults), with any debug override on top. Read by the view. */
   readonly settings: WispSettings = { ...WISP_DEFAULTS };
   /**
-   * Debug (app/WispDebugPanel.ts): settings laid over the world's, and wisps forced on in a world without
+   * Debug (app/debug/WispDebugPanel.ts): settings laid over the world's, and wisps forced on in a world without
    * them. Both survive level loads until cleared.
    */
   private override: Partial<WispSettings> = {};
@@ -174,7 +153,7 @@ export class WispSystem implements HazardSystem {
 
   load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds, area?: HazardArea): void {
     this.def = (defs?.find((d) => d.kind === 'wisps') as WispsDef | undefined) ?? null;
-    this.difficulty = Math.min(1, Math.max(0, difficulty));
+    this.difficulty = clamp(difficulty, 0, 1);
     this.bounds = arena;
     this.area = area ?? null;
     // The drift clock starts again with each level, so a seed replays the same on a World that played before.
@@ -192,7 +171,7 @@ export class WispSystem implements HazardSystem {
     this.turned.fill(0);
     this.inField.fill(0);
     this.emptyFor = this.settings.cooldown;
-    this.wait = (firstOfLevel ? WISP_FIRST_DELAY : 0) + this.interval();
+    this.wait = (firstOfLevel ? WISP.firstDelay : 0) + this.interval();
   }
 
   /**
@@ -207,12 +186,12 @@ export class WispSystem implements HazardSystem {
 
   /** Waves come on a cue, not their own timer. */
   private get cuedToAppear(): boolean {
-    return this.cued.has('appear');
+    return this.cues.awaits('appear');
   }
 
   /** They stay out until a cue dissolves them, not for their lifetime. */
   private get heldUntilCue(): boolean {
-    return this.cued.has('dissolve');
+    return this.cues.awaits('dissolve');
   }
 
   // ------------------------------------------------------------------ debug
@@ -295,16 +274,16 @@ export class WispSystem implements HazardSystem {
       w.py = w.y;
       w.pz = w.z;
       w.age += dt;
-      if (!w.dissolving && !this.heldUntilCue && w.age >= WISP_MATERIALISE + w.life) this.dissolve(w);
+      if (!w.dissolving && !this.heldUntilCue && w.age >= WISP.materialise + w.life) this.dissolve(w);
       if (w.dissolving) {
-        w.presence = 1 - smoothstep(0, WISP_DISSOLVE, w.age - WISP_MATERIALISE - w.life);
+        w.presence = 1 - smoothstep(0, WISP.dissolve, w.age - WISP.materialise - w.life);
         if (w.presence <= 0) {
           w.active = false;
           w.influence = 0;
           this.forget(k);
           continue;
         }
-      } else w.presence = smoothstep(0, WISP_MATERIALISE, w.age);
+      } else w.presence = smoothstep(0, WISP.materialise, w.age);
       this.drift(w, dt, s);
     }
 
@@ -341,7 +320,7 @@ export class WispSystem implements HazardSystem {
     const safeY = paddle.y + PADDLE.halfH + s.safeZone;
     for (let i = 0; i < balls.length && i < BALL.capacity; i++) {
       const b = balls[i];
-      if (!b.active || b.stuck) {
+      if (!inPlay(b)) {
         for (let k = 0; k < MAX_WISPS; k++)
           this.turned[k * BALL.capacity + i] = this.inField[k * BALL.capacity + i] = 0;
         continue;
@@ -365,14 +344,14 @@ export class WispSystem implements HazardSystem {
         const q = d2 / r2;
         const falloff = (1 - q) * (1 - q);
         // Deep in the scene it is only seen there, behind the play: its pull fades out with distance.
-        const near = 1 - smoothstep(WISP_NEAR, WISP_FAR, -w.z);
+        const near = 1 - smoothstep(WISP.near, WISP.far, -w.z);
         if (near <= 0) continue;
         const rate = strength * falloff * smoothstep(0, CORE, d) * w.presence * safe * near;
         // Sine of the angle from the ball's heading to the wisp: positive when the wisp is to its left. Scaled
         // so the turn is proportional near dead ahead (no twitching about the line) and full off to the side.
         const cross = (b.dx * oy - b.dy * ox) / Math.max(d, 1e-6);
         const left = s.maxDeflection - this.turned[slot];
-        let turn = rate * Math.max(-1, Math.min(1, cross * 2)) * dt;
+        let turn = rate * clamp(cross * 2, -1, 1) * dt;
         if (turn > left) turn = left;
         else if (turn < -left) turn = -left;
         if (turn === 0) continue;
@@ -451,7 +430,7 @@ export class WispSystem implements HazardSystem {
     w.vy += (ty - w.vy) * k;
     // Into the scene and back: drifting out of the play for a while now and then (about a third of the time far
     // back), on a slow wave of its own; coming out of the depths as it arrives and sinking back as it dissolves.
-    const deepest = WISP_DEPTH * s.depth;
+    const deepest = WISP.depth * s.depth;
     const wave = 0.5 + 0.5 * Math.sin(t * pace * 0.8 + p * 1.7) * Math.cos(t * pace * 0.31 + p * 0.6);
     let az = -deepest * smoothstep(0.42, 0.85, wave);
     if (w.dissolving) az = -deepest * 0.6;
@@ -460,11 +439,11 @@ export class WispSystem implements HazardSystem {
     if (Math.abs(tz) > deepMost) tz = Math.sign(tz) * deepMost;
     w.vz += (tz - w.vz) * k;
     // Swimming: it surges on with each stroke and eases between them, going as far on average.
-    w.stroke = (w.stroke + dt * WISP_STROKE_RATE * (1 + 0.35 * w.influence)) % (Math.PI * 2000);
-    const surge = 1 + WISP_STROKE_SURGE * Math.sin(w.stroke);
+    w.stroke = (w.stroke + dt * WISP.strokeRate * (1 + 0.35 * w.influence)) % (Math.PI * 2000);
+    const surge = 1 + WISP.strokeSurge * Math.sin(w.stroke);
     w.x += w.vx * dt * surge;
     w.y += w.vy * dt * surge;
-    w.z = Math.min(0, Math.max(-deepest, w.z + w.vz * dt * surge));
+    w.z = clamp(w.z + w.vz * dt * surge, -deepest, 0);
     // Kept in the arena and out of the safe zone, wherever the band has gone.
     const floor = this.floorY();
     w.x = Math.min(this.bounds.right - MARGIN, Math.max(this.bounds.left + MARGIN, w.x));
@@ -548,7 +527,7 @@ export class WispSystem implements HazardSystem {
     w.x = w.px = bx;
     w.y = w.py = by;
     // It comes up out of the depths of the scene (or appears at the play, without depth roaming).
-    w.z = w.pz = -WISP_DEPTH * this.settings.depth * 0.6;
+    w.z = w.pz = -WISP.depth * this.settings.depth * 0.6;
     w.vx = w.vy = w.vz = 0;
     w.age = 0;
     w.life = this.settings.life * this.rng.range(0.8, 1.2);
@@ -565,7 +544,7 @@ export class WispSystem implements HazardSystem {
     if (w.dissolving) return;
     w.dissolving = true;
     // Dissolving from wherever it has got to, even part-way through materialising.
-    w.age = WISP_MATERIALISE + w.life + (1 - w.presence) * WISP_DISSOLVE * 0.5;
+    w.age = WISP.materialise + w.life + (1 - w.presence) * WISP.dissolve * 0.5;
     this.events.emit('wispDissolve', { x: w.x, y: w.y, volume: this.settings.volume });
   }
 

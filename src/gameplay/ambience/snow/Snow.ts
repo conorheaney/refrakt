@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { GRID, PADDLE } from '../../config';
 import type { World } from '../../World';
-import { PADDLE_HALF_D } from '../../entities/EntityViews';
+import { PADDLE_HALF_D } from '../../entities/paddlePose';
 import {
   between,
   envelope,
   FRONT_FADE,
   PATH_GLSL,
-  particleDepth,
   Ambience,
+  BAND,
   type AmbienceContext,
   type AmbienceFrame,
 } from '../Ambience';
 import winterStorm from './sfx/winter-storm.mp3';
+import { DriftSpecks } from '../DriftSpecks';
 import { SNOW } from './snowInfo';
 
 /** Flakes fall both in front of the bricks (larger and softer, being nearer) and behind them (see particleDepth). */
@@ -26,7 +27,6 @@ const BOTTOM = -16;
  */
 const FLAKES_PER_UNIT = 44;
 const MAX_FLAKES = 2400;
-const BAND = 3;
 /** Fall speed in world units per second (each flake varies; bigger, nearer flakes fall a little faster). */
 const FALL = 1.6;
 /** Flake diameter in world units, before per-flake variation. */
@@ -145,12 +145,7 @@ export class Snow extends Ambience {
   static readonly info = SNOW;
   static readonly samples = { winterStorm };
 
-  private readonly points: THREE.Points;
-  private readonly geometry = new THREE.BufferGeometry();
-  private readonly starts = new Float32Array(MAX_FLAKES * 3);
-  private readonly band = new Float32Array(MAX_FLAKES * 2);
-  private readonly startAttr = new THREE.BufferAttribute(this.starts, 3);
-  private readonly bandAttr = new THREE.BufferAttribute(this.band, 2);
+  private readonly specks = new DriftSpecks(MAX_FLAKES, Z_MIN, Z_MAX);
   private readonly uniforms = {
     ...this.pathUniforms,
     uTime: { value: 0 },
@@ -186,14 +181,11 @@ export class Snow extends Ambience {
     const phase = new Float32Array(MAX_FLAKES);
     const seed = new Float32Array(MAX_FLAKES);
     for (let i = 0; i < MAX_FLAKES; i++) {
-      this.starts[i * 3 + 2] = particleDepth(Z_MIN, Z_MAX);
       rand[i] = Math.random();
       phase[i] = Math.random() * Math.PI * 2;
       seed[i] = Math.random();
     }
-    const geometry = this.geometry;
-    geometry.setAttribute('position', this.startAttr);
-    geometry.setAttribute('aBand', this.bandAttr);
+    const { geometry } = this.specks;
     geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
     geometry.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
     geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
@@ -204,11 +196,7 @@ export class Snow extends Ambience {
       transparent: true,
       depthWrite: false,
     });
-    this.points = new THREE.Points(geometry, material);
-    // Flakes are placed in the vertex shader, so the geometry's bounds say nothing about what is on screen.
-    this.points.frustumCulled = false;
-    this.points.renderOrder = 10;
-    this.group.add(this.points);
+    this.group.add(this.specks.points(material));
   }
 
   /** How strong the wind is gusting right now, 0 (calm) to 1. */
@@ -218,33 +206,17 @@ export class Snow extends Ambience {
 
   /** How many flakes are falling (more for wider paths). */
   get flakes(): number {
-    return this.geometry.drawRange.count;
+    return this.specks.count;
   }
 
   /** Where flake `i` leaves its path, and the band (left, width) it blows about in. */
   flake(i: number): { x: number; y: number; left: number; width: number } {
-    return { x: this.starts[i * 3], y: this.starts[i * 3 + 1], left: this.band[i * 2], width: this.band[i * 2 + 1] };
+    return this.specks.at(i);
   }
 
   protected onStart(fresh: boolean): void {
     // Each flake starts somewhere along the paths and blows about within its path's band.
-    let width = 0;
-    for (let p = 0; p < this.pathCount; p++) {
-      const [left, right] = this.pathSpan(p);
-      width += right - left + 2 * BAND;
-    }
-    const count = Math.min(MAX_FLAKES, Math.round(width * FLAKES_PER_UNIT));
-    for (let i = 0; i < count; i++) {
-      const at = this.pointOnPaths();
-      const [left, right] = this.pathSpan(at.path);
-      this.starts[i * 3] = at.x;
-      this.starts[i * 3 + 1] = at.y;
-      this.band[i * 2] = left - BAND;
-      this.band[i * 2 + 1] = right - left + 2 * BAND;
-    }
-    this.geometry.setDrawRange(0, count);
-    this.startAttr.needsUpdate = true;
-    this.bandAttr.needsUpdate = true;
+    this.scatter(this.specks, FLAKES_PER_UNIT);
     if (fresh) {
       this.drift = 0;
       this.untilCreak = between(...CREAK_FIRST);

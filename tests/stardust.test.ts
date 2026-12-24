@@ -86,6 +86,8 @@ it('has a breeze in the calm; the wind picks up as the aurora appears, both surg
   expect(ambience.wind).toBe(1);
   expect(heard()).toBeGreaterThan(wind * 1.5);
   expect(ambience.auroraLight).toBeGreaterThan(light * 1.5);
+  run(7);
+  ambience.exit();
   run(16, true, () => expect(heard()).toBeGreaterThanOrEqual(breeze));
   expect([heard(), ambience.wind, ambience.auroraLight]).toEqual([breeze, 0, 0]);
 });
@@ -96,7 +98,9 @@ it('never shakes the camera or flashes the sky', () => {
   ambience.warning(5);
   run(5);
   ambience.action(9);
-  run(12, true, () => expect(scene.backgroundIntensity).toBe(1));
+  run(9);
+  ambience.exit();
+  run(5, true, () => expect(scene.backgroundIntensity).toBe(1));
   expect(shakes).toEqual([]);
 });
 
@@ -113,7 +117,11 @@ it('blows hard until its exit: a paused game hushes it, but does not run it down
   expect(heard()).toBe(0);
   run(1);
   expect(heard()).toBe(level);
-  run(18);
+  // However long the cycle waits (a lost life, with the ball on the paddle), it blows until the exit.
+  run(40);
+  expect([ambience.wind, heard()]).toEqual([1, level]);
+  ambience.exit();
+  run(10);
   expect(ambience.wind).toBe(0);
   expect(ambience.auroraLight).toBe(0);
   expect(heard()).toBeLessThan(level / 2);
@@ -127,10 +135,13 @@ it('blows a solar wind on each action, with silent meteors, then falls calm', ()
   ambience.action(6);
   let peak = 0;
   let meteors = 0;
-  run(14, true, () => {
+  const watch = () => {
     peak = Math.max(peak, ambience.wind);
     meteors = Math.max(meteors, ambience.meteorCount);
-  });
+  };
+  run(6, true, watch);
+  ambience.exit();
+  run(8, true, watch);
   expect(peak).toBe(1);
   expect(meteors).toBeGreaterThan(0);
   // The meteors pass in silence: only the wind is heard.

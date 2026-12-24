@@ -12,7 +12,8 @@ import { KrakenSystem, type TentacleState } from '../src/gameplay/hazards/kraken
 import { KrakenSound } from '../src/gameplay/hazards/kraken/KrakenSound';
 import { TentacleMesh } from '../src/gameplay/hazards/kraken/TentacleMesh';
 import { HINT_GRABS, WrenchHint } from '../src/gameplay/hazards/kraken/WrenchHint';
-import { validateHazards, type CueResponses } from '../src/gameplay/hazards/hazards';
+import { validateHazards } from '../src/gameplay/hazards/hazards';
+import type { CueResponses } from '../src/gameplay/hazards/hazardCues';
 import type { Ball } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { FakeAudio } from './support/fakeAudio';
@@ -44,7 +45,7 @@ function setup(def: Partial<KrakenSettings> = {}, cues: CueResponses = CUES, see
     events.on(name, () => heard.push(name.slice(6)));
   const paddle = { ...new World(SHIPPED_CAMPAIGN).paddle, y: PADDLE.y, x: 0, vx: 0, steer: 0 };
   const sys = new KrakenSystem(new Random(seed), events);
-  sys.cues = cues;
+  sys.cues.load(cues);
   sys.load([{ kind: 'kraken', ...def }], difficulty, ARENA);
   const run = (seconds: number, balls: Ball[] = [], live = true, each: () => void = () => {}) => {
     for (let t = 0; t < seconds; t += DT) {

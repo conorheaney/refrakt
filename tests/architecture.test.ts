@@ -96,23 +96,37 @@ describe('source layout', () => {
   });
 
   /**
-   * The app layer gathers everything, so one file there keeps absorbing whatever is new (UI.ts reached 1,386 lines
-   * before review 005 split it). Past APP_LINE_BUDGET a file wants splitting; those already over may stay at most as
-   * long as they are, and must leave the list once under.
+   * Files that gather things keep absorbing whatever is new (UI.ts reached 1,386 lines before review 005 split it,
+   * EntityViews.ts 1,198 before 006). Past LINE_BUDGET a file wants splitting; those already over (long, but each one
+   * thing) may stay at most as long as they are, and must leave the list once under.
    */
-  const APP_LINE_BUDGET = 800;
-  const OVER_BUDGET: Record<string, number> = {};
-  const linesOf = (file: string): number => SOURCES[file].split('\n').length - (SOURCES[file].endsWith('\n') ? 1 : 0);
+  const LINE_BUDGET = 800;
+  const OVER_BUDGET: Record<string, number> = {
+    'gameplay/ambience/dust/Dust.ts': 940,
+    'gameplay/ambience/fog/Fog.ts': 836,
+    'gameplay/hazards/scarabs/scarabs.ts': 1217,
+    'gameplay/hazards/wisps/WispView.ts': 975,
+  };
+  // The editor's own files are held to it too, as 'editor/PathTool.ts'.
+  const TEXTS: Record<string, string> = {
+    ...SOURCES,
+    ...Object.fromEntries(
+      Object.entries(import.meta.glob('../editor/src/**/*.ts', { query: '?raw', import: 'default', eager: true })).map(
+        ([file, text]) => [`editor/${file.slice('../editor/src/'.length)}`, text],
+      ),
+    ),
+  };
+  const linesOf = (file: string): number => TEXTS[file].trimEnd().split('\n').length;
 
-  it(`keeps app files within ${APP_LINE_BUDGET} lines`, () => {
-    const over = files
-      .filter((f) => layerOf(f) === 'app' && linesOf(f) > (OVER_BUDGET[f] ?? APP_LINE_BUDGET))
-      .map((f) => `${f}: ${linesOf(f)} lines (allowed ${OVER_BUDGET[f] ?? APP_LINE_BUDGET})`);
+  it(`keeps files within ${LINE_BUDGET} lines`, () => {
+    const over = Object.keys(TEXTS)
+      .filter((f) => linesOf(f) > (OVER_BUDGET[f] ?? LINE_BUDGET))
+      .map((f) => `${f}: ${linesOf(f)} lines (allowed ${OVER_BUDGET[f] ?? LINE_BUDGET})`);
     expect(over).toEqual([]);
   });
 
   it('only lists files that are still over the budget', () => {
-    const stale = Object.keys(OVER_BUDGET).filter((f) => !(f in SOURCES) || linesOf(f) <= APP_LINE_BUDGET);
+    const stale = Object.keys(OVER_BUDGET).filter((f) => !(f in TEXTS) || linesOf(f) <= LINE_BUDGET);
     expect(stale).toEqual([]);
   });
 });

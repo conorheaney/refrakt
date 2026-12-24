@@ -2,7 +2,8 @@ import type { MusicTrackId } from './musicTracks';
 import type { BackdropAccent } from './backdropAccents';
 import type { WorldLighting } from './worldLighting';
 import type { BallArea, PolygonArea } from '../gameplay/arena/playAreas';
-import type { HazardCues, HazardDef } from '../gameplay/hazards/hazards';
+import type { HazardCues } from '../gameplay/hazards/hazardCues';
+import type { HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
 import { parseLevel, type LevelCell, type LevelDef } from './levels';
 import { levelNumber, STAGES_PER_WORLD, type WorldDef } from './worlds';
@@ -13,15 +14,8 @@ export interface WorldAreas {
   readonly paddle: PolygonArea;
 }
 
-/** One world of a campaign: its definition, its ten levels and everything authored alongside them. */
-export interface WorldEntry {
-  readonly def: WorldDef;
-  /** Exactly STAGES_PER_WORLD levels. */
-  readonly levels: readonly LevelDef[];
-  /** `levels` parsed into brick cells (parseLevel), once, when the entry is made. */
-  readonly cells: readonly (readonly LevelCell[])[];
-  /** Drawn ball and paddle areas (gameplay/arena/playAreas.ts). Every playable world has both. */
-  readonly playAreas: WorldAreas;
+/** What a world may have besides its levels and areas. */
+export interface WorldExtras {
   /** Enemies active in every level of this world (gameplay/hazards/hazards.ts). */
   readonly hazards?: readonly HazardDef[];
   /** Hazards set off by something else in the game (an ambience pulse) instead of their own timer. */
@@ -36,13 +30,15 @@ export interface WorldEntry {
   readonly accents?: readonly BackdropAccent[];
 }
 
-export interface WorldExtras {
-  readonly hazards?: readonly HazardDef[];
-  readonly hazardCues?: HazardCues;
-  readonly background?: string;
-  readonly ambience?: AmbienceSettings;
-  readonly lighting?: WorldLighting;
-  readonly accents?: readonly BackdropAccent[];
+/** One world of a campaign: its definition, its ten levels and everything authored alongside them. */
+export interface WorldEntry extends WorldExtras {
+  readonly def: WorldDef;
+  /** Exactly STAGES_PER_WORLD levels. */
+  readonly levels: readonly LevelDef[];
+  /** `levels` parsed into brick cells (parseLevel), once, when the entry is made. */
+  readonly cells: readonly (readonly LevelCell[])[];
+  /** Drawn ball and paddle areas (gameplay/arena/playAreas.ts). Every playable world has both. */
+  readonly playAreas: WorldAreas;
 }
 
 /**
@@ -143,25 +139,5 @@ export class Campaign {
     if (!Number.isInteger(index) || index < 0 || index >= this.worlds.length)
       throw new Error(`No world slot ${index}.`);
     return new Campaign(this.worlds.map((world, i) => (i === index ? entry : world)));
-  }
-
-  /** This campaign with world `index`'s areas and extras (hazards, background, ambience) replaced. */
-  withWorldPartsAt(index: number, parts: { playAreas?: WorldAreas } & WorldExtras): Campaign {
-    const world = this.worlds[index];
-    if (!world) throw new Error(`No world slot ${index}.`);
-    const hazards = 'hazards' in parts ? parts.hazards : world.hazards;
-    const background = 'background' in parts ? parts.background : world.background;
-    const ambience = 'ambience' in parts ? parts.ambience : world.ambience;
-    const hazardCues = 'hazardCues' in parts ? parts.hazardCues : world.hazardCues;
-    return this.withWorldAt(index, {
-      def: world.def,
-      levels: world.levels,
-      cells: world.cells,
-      playAreas: parts.playAreas ?? world.playAreas,
-      ...(hazards ? { hazards } : {}),
-      ...(background ? { background } : {}),
-      ...(ambience ? { ambience } : {}),
-      ...(hazardCues ? { hazardCues } : {}),
-    });
   }
 }

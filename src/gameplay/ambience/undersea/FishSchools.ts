@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from '../../../engine/render/uploads';
 import type { ArenaBounds } from '../../arena/boundary';
 import { CAMERA_HOME } from '../../CameraRig';
 import { between } from '../Ambience';
@@ -253,6 +254,25 @@ void main() {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Turns `want` (where fish `f` means to go) away from any of `fish` too close to it. */
+function keepClear(f: Fish, fish: readonly Fish[], want: THREE.Vector3): void {
+  const room = f.size * 1.15;
+  const { x, y, z } = f.at;
+  for (const o of fish) {
+    if (o === f) continue;
+    // Most are out of reach along the school's length: those cost no more than this.
+    const dx = x - o.at.x;
+    if (dx >= room || dx <= -room) continue;
+    const dy = (y - o.at.y) * 1.7;
+    const dz = z - o.at.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d >= room || d < 1e-4) continue;
+    const push = ((room - d) / d) * 3;
+    want.y += dy * push;
+    want.z += dz * push;
+  }
+}
+
 /**
  * The fish of the undersea ambience: every so often a school swims across far behind the bricks, in and out of the
  * murk at the painted frame's sides. Every fish is its own: it keeps its place loosely in the school, gives its
@@ -282,6 +302,8 @@ export class FishSchools {
   private readonly side = new THREE.Vector3();
   private readonly top = new THREE.Vector3();
   private time = 0;
+  /** The fish drawn have changed places, so their colours are to be written again. */
+  private repaint = false;
 
   constructor() {
     const geometry = fishGeometry();
@@ -341,6 +363,7 @@ export class FishSchools {
       const k = (CAMERA_HOME.z - s.centre.z) / CAMERA_HOME.z;
       if (s.centre.x + s.span < bounds.left * k || s.centre.x - s.span > bounds.right * k) {
         this.schools.splice(i, 1);
+        this.repaint = true;
         continue;
       }
       for (const f of s.fish) {
@@ -349,9 +372,28 @@ export class FishSchools {
       }
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.swim.needsUpdate = true;
-    for (const { attribute } of this.colours) attribute.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, n);
+    uploadFirst(this.swim, n);
+    if (this.repaint) this.paint();
+  }
+
+  /** Every fish's colours, in the order they are drawn (`update`): they change only as a school comes or goes. */
+  private paint(): void {
+    this.repaint = false;
+    let n = 0;
+    for (let i = this.schools.length - 1; i >= 0; i--) {
+      const { kind, fish } = this.schools[i];
+      for (const f of fish) {
+        // No two quite the same shade.
+        const shade = 0.85 + 0.3 * ((f.seed * 7.7) % 1);
+        for (const { part, attribute } of this.colours) {
+          const [r, g, b] = kind[part];
+          attribute.setXYZ(n, r * shade, g * shade, b * shade);
+        }
+        n++;
+      }
+    }
+    for (const { attribute } of this.colours) uploadFirst(attribute, n);
   }
 
   /** The school's middle winds along, up and down and nearer and further. */
@@ -384,18 +426,7 @@ export class FishSchools {
     // As fast as the school, and never backwards: one ahead of its place waits for it.
     want.x += s.dir * s.speed;
     if (want.x * s.dir < 0.35 * s.speed) want.x = 0.35 * s.speed * s.dir;
-    const room = f.size * 1.15;
-    for (const o of s.fish) {
-      if (o === f) continue;
-      const dx = f.at.x - o.at.x;
-      const dy = (f.at.y - o.at.y) * 1.7;
-      const dz = f.at.z - o.at.z;
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (d >= room || d < 1e-4) continue;
-      const push = ((room - d) / d) * 3;
-      want.y += dy * push;
-      want.z += dz * push;
-    }
+    keepClear(f, s.fish, want);
     if (ball) {
       // The ball passes in front of them: where it shows at their depth.
       const k = (CAMERA_HOME.z - f.at.z) / CAMERA_HOME.z;
@@ -441,12 +472,6 @@ export class FishSchools {
     matrix.multiply(this.scale.makeScale(f.size, f.size * kind.deep, f.size));
     this.mesh.setMatrixAt(i, matrix);
     this.swim.setXYZW(i, f.phase, f.effort, (f.seed / (Math.PI * 2)) % 1, kind.bands);
-    // No two quite the same shade.
-    const shade = 0.85 + 0.3 * ((f.seed * 7.7) % 1);
-    for (const { part, attribute } of this.colours) {
-      const c = kind[part];
-      attribute.setXYZ(i, c[0] * shade, c[1] * shade, c[2] * shade);
-    }
   }
 
   /** A school comes in from one side. */

@@ -7,8 +7,8 @@ export const STARDUST_COLOR = '#c8d4ff';
 export const STARDUST_SPREAD = 8;
 
 /**
- * The solar wind (seconds): it picks up quickly, over `rise`, from the cycle's action (wormholes wait for it: their `after`), holds until its exit, then dies away over
- * `fall`.
+ * The solar wind (seconds): it picks up quickly, over `rise`, from the cycle's action (wormholes wait for it: their
+ * `after`), holds until its exit, then dies away over `fall`.
  */
 export const SOLAR_WIND = {
   rise: 1.2,

@@ -1,3 +1,5 @@
+import { el } from './dom';
+import { round } from './round';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { SettingValue } from '../../src/engine/core/settings';
 import type { Point } from '../../src/gameplay/arena/playAreas';
@@ -17,8 +19,6 @@ import { svg } from './PathTool';
 import type { EditorScene } from './Scene';
 import { settingControl, type SettingControl } from './settingControls';
 
-const el = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
-const round = (n: number): number => Math.round(n * 100) / 100;
 /** Arrow-key nudge (world units; Shift: ten times). */
 const NUDGE = 0.1;
 
@@ -35,7 +35,7 @@ export class LightingEditor {
   private working: WorldLighting | undefined | null = null;
   private drag: { index: number; from: Point; start: Point; moved: boolean } | null = null;
   private readonly root = document.getElementById('areas') as unknown as SVGSVGElement;
-  private readonly layer = document.getElementById('light-layer')!;
+  private readonly layer = el('light-layer');
   private readonly studio: SettingControl[];
   private readonly look: SettingControl[];
 

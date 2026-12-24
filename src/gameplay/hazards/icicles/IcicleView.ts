@@ -1,5 +1,6 @@
+import { ICICLE } from './icicleInfo';
 import * as THREE from 'three';
-import { ICICLE } from '../../config';
+
 import type { Icicle } from './icicles';
 import type { World } from '../../World';
 import { smooth01 } from '../../../engine/core/math';

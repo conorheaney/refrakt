@@ -33,6 +33,19 @@ function createBeamTexture(): THREE.DataTexture {
   return tex;
 }
 
+/** How one ray looks and lasts (LightRays.add). */
+export interface RayLook {
+  readonly length: number;
+  readonly width: number;
+  readonly color: THREE.Color;
+  /** Seconds it lasts. */
+  readonly life: number;
+  /** How fast it turns, radians a second. */
+  readonly spin?: number;
+  /** Seconds before it sets out. */
+  readonly delay?: number;
+}
+
 /** What every LightRays draws with: a unit beam pivoting at its root, and its additive material. Made once. */
 let beam: { readonly geometry: THREE.PlaneGeometry; readonly material: THREE.MeshBasicMaterial } | null = null;
 function sharedBeam(): NonNullable<typeof beam> {
@@ -123,18 +136,8 @@ export class LightRays {
     scene.add(this.mesh);
   }
 
-  /** Sends out a ray from (x, y), `delay` seconds from now. */
-  add(
-    x: number,
-    y: number,
-    angle: number,
-    spin: number,
-    length: number,
-    width: number,
-    color: THREE.Color,
-    life: number,
-    delay: number,
-  ): void {
+  /** Sends out a ray from (x, y). */
+  add(x: number, y: number, angle: number, look: RayLook): void {
     let r: Ray;
     if (this.count < this.capacity) r = this.rays[this.count++];
     else {
@@ -145,13 +148,13 @@ export class LightRays {
     r.x = x;
     r.y = y;
     r.angle = angle;
-    r.spin = spin;
-    r.length = length;
-    r.width = width;
-    r.color.copy(color);
+    r.spin = look.spin ?? 0;
+    r.length = look.length;
+    r.width = look.width;
+    r.color.copy(look.color);
     r.age = 0;
-    r.life = life;
-    r.delay = delay;
+    r.life = look.life;
+    r.delay = look.delay ?? 0;
     r.born = this.born++;
   }
 

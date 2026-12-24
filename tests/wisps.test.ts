@@ -6,41 +6,17 @@ import { BALL, PADDLE, SIM } from '../src/gameplay/config';
 import type { GameEvents } from '../src/gameplay/events';
 import { validateHazards, type HazardDef } from '../src/gameplay/hazards/hazards';
 import { WispSystem } from '../src/gameplay/hazards/wisps/wisps';
-import {
-  MAX_WISPS,
-  WISP_DEFAULTS,
-  WISP_DISSOLVE,
-  WISP_FIRST_DELAY,
-  WISP_MATERIALISE,
-} from '../src/gameplay/hazards/wisps/wispInfo';
-import type { Ball, Paddle } from '../src/gameplay/types';
+import { MAX_WISPS, WISP_DEFAULTS, WISP } from '../src/gameplay/hazards/wisps/wispInfo';
+import type { Ball } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { AudioDirector } from '../src/app/audio/AudioDirector';
 import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { classicCampaign, SHIPPED_CAMPAIGN } from './support/worlds';
 import { FakeAudio } from './support/fakeAudio';
+import { testPaddle } from './support/paddle';
 
 const ARENA = { left: -14, right: 14, top: 10.4, bottom: -10.7 };
 const DT = SIM.step;
-
-function paddle(): Paddle {
-  return {
-    x: 0,
-    px: 0,
-    y: PADDLE.y,
-    width: PADDLE.width,
-    vx: 0,
-    shove: 0,
-    tilt: 0,
-    slide: 0,
-    lean: 0,
-    held: false,
-    heldX: 0,
-    heldGive: 0,
-    steer: 0,
-    hitTime: -10,
-  };
-}
 
 function ball(x: number, y: number, dx: number, dy: number): Ball {
   const len = Math.hypot(dx, dy);
@@ -62,7 +38,7 @@ function setup(def: Partial<typeof WISP_DEFAULTS> = {}, difficulty = 0) {
 }
 
 /** Moves a ball along its direction at `speed`, as BallPhysics would in open space, applying the wisps. */
-function fly(sys: WispSystem, b: Ball, seconds: number, speed = 10, p = paddle()): void {
+function fly(sys: WispSystem, b: Ball, seconds: number, speed = 10, p = testPaddle()): void {
   for (let t = 0; t < seconds; t += DT) {
     b.x += b.dx * speed * DT;
     b.y += b.dy * speed * DT;
@@ -75,7 +51,7 @@ function stillWisp(sys: WispSystem, x: number, y: number): void {
   sys.setOverride({ speed: 0, depth: 0 });
   expect(sys.spawnOne(x, y)).toBe(true);
   const w = sys.items.find((item) => item.active)!;
-  w.age = WISP_MATERIALISE;
+  w.age = WISP.materialise;
   w.presence = 1;
 }
 
@@ -118,7 +94,7 @@ describe('wisp settings', () => {
     const sys = new WispSystem(new Random(1), new EventBus<GameEvents>());
     sys.load([{ kind: 'snake', x: -10, y: 0, reach: 4 } as HazardDef], 0, ARENA);
     expect(sys.enabled).toBe(false);
-    for (let t = 0; t < 120; t += DT) sys.update(DT, paddle(), [], true);
+    for (let t = 0; t < 120; t += DT) sys.update(DT, testPaddle(), [], true);
     expect(sys.activeCount).toBe(0);
   });
 });
@@ -126,7 +102,7 @@ describe('wisp settings', () => {
 describe('wisp waves', () => {
   it('come on their own timer, one to three at a time, inside the ball area and above the safe zone', () => {
     const { sys, log } = setup();
-    const p = paddle();
+    const p = testPaddle();
     let most = 0;
     const lowest = p.y + PADDLE.halfH + WISP_DEFAULTS.safeZone;
     for (let t = 0; t < 300; t += DT) {
@@ -149,7 +125,7 @@ describe('wisp waves', () => {
 
   it('wait for play: no wave comes while the ball is not live', () => {
     const { sys } = setup();
-    for (let t = 0; t < 120; t += DT) sys.update(DT, paddle(), [], false);
+    for (let t = 0; t < 120; t += DT) sys.update(DT, testPaddle(), [], false);
     expect(sys.activeCount).toBe(0);
   });
 
@@ -160,44 +136,44 @@ describe('wisp waves', () => {
     const life = w.life;
     expect(w.presence).toBe(0);
     let t = 0;
-    for (; t < WISP_MATERIALISE; t += DT) sys.update(DT, paddle(), [], false);
+    for (; t < WISP.materialise; t += DT) sys.update(DT, testPaddle(), [], false);
     expect(w.presence).toBeCloseTo(1, 2);
-    for (; t < WISP_MATERIALISE + life - 0.1; t += DT) sys.update(DT, paddle(), [], false);
+    for (; t < WISP.materialise + life - 0.1; t += DT) sys.update(DT, testPaddle(), [], false);
     expect(w.dissolving).toBe(false);
-    for (; t < WISP_MATERIALISE + life + WISP_DISSOLVE + 0.1; t += DT) sys.update(DT, paddle(), [], false);
+    for (; t < WISP.materialise + life + WISP.dissolve + 0.1; t += DT) sys.update(DT, testPaddle(), [], false);
     expect(w.active).toBe(false);
     expect(log.dissolve).toBe(1);
   });
 
   it('only come with their cue when the world cues them, and stay out until a cue dissolves them', () => {
     const { sys } = setup();
-    sys.cues = { action: 'appear', exit: 'dissolve' };
-    for (let t = 0; t < 120; t += DT) sys.update(DT, paddle(), [], true);
+    sys.cues.load({ action: 'appear', exit: 'dissolve' });
+    for (let t = 0; t < 120; t += DT) sys.update(DT, testPaddle(), [], true);
     expect(sys.activeCount).toBe(0);
     sys.respond('appear');
     const wave = sys.activeCount;
     expect(wave).toBeGreaterThan(0);
     // Far past their lifetime, they are still out: the exit cue sends them away.
-    for (let t = 0; t < 60; t += DT) sys.update(DT, paddle(), [], true);
+    for (let t = 0; t < 60; t += DT) sys.update(DT, testPaddle(), [], true);
     expect(sys.activeCount).toBe(wave);
     sys.respond('dissolve');
-    for (let t = 0; t < 4; t += DT) sys.update(DT, paddle(), [], true);
+    for (let t = 0; t < 4; t += DT) sys.update(DT, testPaddle(), [], true);
     expect(sys.activeCount).toBe(0);
   });
 
   it('keep their lifetime when nothing dissolves them on a cue', () => {
     const { sys } = setup();
-    sys.cues = { action: 'appear' };
+    sys.cues.load({ action: 'appear' });
     sys.respond('appear');
     expect(sys.activeCount).toBeGreaterThan(0);
-    for (let t = 0; t < 60; t += DT) sys.update(DT, paddle(), [], true);
+    for (let t = 0; t < 60; t += DT) sys.update(DT, testPaddle(), [], true);
     expect(sys.activeCount).toBe(0);
   });
 
   it('come in larger waves and more often on a world’s later levels', () => {
     const count = (difficulty: number) => {
       const { sys, log } = setup({}, difficulty);
-      for (let t = 0; t < 600; t += DT) sys.update(DT, paddle(), [], true);
+      for (let t = 0; t < 600; t += DT) sys.update(DT, testPaddle(), [], true);
       return log.arrive;
     };
     expect(count(1)).toBeGreaterThan(count(0));
@@ -221,7 +197,7 @@ describe('wisp pull', () => {
     for (let t = 0; t < 0.5; t += DT) {
       b.x += b.dx * 10 * DT;
       b.y += b.dy * 10 * DT;
-      sys.update(DT, paddle(), [b], true);
+      sys.update(DT, testPaddle(), [b], true);
       expect(Math.hypot(b.dx, b.dy)).toBeCloseTo(1, 9);
     }
     // The wisp is above the ball's line, so it turned anticlockwise (upwards), towards it.
@@ -242,7 +218,7 @@ describe('wisp pull', () => {
     for (let t = 0; t < 6; t += DT) {
       b.x += b.dx * 10 * DT;
       b.y += b.dy * 10 * DT;
-      sys.update(DT, paddle(), [b], true);
+      sys.update(DT, testPaddle(), [b], true);
       const a = Math.atan2(b.dy, b.dx);
       turned += Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last)));
       last = a;
@@ -262,7 +238,7 @@ describe('wisp pull', () => {
     for (let t = 0; t < 1; t += DT) {
       b.x += b.dx * 10 * DT;
       b.y += b.dy * 10 * DT;
-      sys.update(DT, paddle(), [b], true);
+      sys.update(DT, testPaddle(), [b], true);
       const a = Math.atan2(b.dy, b.dx);
       expect(Math.abs(a - last)).toBeLessThanOrEqual(2 * DT + 1e-9);
       last = a;
@@ -273,7 +249,7 @@ describe('wisp pull', () => {
     const { sys } = setup();
     stillWisp(sys, 0, 0);
     const far = ball(-12, 8, 1, 0.3);
-    const p = paddle();
+    const p = testPaddle();
     const low = ball(0, p.y + PADDLE.halfH + WISP_DEFAULTS.safeZone - 0.5, 1, 0.3);
     const held = { ...ball(0.5, 0.5, 0, 1), stuck: true };
     const dirs = [far, low, held].map((b) => [b.dx, b.dy]);
@@ -295,7 +271,7 @@ describe('wisp pull', () => {
   it('leaves the paddle alone', () => {
     const { sys } = setup();
     stillWisp(sys, 0, -2);
-    const p = paddle();
+    const p = testPaddle();
     const before = { ...p };
     fly(sys, ball(-4, -3, 1, 0.3), 2, 10, p);
     expect(p).toEqual(before);
@@ -311,7 +287,7 @@ describe('wisp pull', () => {
         x.x += x.dx * 10 * DT;
         x.y += x.dy * 10 * DT;
       }
-      sys.update(DT, paddle(), [a, b], true);
+      sys.update(DT, testPaddle(), [a, b], true);
     }
     expect(a.dy).toBeGreaterThan(0.1 / Math.hypot(1, 0.1));
     expect(b.dy).toBeGreaterThan(0.1 / Math.hypot(1, 0.1));
@@ -382,7 +358,7 @@ describe('wisps in the game', () => {
       waveTimes.push(world.time);
     });
     world.newGame(21, index * 10);
-    expect(world.wisps.cues).toEqual({ action: 'appear', exit: 'dissolve' });
+    expect(world.wisps.cues.responses).toEqual({ action: 'appear', exit: 'dissolve' });
     for (let t = 0; t < 120; t += DT)
       world.step(DT, { targetX: world.balls.items.find((b) => b.active)?.x ?? 0, axis: 0, action: true });
     expect(pulses).toBeGreaterThan(0);
@@ -438,7 +414,7 @@ describe('wisps in the game', () => {
     expect(world.wisps.activeCount).toBe(0);
     world.loadLevel(11);
     expect(world.wisps.activeCount).toBe(0);
-    for (let t = 0; t < WISP_FIRST_DELAY; t += DT) world.step(DT, { targetX: null, axis: 0, action: true });
+    for (let t = 0; t < WISP.firstDelay; t += DT) world.step(DT, { targetX: null, axis: 0, action: true });
     expect(world.wisps.activeCount).toBe(0);
   });
 

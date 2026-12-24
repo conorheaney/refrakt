@@ -1,3 +1,5 @@
+import { el } from './dom';
+import { round } from './round';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import {
   ambienceOption,
@@ -19,8 +21,6 @@ import { defaultArea } from './defaultAreas';
 import { PathTool, type EditPath, type PathGroup, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
 
-const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const round = (n: number): number => Math.round(n * 100) / 100;
 const [MIN_POINTS, MAX_POINTS] = PATH_POINTS;
 
 /**

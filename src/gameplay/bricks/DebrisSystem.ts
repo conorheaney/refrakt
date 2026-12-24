@@ -3,6 +3,20 @@ import { uploadFirst } from '../../engine/render/uploads';
 import { createShardGeometry } from '../../engine/render/geometry';
 import { applySurfaceFx } from '../../engine/render/shaders';
 
+/** How a burst of shards is thrown (DebrisSystem.spawn). */
+export interface DebrisBurst {
+  readonly count: number;
+  readonly speed: number;
+  /** Half the size of the area they start from (a brick's face). */
+  readonly halfW: number;
+  readonly halfH: number;
+  /** Which way they are carried (the ball's travel, say), on top of flying apart. */
+  readonly pushX?: number;
+  readonly pushY?: number;
+  /** Each shard's size (1: a brick's chunk). */
+  readonly size: number;
+}
+
 /**
  * Pooled, instanced glass shards thrown off by shattered bricks. Shards are
  * flat irregular gems with per-instance non-uniform scale (so one geometry
@@ -54,22 +68,9 @@ export class DebrisSystem {
     this.mesh.count = 0;
   }
 
-  /**
-   * @param halfW,halfH area the shards start from (the brick face)
-   * @param pushX,pushY bias direction, e.g. the ball's travel direction
-   */
-  spawn(
-    x: number,
-    y: number,
-    color: THREE.Color,
-    count: number,
-    speed: number,
-    halfW = 0.9,
-    halfH = 0.5,
-    pushX = 0,
-    pushY = 0,
-    size = 1,
-  ): void {
+  /** Throws a burst of shards from around (x, y). */
+  spawn(x: number, y: number, color: THREE.Color, burst: DebrisBurst): void {
+    const { count, speed, halfW, halfH, pushX = 0, pushY = 0, size } = burst;
     for (let n = 0; n < count; n++) {
       // When full, recycle a random live slot instead of dropping the effect.
       const i = this.count < this.capacity ? this.count++ : Math.floor(Math.random() * this.capacity);

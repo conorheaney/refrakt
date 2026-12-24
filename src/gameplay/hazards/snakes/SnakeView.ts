@@ -1,9 +1,11 @@
 import { roundedPath } from '../../../engine/core/paths';
 import * as THREE from 'three';
-import { SNAKE } from '../../config';
-import { lerp, smoothstep } from '../../../engine/core/math';
+import { LateWork, type Slices } from '../../../engine/lateWork';
+import { pixelLayer, showPixels, unpaintedTexture } from '../../../engine/render/paintedTexture';
+
+import { clamp, lerp, smoothstep } from '../../../engine/core/math';
 import type { Snake } from './snakes';
-import { SNAKE_DEFAULTS, type SnakeSettings } from './snakeInfo';
+import { SNAKE, SNAKE_DEFAULTS, type SnakeSettings } from './snakeInfo';
 import type { World } from '../../World';
 
 // ------------------------------------------------------------------ skin texture
@@ -22,23 +24,20 @@ const rgb = (hex: string): number[] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
+interface SnakeSkin {
+  readonly map: THREE.Texture;
+  readonly bump: THREE.Texture;
+}
+
 /**
  * Tileable viper skin: u runs around the body (u = 0.25 is the back, which faces the camera; 0.75 is
  * the belly), v along it. Staggered domed scales with dark creases, flanks fading to a pale belly,
  * dark rimmed diamonds down the spine and blotches along the sides (by default a jungle viper's olive,
- * cream and yellow). Returns a colour map and a matching height map for bump shading.
+ * cream and yellow). Paints a colour map and a matching height map for bump shading.
  */
-function createSnakeSkin(colours: SkinColours): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const make = (): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData } => {
-    const canvas = document.createElement('canvas');
-    canvas.width = SKIN_W;
-    canvas.height = SKIN_H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('2D canvas context unavailable');
-    return { canvas, ctx, img: ctx.createImageData(SKIN_W, SKIN_H) };
-  };
-  const color = make();
-  const height = make();
+function* paintSnakeSkin(into: SnakeSkin, colours: SkinColours): Slices {
+  const color = pixelLayer(SKIN_W, SKIN_H);
+  const height = pixelLayer(SKIN_W, SKIN_H);
   const back = rgb(colours.backColor);
   const flank = rgb(colours.flankColor);
   const belly = rgb(colours.bellyColor);
@@ -51,6 +50,7 @@ function createSnakeSkin(colours: SkinColours): { map: THREE.CanvasTexture; bump
     c[2] = a[2] + (b[2] - a[2]) * t;
   };
   for (let py = 0; py < SKIN_H; py++) {
+    yield;
     const v = (py + 0.5) / SKIN_H;
     const gy = v * SCALE_ROWS;
     const row = Math.floor(gy);
@@ -104,15 +104,8 @@ function createSnakeSkin(colours: SkinColours): { map: THREE.CanvasTexture; bump
       height.img.data[o + 3] = 255;
     }
   }
-  const finish = (layer: ReturnType<typeof make>, srgb: boolean): THREE.CanvasTexture => {
-    layer.ctx.putImageData(layer.img, 0, 0);
-    const tex = new THREE.CanvasTexture(layer.canvas);
-    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
-    return tex;
-  };
-  return { map: finish(color, true), bump: finish(height, false) };
+  showPixels(into.map, color);
+  showPixels(into.bump, height);
 }
 
 // ------------------------------------------------------------------- one snake
@@ -266,7 +259,7 @@ class SnakeMesh {
       else this.eyeMaterial.color.set(settings.eyeColor).multiplyScalar(0.85);
     }
     const def = h.def;
-    const p = h.duration > 0 ? Math.min(1, Math.max(0, 1 - h.timer / h.duration)) : 1;
+    const p = h.duration > 0 ? clamp(1 - h.timer / h.duration, 0, 1) : 1;
     const warn = h.state === 'warn' ? p : 0;
 
     // Head position (interpolated), with a gentle idle bob and a quick shiver while it warns.
@@ -383,7 +376,7 @@ class SnakeMesh {
     let i = 1;
     while (i < rs.length - 1 && rs[i] < s) i++;
     const seg = rs[i] - rs[i - 1];
-    const k = seg > 1e-6 ? Math.min(1, Math.max(0, (s - rs[i - 1]) / seg)) : 1;
+    const k = seg > 1e-6 ? clamp((s - rs[i - 1]) / seg, 0, 1) : 1;
     this.chainX.push(lerp(this.restX[i - 1], this.restX[i], k));
     this.chainY.push(lerp(this.restY[i - 1], this.restY[i], k));
   }
@@ -590,8 +583,13 @@ export class SnakesView {
   private readonly meshes: SnakeMesh[] = [];
   private readonly layer = new THREE.Group();
   private readonly skin: THREE.MeshStandardMaterial;
-  /** The skin colours the textures were painted with. */
-  private skinOf: string;
+  private readonly painting: SnakeSkin = {
+    map: unpaintedTexture({ srgb: true, anisotropy: 4, repeatV: true }),
+    bump: unpaintedTexture({ srgb: false, anisotropy: 4, repeatV: true }),
+  };
+  readonly late = new LateWork(() => paintSnakeSkin(this.painting, SNAKE_DEFAULTS));
+  /** The colours the skin is (or is being) painted in. */
+  private skinOf = skinKey(SNAKE_DEFAULTS);
   private readonly mouth = new THREE.MeshStandardMaterial({ color: 0xb8475e, roughness: 0.55 });
   private readonly fang = new THREE.MeshStandardMaterial({ color: 0xf4efe0, roughness: 0.3 });
   private readonly tongue = new THREE.MeshStandardMaterial({ color: 0xc0182c, roughness: 0.4, emissive: 0x400008 });
@@ -610,11 +608,9 @@ export class SnakesView {
     depthClear.onBeforeRender = (renderer) => renderer.clearDepth();
     this.layer.add(depthClear);
     scene.add(this.layer);
-    const { map, bump } = createSnakeSkin(SNAKE_DEFAULTS);
-    this.skinOf = skinKey(SNAKE_DEFAULTS);
     this.skin = new THREE.MeshStandardMaterial({
-      map,
-      bumpMap: bump,
+      map: this.painting.map,
+      bumpMap: this.painting.bump,
       bumpScale: 3,
       roughness: 0.48,
       metalness: 0.05,
@@ -639,15 +635,12 @@ export class SnakesView {
     const items = world.snakes.items;
     const settings = world.snakes.settings;
     const key = skinKey(settings);
-    if (key !== this.skinOf) {
+    if (items.length && key !== this.skinOf) {
       // A world with its own colours: repaint the skin.
       this.skinOf = key;
-      this.skin.map?.dispose();
-      this.skin.bumpMap?.dispose();
-      const { map, bump } = createSnakeSkin(settings);
-      this.skin.map = map;
-      this.skin.bumpMap = bump;
+      this.late.restart(() => paintSnakeSkin(this.painting, settings));
     }
+    if (items.length) this.late.finish();
     while (this.meshes.length < items.length) this.addMesh();
     for (let i = 0; i < this.meshes.length; i++) {
       const mesh = this.meshes[i];

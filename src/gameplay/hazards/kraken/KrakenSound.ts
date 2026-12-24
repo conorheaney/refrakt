@@ -1,3 +1,4 @@
+import { clamp } from '../../../engine/core/math';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { GameEvents } from '../../events';
 import type { HazardSound, SoundKit } from '../hazardSounds';
@@ -43,7 +44,7 @@ export class KrakenSound implements HazardSound {
       if (v <= 0 || !kit.gate('krakenBoil', 0.1)) return;
       const pan = kit.pan(x);
       // Faster for a shorter warning, so it always swells to the burst.
-      const rate = Math.min(1.6, Math.max(0.8, BOIL_SWELL / time));
+      const rate = clamp(BOIL_SWELL / time, 0.8, 1.6);
       if (audio.sample('krakenBoil', { vol: 0.8 * v, pan, rate })) return;
       audio.noise({ dur: time, vol: 0.2 * v, filterType: 'bandpass', filter: 300, endFilter: 900, pan });
     });

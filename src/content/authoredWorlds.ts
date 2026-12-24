@@ -15,12 +15,11 @@ import {
   hazardOf,
   isPlaceless,
   isWorldHazard,
-  validateHazardCues,
   validateHazards,
-  type HazardCues,
   type HazardDef,
   type WorldHazard,
 } from '../gameplay/hazards/hazards';
+import { validateHazardCues, type HazardCues } from '../gameplay/hazards/hazardCues';
 import { parseLevel, type LevelDef } from './levels';
 import { isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
@@ -242,19 +241,6 @@ export function readLibrary(storage: Pick<Storage, 'getItem'>): LibraryResult {
     }
   }
   return { worlds, warnings };
-}
-
-export function saveWorld(storage: Pick<Storage, 'getItem' | 'setItem'>, value: AuthoredWorld): void {
-  const data = validateWorld(value);
-  const { worlds, warnings } = readLibrary(storage);
-  if (warnings.length)
-    throw new Error(
-      'The library contains damaged entries; saving is disabled to protect them. Export your work first.',
-    );
-  const index = worlds.findIndex((item) => item.key === data.key);
-  if (index < 0) worlds.push(data);
-  else worlds[index] = data;
-  storage.setItem(LIBRARY_KEY, JSON.stringify(worlds));
 }
 
 /** The campaign entry for a playable authored world (its levels are numbered from `firstLevel` in errors). */

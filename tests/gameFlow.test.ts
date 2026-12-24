@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameFlow } from '../src/app/GameFlow';
-import { DEFAULT_LAUNCH_OPTIONS, type LaunchOptions } from '../src/app/launchOptions';
+import { parseLaunchOptions, type LaunchOptions } from '../src/app/launchOptions';
 import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
@@ -135,7 +135,7 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
   const flow = new GameFlow(
     world,
     CLASSIC,
-    { ...DEFAULT_LAUNCH_OPTIONS, ...options },
+    { ...parseLaunchOptions(''), ...options },
     {
       view,
       ui,

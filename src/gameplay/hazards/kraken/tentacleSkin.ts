@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { Random } from '../../../engine/core/Random';
 import { clamp, lerp, smoothstep } from '../../../engine/core/math';
+import type { Slices } from '../../../engine/lateWork';
+import { pixelLayer, showPixels, unpaintedTexture } from '../../../engine/render/paintedTexture';
 
 const W = 256;
 const H = 1024;
 
 /** The painted skin: its colour, the lights in it, and its relief. */
 export interface TentacleSkin {
-  readonly map: THREE.CanvasTexture;
-  readonly glow: THREE.CanvasTexture;
-  readonly bump: THREE.CanvasTexture;
+  readonly map: THREE.Texture;
+  readonly glow: THREE.Texture;
+  readonly bump: THREE.Texture;
 }
 
 /** Smooth noise that repeats every `cols` across and `rows` along; returns 0-1. */
@@ -25,22 +27,25 @@ function tiled(rng: Random, cols: number, rows: number): (u: number, v: number) 
   };
 }
 
+/** The skin before it is painted (paintTentacleSkin). */
+export function createTentacleSkin(): TentacleSkin {
+  const layer = (srgb: boolean) => {
+    const texture = unpaintedTexture({ srgb, anisotropy: 4 });
+    // v runs up the canvas as painted, not flipped.
+    texture.flipY = false;
+    return texture;
+  };
+  return { map: layer(true), glow: layer(true), bump: layer(false) };
+}
+
 /**
  * Tentacle skin: u runs round it (0.25 is the underside, 0.75 the back), v from root to tip. A dark mottled back with
  * paler freckles, wrinkled across, thinning over the flanks to a pale underside; and along each flank a row of lights,
  * bright-hearted and ringed, uneven as living things are.
  */
-export function createTentacleSkin(skinColor: string, bellyColor: string): TentacleSkin {
+export function* paintTentacleSkin(into: TentacleSkin, skinColor: string, bellyColor: string): Slices {
   const rng = new Random(71);
-  const layer = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('2D canvas context unavailable');
-    return { canvas, ctx, img: ctx.createImageData(W, H) };
-  };
-  const [colour, glow, bump] = [layer(), layer(), layer()];
+  const [colour, glow, bump] = [pixelLayer(W, H), pixelLayer(W, H), pixelLayer(W, H)];
   // Painted as seen (sRGB), so the colours chosen are the colours shown.
   const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [skin, belly] = [channels(skinColor), channels(bellyColor)];
@@ -62,6 +67,7 @@ export function createTentacleSkin(skinColor: string, bellyColor: string): Tenta
       });
   }
   for (let py = 0; py < H; py++) {
+    yield;
     const v = (py + 0.5) / H;
     const near = lights.filter((l) => Math.abs(l.v - v) < 0.02);
     for (let px = 0; px < W; px++) {
@@ -96,17 +102,9 @@ export function createTentacleSkin(skinColor: string, bellyColor: string): Tenta
       colour.img.data[o + 3] = glow.img.data[o + 3] = bump.img.data[o + 3] = 255;
     }
   }
-  const finish = (l: ReturnType<typeof layer>, srgb: boolean): THREE.CanvasTexture => {
-    l.ctx.putImageData(l.img, 0, 0);
-    const texture = new THREE.CanvasTexture(l.canvas);
-    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    // v runs up the canvas as painted, not flipped.
-    texture.flipY = false;
-    texture.anisotropy = 4;
-    return texture;
-  };
-  return { map: finish(colour, true), glow: finish(glow, true), bump: finish(bump, false) };
+  showPixels(into.map, colour);
+  showPixels(into.glow, glow);
+  showPixels(into.bump, bump);
 }
 
 /** A sucker, opening along +y, one unit in radius: a fleshy rim round a dark cup. */

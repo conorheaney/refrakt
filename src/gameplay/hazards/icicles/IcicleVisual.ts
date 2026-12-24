@@ -29,7 +29,14 @@ export class IcicleVisual implements HazardVisual {
     world.events.on('icicleKnocked', ({ x, y }) => {
       const root = y - 0.12;
       fx.flashes.spawn(x, root, 1.7, 0.3, 1.6);
-      fx.debris.spawn(x, root, this.iceBlue, 6, 4.5, 0.25, 0.08, 0, -0.4, 0.35);
+      fx.debris.spawn(x, root, this.iceBlue, {
+        count: 6,
+        speed: 4.5,
+        halfW: 0.25,
+        halfH: 0.08,
+        pushY: -0.4,
+        size: 0.35,
+      });
       fx.particles.sparks(x, root, -1, -0.15, this.iceBlue, 5, 6);
       fx.particles.sparks(x, root, 1, -0.15, this.iceBlue, 5, 6);
       for (let n = 0; n < 14; n++) {

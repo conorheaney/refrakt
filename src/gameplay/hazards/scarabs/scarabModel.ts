@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { smooth01, smoothstep } from '../../../engine/core/math';
+import { LateWork, type Slices } from '../../../engine/lateWork';
+import { pixelLayer, showPixels, unpaintedTexture } from '../../../engine/render/paintedTexture';
+import { clamp, smooth01, smoothstep } from '../../../engine/core/math';
 
 /**
  * The tomb scarab. Like the jungle snake (gameplay/hazards/snakes/SnakeView.ts), its detail lives in painted textures over
@@ -55,15 +57,6 @@ function splitAlongSeam(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE
   }
   return [halves[0], halves[1]];
 }
-
-/**
- * Shape options. Set either to false to go back to the plainer shape it replaced.
- * - `toothedHead`: the sacred scarab's fan-shaped face shield, with six short teeth along its front edge
- *   (off: a smooth rounded lip tucked under the thorax).
- * - `waistedThorax`: a thorax broader than the wing cases, with a pinched waist where they meet and the
- *   wing cases swelling out to shoulders behind it (off: thorax and wing cases the same width, blending).
- */
-export const SCARAB_SHAPE = { toothedHead: true, waistedThorax: true } as const;
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -128,17 +121,16 @@ function toothedFan(): THREE.BufferGeometry {
 export function buildScarabParts(): ScarabPart[] {
   const parts: ScarabPart[] = [];
 
-  const waisted = SCARAB_SHAPE.waistedThorax;
   // Wing cases: one broad, low dome over the back two thirds, deep enough at the sides to hide the legs.
   const shell = ellipsoid(V(-0.1, 0.2, 0), V(0.37, 0.21, 0.3), 72, 44, 0.82);
-  if (waisted) pinchFront(shell, -0.1, 0.37);
+  pinchFront(shell, -0.1, 0.37);
   // Split along the seam into the two wing cases, each hinged at the front for flight.
   const [caseL, caseR] = splitAlongSeam(shell);
   parts.push({ geometry: caseL, material: 'shell', elytron: -1 }, { geometry: caseR, material: 'shell', elytron: 1 });
 
-  // Thorax: a wide, rounded shield, flowing into the wing cases (broader than them, when waisted).
-  const thC = waisted ? V(0.2, 0.16, 0) : V(0.19, 0.17, 0);
-  const thR = waisted ? V(0.17, 0.15, 0.33) : V(0.16, 0.17, 0.29);
+  // Thorax: a wide, rounded shield, flowing into the wing cases, and broader than them.
+  const thC = V(0.2, 0.16, 0);
+  const thR = V(0.17, 0.15, 0.33);
   // Tipped nose-down so its front slopes into the head and the profile reads as one arch.
   const thorax = ellipsoid(V(0, 0, 0), thR, 56, 32, 0.9);
   thorax.rotateZ(-0.32);
@@ -148,16 +140,14 @@ export function buildScarabParts(): ScarabPart[] {
   // Head: a short, rounded lip tucked under the front of the thorax, following its slope down...
   const head = ellipsoid(V(0, 0, 0), V(0.075, 0.065, 0.17), 48, 24, 0.9);
   head.rotateZ(-0.35);
-  head.translate(waisted ? 0.32 : 0.3, 0.07, 0);
+  head.translate(0.32, 0.07, 0);
   parts.push({ geometry: head, material: 'lacquer' });
   // ...fanning out into the toothed face shield.
-  if (SCARAB_SHAPE.toothedHead) {
-    const fan = toothedFan();
-    fan.scale(0.075, 0.025, 0.17);
-    fan.rotateZ(-0.12);
-    fan.translate(waisted ? 0.34 : 0.33, 0.075, 0);
-    parts.push({ geometry: fan, material: 'lacquer' });
-  }
+  const fan = toothedFan();
+  fan.scale(0.075, 0.025, 0.17);
+  fan.rotateZ(-0.12);
+  fan.translate(0.34, 0.075, 0);
+  parts.push({ geometry: fan, material: 'lacquer' });
 
   // A soft contact shadow on the floor.
   const shadow = new THREE.PlaneGeometry(1.15, 0.75);
@@ -168,27 +158,6 @@ export function buildScarabParts(): ScarabPart[] {
 }
 
 // ------------------------------------------------------------------- textures
-
-function canvasLayer(
-  w: number,
-  h: number,
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; img: ImageData } {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('2D canvas context unavailable');
-  return { canvas, ctx, img: ctx.createImageData(w, h) };
-}
-
-function toTexture(layer: ReturnType<typeof canvasLayer>, srgb: boolean): THREE.CanvasTexture {
-  layer.ctx.putImageData(layer.img, 0, 0);
-  const tex = new THREE.CanvasTexture(layer.canvas);
-  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  return tex;
-}
 
 /** Cheap smooth value noise, tileable in u. */
 function makeNoise(seed: number): (u: number, v: number, freq: number) => number {
@@ -218,16 +187,17 @@ function makeNoise(seed: number): (u: number, v: number, freq: number) => number
  * The wing cases, mapped round the dome (u: 0 at the tail, 0.5 at the front, 0.25 the side facing the
  * camera; v: top to bottom). Deep ruby with a lacquer's depth (darker towards the edges, warmer clouds
  * within), faint grooves along the length, a gold seam along the top and a gold rim round the lower
- * edge, and the dark underside below it. Returns colour, bump and a roughness/metalness map.
+ * edge, and the dark underside below it. Paints colour, bump and a roughness/metalness map.
  */
-function createShellTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; orm: THREE.CanvasTexture } {
+function* paintShell(into: ScarabSkin['shell']): Slices {
   const W = 1024;
   const H = 512;
-  const color = canvasLayer(W, H);
-  const height = canvasLayer(W, H);
-  const orm = canvasLayer(W, H);
+  const color = pixelLayer(W, H);
+  const height = pixelLayer(W, H);
+  const orm = pixelLayer(W, H);
   const noise = makeNoise(3);
   for (let py = 0; py < H; py++) {
+    yield;
     const v = (py + 0.5) / H;
     const theta = v; // fraction of pi from the top
     const sinT = Math.max(0.06, Math.sin(theta * Math.PI));
@@ -260,15 +230,15 @@ function createShellTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTe
       r = r * (1 - goldAmt) + 236 * shine * goldAmt;
       g = g * (1 - goldAmt) + 172 * shine * goldAmt;
       b = b * (1 - goldAmt) + 72 * shine * goldAmt;
-      color.img.data[o] = Math.min(255, Math.max(0, r));
-      color.img.data[o + 1] = Math.min(255, Math.max(0, g));
-      color.img.data[o + 2] = Math.min(255, Math.max(0, b));
+      color.img.data[o] = clamp(r, 0, 255);
+      color.img.data[o + 1] = clamp(g, 0, 255);
+      color.img.data[o + 2] = clamp(b, 0, 255);
       color.img.data[o + 3] = 255;
 
       // Height: gold raised, grooves sunk, a soft groove either side of the seam.
       const groove = theta < RIM ? smoothstep(0.012, 0.03, du) * (1 - smoothstep(0.03, 0.06, du)) : 0;
       const hgt = 0.5 + 0.35 * goldAmt - 0.25 * pit * (1 - under) * (1 - goldAmt) - 0.15 * groove + 0.04 * cloud;
-      const hv = Math.round(Math.min(1, Math.max(0, hgt)) * 255);
+      const hv = Math.round(clamp(hgt, 0, 1) * 255);
       height.img.data[o] = height.img.data[o + 1] = height.img.data[o + 2] = hv;
       height.img.data[o + 3] = 255;
 
@@ -281,17 +251,20 @@ function createShellTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTe
       orm.img.data[o + 3] = 255;
     }
   }
-  return { map: toTexture(color, true), bump: toTexture(height, false), orm: toTexture(orm, false) };
+  showPixels(into.map, color);
+  showPixels(into.bump, height);
+  showPixels(into.orm, orm);
 }
 
 /** Dark bronze lacquer for the thorax and head: near-black brown, faintly mottled, with a fine grain. */
-function createLacquerTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+function* paintLacquer(into: ScarabSkin['lacquer']): Slices {
   const W = 512;
   const H = 256;
-  const color = canvasLayer(W, H);
-  const height = canvasLayer(W, H);
+  const color = pixelLayer(W, H);
+  const height = pixelLayer(W, H);
   const noise = makeNoise(9);
   for (let py = 0; py < H; py++) {
+    yield;
     const v = (py + 0.5) / H;
     for (let px = 0; px < W; px++) {
       const u = (px + 0.5) / W;
@@ -307,12 +280,13 @@ function createLacquerTextures(): { map: THREE.CanvasTexture; bump: THREE.Canvas
       height.img.data[o + 3] = 255;
     }
   }
-  return { map: toTexture(color, true), bump: toTexture(height, false) };
+  showPixels(into.map, color);
+  showPixels(into.bump, height);
 }
 
 function createShadowTexture(): THREE.CanvasTexture {
   const size = 128;
-  const layer = canvasLayer(size, size);
+  const layer = pixelLayer(size, size);
   const g = layer.ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   g.addColorStop(0, 'rgba(0,0,0,0.55)');
   g.addColorStop(0.5, 'rgba(0,0,0,0.3)');
@@ -357,7 +331,7 @@ export function buildWingGeometry(): THREE.BufferGeometry {
 function createWingTexture(): THREE.CanvasTexture {
   const W = 512;
   const H = 192;
-  const { canvas, ctx } = canvasLayer(W, H);
+  const { canvas, ctx } = pixelLayer(W, H);
   const y = (v: number): number => (1 - v) * H;
   // Membrane, densest near the root and the leading edge.
   const across = ctx.createLinearGradient(0, y(1), 0, y(0));
@@ -417,10 +391,22 @@ function createWingTexture(): THREE.CanvasTexture {
 /** Materials for one scarab; each scarab clones them so it can carry its own cover's clipping planes. */
 export type ScarabMaterials = Record<ScarabMaterialKey, THREE.Material>;
 
-export function createScarabMaterials(): ScarabMaterials {
-  const shell = createShellTextures();
-  const lacquer = createLacquerTextures();
-  return {
+/** The painted parts of the scarab. */
+interface ScarabSkin {
+  readonly shell: { readonly map: THREE.Texture; readonly bump: THREE.Texture; readonly orm: THREE.Texture };
+  readonly lacquer: { readonly map: THREE.Texture; readonly bump: THREE.Texture };
+}
+
+/** The materials, and the painting of them still to be done before a scarab is shown. */
+export function createScarabMaterials(): { materials: ScarabMaterials; late: LateWork } {
+  const layer = (srgb: boolean) => unpaintedTexture({ srgb, anisotropy: 8 });
+  const shell = { map: layer(true), bump: layer(false), orm: layer(false) };
+  const lacquer = { map: layer(true), bump: layer(false) };
+  const late = new LateWork(function* () {
+    yield* paintShell(shell);
+    yield* paintLacquer(lacquer);
+  });
+  const materials: ScarabMaterials = {
     shell: new THREE.MeshPhysicalMaterial({
       // Both faces: the insides of the wing cases show when they open to fly.
       side: THREE.DoubleSide,
@@ -467,4 +453,5 @@ export function createScarabMaterials(): ScarabMaterials {
       envMapIntensity: 0.7,
     }),
   };
+  return { materials, late };
 }

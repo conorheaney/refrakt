@@ -1,7 +1,7 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { FIRST_WAIT, LAST_LEVEL_WAIT } from '../../src/gameplay/ambience/AmbienceClock';
 import type { AmbienceSettings, SecondsRange } from '../../src/gameplay/ambience/settings';
-import { CUEABLE_HAZARDS, type CueableHazard, type HazardCue } from '../../src/gameplay/hazards/hazards';
+import { CUEABLE_HAZARDS, type CueableHazard, type HazardCue } from '../../src/gameplay/hazards/hazardCues';
 import { RESPONSE_LABELS } from './HazardChoice';
 
 const SVG = 'http://www.w3.org/2000/svg';

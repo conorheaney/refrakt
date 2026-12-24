@@ -1,6 +1,6 @@
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { DebrisSystem } from '../bricks/DebrisSystem';
-import type { ImpactFlashPool, ShockwavePool } from '../entities/EntityViews';
+import type { ImpactFlashPool, ShockwavePool } from './impactPools';
 import type { LightRays } from '../entities/LightRays';
 
 /**

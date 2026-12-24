@@ -2,7 +2,12 @@ import type { EventBus } from '../../engine/core/EventBus';
 import type { GameEvents } from '../../gameplay/events';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import type { World } from '../../gameplay/World';
-import { HAZARD_SOUNDS, type HazardSound, type SoundKit } from '../../gameplay/hazards/hazardSounds';
+import {
+  HAZARD_SOUNDS,
+  type HazardSound,
+  type HazardSoundType,
+  type SoundKit,
+} from '../../gameplay/hazards/hazardSounds';
 import type { RewardCue } from '../rewards';
 import {
   comboBreakCue,
@@ -79,7 +84,7 @@ export class AudioDirector {
   set enabled(value: boolean) {
     this.on = value;
     this.applyRefraktHum(1);
-    for (const sound of Object.values(this.hazards) as HazardSound[]) sound.refresh?.(1);
+    for (const sound of Object.values<HazardSound>(this.hazards)) sound.refresh?.(1);
   }
 
   constructor(
@@ -158,28 +163,25 @@ export class AudioDirector {
       gate: (key, minInterval) => this.gate(key, minInterval),
       pan: panOf,
     };
-    for (const type of Object.values(HAZARD_SOUNDS)) audio.addSamples(type.samples);
-    this.hazards = {
-      snakes: new HAZARD_SOUNDS.snakes(kit, events),
-      icicles: new HAZARD_SOUNDS.icicles(kit, events),
-      scarabs: new HAZARD_SOUNDS.scarabs(kit, events),
-      wisps: new HAZARD_SOUNDS.wisps(kit),
-      wormholes: new HAZARD_SOUNDS.wormholes(kit, events),
-      kraken: new HAZARD_SOUNDS.kraken(kit, events),
-    };
+    this.hazards = Object.fromEntries(
+      Object.entries<HazardSoundType>(HAZARD_SOUNDS).map(([hazard, Sound]) => {
+        audio.addSamples(Sound.samples);
+        return [hazard, new Sound(kit, events)];
+      }),
+    ) as unknown as typeof this.hazards;
   }
 
   /** While paused the Refrakt hum stops and the ambience (rain, snow, dust, fog) drops to PAUSE_AMBIENCE. */
   setPaused(paused: boolean): void {
     this.hushed = paused;
     this.applyRefraktHum(0.3);
-    for (const sound of Object.values(this.hazards) as HazardSound[]) sound.refresh?.(0.3);
+    for (const sound of Object.values<HazardSound>(this.hazards)) sound.refresh?.(0.3);
     this.audio.setAmbienceDuck(paused ? PAUSE_AMBIENCE : 1);
   }
 
   /** Every frame: sound that follows a hazard as it is (the wisps' whispers). */
   frame(world: World): void {
-    for (const sound of Object.values(this.hazards) as HazardSound[]) sound.frame?.(world);
+    for (const sound of Object.values<HazardSound>(this.hazards)) sound.frame?.(world);
   }
 
   /** A combo's bonus taking off for the HUD's score, and landing on it (cues/rewards.ts: scoreFlightCue). */

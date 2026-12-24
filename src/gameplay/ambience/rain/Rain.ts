@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GRID, PADDLE } from '../../config';
 import type { World } from '../../World';
-import { PADDLE_HALF_D } from '../../entities/EntityViews';
+import { PADDLE_HALF_D } from '../../entities/paddlePose';
 import { reducedMotion } from '../../../engine/reducedMotion';
 import {
   FRONT_FADE,

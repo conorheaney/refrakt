@@ -6,9 +6,12 @@ import {
   unfinishedLevels,
   validateWorld,
 } from '../../src/content/authoredWorlds';
-import { EditorModel } from './EditorModel';
+import { fitBackground } from './backgroundImage';
+import { BrickGrid } from './BrickGrid';
+import { download, el } from './dom';
+import { MusicPreview } from './MusicPreview';
+import { EditorModel, type HazardParts } from './EditorModel';
 import { INTENTS, readSession, writeSession, type Intent } from './session';
-import { GLASS_COLOURS, glassColourByRow, GRID, isSandstone } from '../../src/gameplay/config';
 import type { PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
@@ -19,48 +22,14 @@ import { LightingEditor } from './LightingEditor';
 import type { WorldLighting } from '../../src/content/worldLighting';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { HazardDef } from '../../src/gameplay/hazards/hazards';
-import { HazardChoice, hazardLayer, type HazardParts } from './HazardChoice';
+import { HazardChoice, hazardLayer } from './HazardChoice';
 import { EditorScene } from './Scene';
 import { listWorldFiles, saveWorldFile, type SavePlace, type WorldFile } from './WorldFiles';
-import { AudioEngine } from '../../src/engine/audio/AudioEngine';
-import { Music, type MusicMode } from '../../src/app/audio/Music';
 import { isMusicTrack, MUSIC_TRACKS } from '../../src/content/musicTracks';
 import { DEFAULT_TIER, isWorldTier, WORLD_TIERS } from '../../src/content/worlds';
-import { renderMusic, toWav } from '../../src/app/audio/renderMusic';
 
-function el<T extends HTMLElement>(id: string): T {
-  return document.getElementById(id) as T;
-}
-const symbols = ['.', '1', '2', '3', 'S', 'X', 'P', 'G'];
-const names = ['Eraser', 'Glass', 'Ceramic', 'Armoured', 'Steel', 'Explosive', 'Prism', 'Phase'];
 /** The world being edited, its selected level and its history (EditorModel); this module binds the page to it. */
 const model = new EditorModel(createWorld(crypto.randomUUID()));
-let brush = '1';
-/** What Glass paints: `1` (the rainbow by row) or a colour's letter (GLASS_COLOURS). */
-let glassBrush = '1';
-const isGlass = (symbol: string): boolean => symbol === '1' || GLASS_COLOURS.some((c) => c.letter === symbol);
-/** A glass brick's colour (index into GLASS_COLOURS) as the game shows it, in `row`. */
-const glassColour = (symbol: string, row: number): number =>
-  symbol === '1' ? glassColourByRow(row) : GLASS_COLOURS.findIndex((c) => c.letter === symbol);
-/** What a cell's brick is called, for screen readers. */
-function brickName(symbol: string, row: number, sandstone: boolean): string {
-  if (symbol === '2') return sandstone ? 'Sandstone ceramic' : 'Terracotta ceramic';
-  if (!isGlass(symbol)) return names[symbols.indexOf(symbol)];
-  const colour = GLASS_COLOURS[glassColour(symbol, row)].name;
-  return symbol === '1' ? `Glass (${colour}, by row)` : `${colour} glass`;
-}
-const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
-/** Mixes sRGB `n` toward white (amount > 0) or black (amount < 0). */
-function shade(n: number, amount: number): string {
-  const to = amount > 0 ? 255 : 0;
-  const c = [16, 8, 0].map((s) => Math.round(((n >> s) & 255) + (to - ((n >> s) & 255)) * Math.abs(amount)));
-  return hex((c[0] << 16) | (c[1] << 8) | c[2]);
-}
-/** A glass brick's look in the grid, in colour `n` (as the other kinds' in style.css). */
-const glassLook = (n: number) => ({
-  brick: `linear-gradient(${shade(n, 0.38)}, ${hex(n)} 55%, ${shade(n, -0.18)})`,
-  glow: `${hex(n)}55`,
-});
 let fileLibrary: WorldFile[] = [];
 let saving = false;
 /** Where Save world writes, as the world files' server says (unknown until the list first loads). */
@@ -81,10 +50,6 @@ function showSavePlace(): void {
     ? `World saves stay in this app's own library:\n${savePlace.folder}\n\nThey do not reach your project. To bring a world into the project, Export it and put the file in public/worlds. A newer build replaces a shipped world you edit here, keeping your copy in the library's world-backups folder.`
     : `World saves go to your project's worlds:\n${savePlace.folder}\n\nThis is the master copy, tracked by git: commit a world to keep it, and build to ship it.`;
 }
-let painting = false;
-let strokeSymbol = '1';
-let focusedRow = 0;
-const cells: HTMLButtonElement[] = [];
 // Created once the DOM pieces exist (end of this module); the functions above tolerate their absence.
 let scene: EditorScene;
 let areas: AreaEditor | undefined;
@@ -94,7 +59,6 @@ let scarabs: ScarabEditor | undefined;
 let ambience: AmbienceEditor | undefined;
 let lighting: LightingEditor | undefined;
 let hazardChoice: HazardChoice | undefined;
-const paletteButtons: HTMLButtonElement[] = [];
 /** Which play area Arena shows. */
 let arenaMode: 'ball' | 'paddle' = 'ball';
 
@@ -162,57 +126,10 @@ function selectLevel(index: number): void {
   render();
 }
 function renderGrid(): void {
-  const level = model.level;
-  let count = 0;
-  cells.forEach((cell, i) => {
-    const row = Math.floor(i / GRID.cols);
-    const col = i % GRID.cols;
-    const symbol = level.rows[row]?.[col] ?? '.';
-    cell.dataset.symbol = symbol;
-    cell.textContent = symbol === '.' ? '' : symbol;
-    const sandstone = symbol === '2' && isSandstone(col, row);
-    cell.classList.toggle('sandstone', sandstone);
-    cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${brickName(symbol, row, sandstone)}`);
-    // Glass takes the game's colour (BrickView.colorOf): its own, or the rainbow by row.
-    const look = isGlass(symbol) ? glassLook(GLASS_COLOURS[glassColour(symbol, row)].hex) : null;
-    cell.style.setProperty('--brick', look?.brick ?? '');
-    cell.style.setProperty('--glow', look?.glow ?? '');
-    if (symbol !== '.') count++;
-  });
-  el('count').textContent = `${count} bricks · ${GRID.cols} × ${GRID.rows}`;
+  bricks.show(model.level.rows);
   refreshTabs();
   // The real game scene behind the grid shows the bricks, scenery and arena exactly as the game will.
   scene?.sync(model.data, model.selected);
-}
-/** Depth of the bricks' outer front edge (see createBrickGeometry): the outline the game camera shows. */
-const BRICK_FACE_Z = GRID.depth / 2 - 0.2;
-
-/**
- * Places each brick cell over the cell as the game camera shows it: every cell is projected on its own at the
- * bricks' front face, so cells sit exactly where the game draws their bricks and nearer (lower) rows come out
- * slightly wider, as in the game. A cell spans its projected mid-height width and its projected height, so
- * neighbouring cells meet without gaps. Each painted cell shows its brick in 2D (see style.css), so the
- * editor's own 3D bricks are hidden (see EditorScene).
- */
-function layoutGrid(): void {
-  const { cols, cellW, cellH, topY } = GRID;
-  cells.forEach((cell, i) => {
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const x = (col - (cols - 1) / 2) * cellW;
-    const y = topY - row * cellH;
-    const left = scene.project({ x: x - cellW / 2, y }, BRICK_FACE_Z).x;
-    const right = scene.project({ x: x + cellW / 2, y }, BRICK_FACE_Z).x;
-    const top = scene.project({ x, y: y + cellH / 2 }, BRICK_FACE_Z).y;
-    const bottom = scene.project({ x, y: y - cellH / 2 }, BRICK_FACE_Z).y;
-    Object.assign(cell.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${right - left}px`,
-      height: `${bottom - top}px`,
-    });
-  });
-  refreshLayers();
 }
 function refreshLayers(): void {
   areas?.refresh();
@@ -268,7 +185,7 @@ function render(): void {
   el<HTMLInputElement>('world-name').value = data.world.name;
   el<HTMLSelectElement>('music').value = data.world.music ?? 'space';
   el<HTMLSelectElement>('tier').value = String(data.world.tier ?? DEFAULT_TIER);
-  if (music) music.track = data.world.music ?? 'space';
+  music.follow();
   el<HTMLInputElement>('level-name').value = model.level.name;
   el('remove-background').hidden = !data.backgroundImage;
   el('background-info').textContent = data.backgroundImage
@@ -280,104 +197,15 @@ function render(): void {
   refreshLayers();
   saveSession();
 }
-function paint(index: number, symbol: string): void {
-  focusedRow = Math.floor(index / GRID.cols);
-  if (!model.paint(index, symbol)) return;
-  showChanged();
-  renderGrid();
-}
-for (let i = 0; i < GRID.cols * GRID.rows; i++) {
-  const cell = document.createElement('button');
-  cell.className = 'cell';
-  cell.type = 'button';
-  cell.dataset.index = String(i);
-  cell.addEventListener('focus', () => {
-    focusedRow = Math.floor(i / GRID.cols);
-  });
-  cell.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.button !== 2) return;
-    event.preventDefault();
-    cell.focus();
-    snapshot();
-    painting = true;
-    strokeSymbol = event.button === 2 ? '.' : brush;
-    paint(i, strokeSymbol);
-  });
-  cell.addEventListener('click', (event) => {
-    if (event.detail === 0) {
-      snapshot();
-      paint(i, brush);
-    }
-  });
-  cell.addEventListener('keydown', (event) => {
-    const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -GRID.cols, ArrowDown: GRID.cols };
-    if (event.key in delta) {
-      event.preventDefault();
-      cells[Math.max(0, Math.min(cells.length - 1, i + delta[event.key]))].focus();
-    } else if (event.key === 'Delete' || event.key === 'Backspace') {
-      event.preventDefault();
-      snapshot();
-      paint(i, '.');
-    }
-  });
-  cells.push(cell);
-  el('grid').append(cell);
-}
-el('grid').addEventListener('contextmenu', (event) => event.preventDefault());
-window.addEventListener('pointermove', (event) => {
-  if (!painting) return;
-  const target = document.elementFromPoint(event.clientX, event.clientY);
-  if (target instanceof HTMLElement && target.classList.contains('cell'))
-    paint(Number(target.dataset.index), strokeSymbol);
+/** The grid of bricks and its palette. A stroke is one undo step, its cells painted after it. */
+const bricks = new BrickGrid({
+  stroke: snapshot,
+  paint: (index, symbol) => {
+    if (!model.paint(index, symbol)) return;
+    showChanged();
+    renderGrid();
+  },
 });
-for (const event of ['pointerup', 'pointercancel', 'blur'])
-  window.addEventListener(event, () => {
-    painting = false;
-  });
-symbols.forEach((symbol, i) => {
-  const button = document.createElement('button');
-  const swatch = document.createElement('span');
-  swatch.className = 'swatch';
-  swatch.dataset.symbol = symbol;
-  swatch.textContent = symbol === '.' ? '×' : symbol;
-  button.append(swatch, document.createTextNode(names[i]));
-  button.addEventListener('click', () => setBrush(symbol === '1' ? glassBrush : symbol));
-  paletteButtons.push(button);
-  el('palette').append(button);
-});
-// Glass's colours: the rainbow by row, or one colour.
-const glassButtons = [
-  { symbol: '1', label: 'Rainbow by row' },
-  ...GLASS_COLOURS.map((c) => ({ symbol: c.letter as string, label: c.name })),
-].map(({ symbol, label }) => {
-  const button = document.createElement('button');
-  button.className = 'glass-colour';
-  button.dataset.symbol = symbol;
-  button.title = label;
-  button.setAttribute('aria-label', `Glass: ${label}`);
-  const colour = GLASS_COLOURS.find((c) => c.letter === symbol);
-  if (colour) button.style.background = glassLook(colour.hex).brick;
-  button.addEventListener('click', () => {
-    glassBrush = symbol;
-    setBrush(symbol);
-  });
-  el('glass-colours').append(button);
-  return button;
-});
-/** Paints with `symbol` from now on, and shows it chosen. */
-function setBrush(symbol: string): void {
-  brush = symbol;
-  paletteButtons.forEach((item, j) =>
-    item.setAttribute('aria-pressed', String(symbols[j] === brush || (symbols[j] === '1' && isGlass(brush)))),
-  );
-  glassButtons.forEach((item) => item.setAttribute('aria-pressed', String(item.dataset.symbol === glassBrush)));
-  // Glass's swatch shows the colour it paints.
-  const swatch = paletteButtons[symbols.indexOf('1')].querySelector<HTMLElement>('.swatch')!;
-  const colour = GLASS_COLOURS.find((c) => c.letter === glassBrush);
-  swatch.style.background = colour ? glassLook(colour.hex).brick : '';
-  swatch.textContent = glassBrush;
-}
-setBrush(brush);
 el('level-select').addEventListener('change', () => selectLevel(Number(el<HTMLSelectElement>('level-select').value)));
 el('level-prev').addEventListener('click', () => selectLevel(model.selected - 1));
 el('level-next').addEventListener('click', () => selectLevel(model.selected + 1));
@@ -403,89 +231,7 @@ el('music').addEventListener('change', () => {
   model.setMusic(value);
   render();
 });
-// Music preview: audition the world's soundtrack live in any part (menu or level) at any intensity, or
-// save a recording of it.
-let audio: AudioEngine | undefined;
-let music: Music | undefined;
-let listening = 0;
-function previewMode(): MusicMode {
-  const value = el<HTMLSelectElement>('music-mode').value;
-  return value === 'menu' ? value : 'game';
-}
-function previewIntensity(): number {
-  return Number(el<HTMLInputElement>('music-intensity').value);
-}
-function showIntensity(): void {
-  el('music-intensity-value').textContent = `${Math.round(previewIntensity() * 100)}%`;
-}
-function stopListening(): void {
-  if (!listening) return;
-  cancelAnimationFrame(listening);
-  listening = 0;
-  if (audio && !audio.isMuted) audio.toggleMute();
-  el('listen').setAttribute('aria-pressed', 'false');
-  el('listen').textContent = '▶ Listen';
-}
-el('listen').addEventListener('click', () => {
-  if (listening) {
-    stopListening();
-    return;
-  }
-  audio ??= new AudioEngine();
-  audio.unlock();
-  if (audio.isMuted) audio.toggleMute();
-  music ??= new Music(audio);
-  music.track = model.data.world.music ?? 'space';
-  music.mode = previewMode();
-  music.setIntensity(previewIntensity());
-  const tick = (): void => {
-    music!.update();
-    listening = requestAnimationFrame(tick);
-  };
-  listening = requestAnimationFrame(tick);
-  el('listen').setAttribute('aria-pressed', 'true');
-  el('listen').textContent = '■ Stop';
-});
-el('music-mode').addEventListener('change', () => {
-  if (music) music.mode = previewMode();
-});
-el('music-intensity').addEventListener('input', () => {
-  showIntensity();
-  music?.setIntensity(previewIntensity());
-});
-showIntensity();
-el('record').addEventListener(
-  'click',
-  handle(async () => {
-    const button = el<HTMLButtonElement>('record');
-    const track = model.data.world.music ?? 'space';
-    const mode = previewMode();
-    const label = MUSIC_TRACKS.find((item) => item.id === track)?.label.split(' — ')[0] ?? track;
-    const part = mode === 'game' ? 'level' : mode;
-    button.disabled = true;
-    button.textContent = 'Recording…';
-    try {
-      // A minute of the chosen part, easing in from a calm start to the chosen intensity over the first 15
-      // seconds so every layer can be heard arriving.
-      const intensity = previewIntensity();
-      const buffer = await renderMusic(track, [
-        { mode, seconds: 15, from: Math.min(intensity, 0.2), to: intensity },
-        { mode, seconds: 45, from: intensity, to: intensity },
-      ]);
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(toWav(buffer));
-      link.download = `${label} - ${part} - ${Math.round(intensity * 100)}%.wav`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-      status(`Saved a one-minute recording of ${label} (${part}, ${Math.round(intensity * 100)}%) to your downloads.`);
-    } catch (err) {
-      status(`Could not record the music: ${err instanceof Error ? err.message : String(err)}`, true);
-    } finally {
-      button.disabled = false;
-      button.textContent = 'Save recording';
-    }
-  }),
-);
+const music = new MusicPreview(() => model.data.world.music ?? 'space', status);
 el('background-file').addEventListener(
   'change',
   handle(async () => {
@@ -495,35 +241,12 @@ el('background-file').addEventListener(
     if (!file) return;
     const worldKey = model.data.key;
     try {
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)
-        throw new Error('Choose a PNG, JPEG or WebP under 10 MB.');
-      const bitmap = await createImageBitmap(file);
-      try {
-        if (model.data.key !== worldKey) return;
-        if (bitmap.width > 8192 || bitmap.height > 8192 || bitmap.width * bitmap.height > 32000000)
-          throw new Error('Choose an image no larger than 8192 pixels per side and 32 megapixels.');
-        // Match the game's 16:9 stage. Flatten alpha and resize to keep saves portable and storage modest.
-        const canvas = document.createElement('canvas');
-        canvas.width = 1600;
-        canvas.height = 900;
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Image processing is unavailable in this browser.');
-        context.fillStyle = '#10151e';
-        context.fillRect(0, 0, 1600, 900);
-        const scale = Math.max(1600 / bitmap.width, 900 / bitmap.height);
-        const width = bitmap.width * scale;
-        const height = bitmap.height * scale;
-        context.drawImage(bitmap, (1600 - width) / 2, (900 - height) / 2, width, height);
-        let image = canvas.toDataURL('image/jpeg', 0.85);
-        if (image.length > 1200000) image = canvas.toDataURL('image/jpeg', 0.65);
-        if (image.length > 1200000)
-          throw new Error('This image is too detailed to store. Try a smaller or simpler image.');
-        model.setBackground(image);
-        render();
-        status('Background uploaded and cropped to 16:9. Test the level to see it in the game. Save to keep it.');
-      } finally {
-        bitmap.close();
-      }
+      const image = await fitBackground(file);
+      // Another world was opened meanwhile: the picture was not for that one.
+      if (model.data.key !== worldKey) return;
+      model.setBackground(image);
+      render();
+      status('Background uploaded and cropped to 16:9. Test the level to see it in the game. Save to keep it.');
     } catch (error) {
       report(error);
     }
@@ -535,10 +258,11 @@ el('remove-background').addEventListener('click', () => {
   status('Removed the background image.');
 });
 el('fill').addEventListener('click', () => {
-  model.fillRow(focusedRow, brush);
+  const row = bricks.focusedRow;
+  model.fillRow(row, bricks.brush);
   showChanged();
   renderGrid();
-  status(`Painted row ${focusedRow + 1}. Undo is available.`);
+  status(`Painted row ${row + 1}. Undo is available.`);
 });
 el('clear').addEventListener('click', () => {
   model.clearLevel();
@@ -647,12 +371,10 @@ el('save').addEventListener(
 el('export').addEventListener('click', () => {
   try {
     const value = validateWorld(model.data);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${model.data.world.name.replace(/[^a-z0-9_-]/gi, '-') || 'world'}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(
+      new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }),
+      `${model.data.world.name.replace(/[^a-z0-9_-]/gi, '-') || 'world'}.json`,
+    );
     status('Exported world JSON. Keep this file as a backup or import it in another browser.');
   } catch (error) {
     report(error);
@@ -680,7 +402,7 @@ el('import-file').addEventListener(
   }),
 );
 el('test').addEventListener('click', () => {
-  stopListening();
+  music.stop();
   try {
     const value = validateWorld(model.data);
     if (unfinishedLevels(value).includes(model.selected + 1))
@@ -732,7 +454,10 @@ window.addEventListener('keydown', (event) => {
 
 // ------------------------------------------------------------------ the game scene and play-area tools
 scene = new EditorScene(el('arena'), el<HTMLCanvasElement>('scene'), model.data);
-scene.onLayout = layoutGrid;
+scene.onLayout = () => {
+  bricks.layout((p, z) => scene.project(p, z));
+  refreshLayers();
+};
 scene.onError = (message) => status(message, true);
 areas = new AreaEditor(scene, () => model.data, commitArea, status);
 snakes = new SnakeEditor(scene, () => model.data, commitHazards, previewHazards, status);

@@ -1,3 +1,4 @@
+import { NOISE_GLSL } from '../../../engine/render/noiseGlsl';
 import * as THREE from 'three';
 import { ROOT_Z } from './TentacleMesh';
 
@@ -6,18 +7,7 @@ const WIDE = 7.5;
 const DEEP = 5.6;
 const TALL = 7;
 
-const NOISE = /* glsl */ `
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+const FBM = /* glsl */ `${NOISE_GLSL}
 float fbm(vec2 p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.1 + 7.3) + 0.15 * noise(p * 4.3 + 3.1); }
 `;
 
@@ -31,7 +21,7 @@ void main() {
 
 /** The floor: light welling up through it, foam seething outwards, a dark rift where it breaks, and a ring of silt. */
 const FLOOR = /* glsl */ `
-${NOISE}
+${FBM}
 uniform float uTime;
 uniform float uSeed;
 uniform float uHeat;
@@ -64,7 +54,7 @@ void main() {
 
 /** Over it: a shaft of light with the water boiling up through it, there to be seen from the corner of an eye. */
 const SHAFT = /* glsl */ `
-${NOISE}
+${FBM}
 uniform float uTime;
 uniform float uSeed;
 uniform float uHeat;

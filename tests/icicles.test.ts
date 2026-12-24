@@ -1,46 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import frozen from '../public/worlds/frozen-sanctuary.json';
-import { BALL, GRID, ICICLE, PADDLE, SIM } from '../src/gameplay/config';
+import { BALL, GRID, SIM } from '../src/gameplay/config';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
 import type { GameEvents } from '../src/gameplay/events';
 import {
+  ICICLE,
   icicleAreaIcicles,
-  validateHazards,
   worldIcicles,
-  type HazardDef,
   type IcicleAreaDef,
-} from '../src/gameplay/hazards/hazards';
+} from '../src/gameplay/hazards/icicles/icicleInfo';
+import { validateHazards, type HazardDef } from '../src/gameplay/hazards/hazards';
 import { IcicleSystem } from '../src/gameplay/hazards/icicles/icicles';
 import type { Ball, Paddle } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { classicCampaign } from './support/worlds';
+import { testPaddle } from './support/paddle';
 
 const CEILING: HazardDef[] = [
   { kind: 'icicle', x: -6, y: 8.75, length: 1.2 },
   { kind: 'icicle', x: 0, y: 8.75, length: 1.2 },
   { kind: 'icicle', x: 6, y: 8.75, length: 1.2 },
 ];
-
-function paddleAt(x: number): Paddle {
-  return {
-    x,
-    px: x,
-    y: PADDLE.y,
-    width: PADDLE.width,
-    vx: 0,
-    shove: 0,
-    tilt: 0,
-    slide: 0,
-    lean: 0,
-    held: false,
-    heldX: 0,
-    heldGive: 0,
-    steer: 0,
-    hitTime: -10,
-  };
-}
 
 function ballAt(x: number, y: number): Ball {
   return { active: true, x, y, px: x, py: y, dx: 0, dy: 1, stuck: false, stuckOffset: 0, stuckTime: 0 } as Ball;
@@ -76,7 +58,7 @@ const DROP = ICICLE.warn[0] + 1.5;
 describe('falling icicles', () => {
   it('drops the icicle nearest the paddle and strikes a paddle that stays under it', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(5.5);
+    const paddle = testPaddle(5.5);
     run(sys, paddle, FIRST);
     expect(log.warn).toEqual([6]);
     run(sys, paddle, DROP);
@@ -89,7 +71,7 @@ describe('falling icicles', () => {
 
   it('misses a paddle that moves away during the warning, and smashes on the floor', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     run(sys, paddle, FIRST);
     expect(log.warn).toEqual([0]);
     run(sys, paddle, DROP, [], (p) => {
@@ -104,13 +86,13 @@ describe('falling icicles', () => {
   it('only drops icicles over or near the paddle', () => {
     const { sys, log } = setup();
     // Far to the side, beyond every icicle's aim range.
-    run(sys, paddleAt(13), FIRST + 10);
+    run(sys, testPaddle(13), FIRST + 10);
     expect(log.warn).toHaveLength(0);
   });
 
   it('is knocked loose by the ball while attached, without breaking or scoring', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(-11);
+    const paddle = testPaddle(-11);
     const tip = 8.75 - 1.2;
     const ball = ballAt(0.1, tip - BALL.radius + 0.05);
     const target = sys.items[1];
@@ -130,7 +112,7 @@ describe('falling icicles', () => {
 
   it('shatters and scores when the ball hits it in mid-air', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(-11);
+    const paddle = testPaddle(-11);
     const tip = 8.75 - 1.2;
     const target = sys.items[1];
     run(sys, paddle, SIM.step, [ballAt(0.1, tip - BALL.radius + 0.05)]);
@@ -149,7 +131,7 @@ describe('falling icicles', () => {
   it('tips the paddle down on the side it hits and shoves it the other way', () => {
     const { sys } = setup();
     // The icicle at x = 6 lands right of the paddle's centre.
-    const paddle = paddleAt(5.2);
+    const paddle = testPaddle(5.2);
     run(sys, paddle, FIRST + DROP);
     expect(paddle.tilt).toBeGreaterThan(0);
     expect(paddle.slide).toBeLessThan(0);
@@ -157,7 +139,7 @@ describe('falling icicles', () => {
 
   it('never runs its timers or hits anything while the ball is not in play', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     for (let t = 0; t < FIRST + 5; t += SIM.step) sys.update(SIM.step, paddle, [ballAt(0, 7.5)], false);
     expect(log.warn).toHaveLength(0);
     expect(log.shatter).toHaveLength(0);

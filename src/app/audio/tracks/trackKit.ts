@@ -1,4 +1,17 @@
-import type { AudioEngine } from '../../engine/audio/AudioEngine';
+import type { AudioEngine } from '../../../engine/audio/AudioEngine';
+
+export type MusicMode = 'menu' | 'game';
+
+/** A track: its speed, its chords and the function that plays it, a step at a time. */
+export interface TrackDef {
+  /** Beats a minute; a bar is four of them. */
+  readonly tempo: Readonly<Record<MusicMode, number>>;
+  /** Steps in a beat: 4 unless given (3 swings along in 12/8). */
+  readonly beat?: number;
+  /** One chord a bar, as semitone offsets from A; the track loops when they run out. */
+  readonly progressions: Readonly<Record<MusicMode, readonly (readonly number[])[]>>;
+  readonly schedule: (s: StepContext) => void;
+}
 
 /** Everything a track needs to schedule one step: a 16th note, or a third of a beat in a track in threes. */
 export interface StepContext {

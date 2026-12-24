@@ -1,4 +1,5 @@
-import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, HELD, ICICLE, type GridDef, PADDLE, PLAYER } from './config';
+import { ICICLE } from './hazards/icicles/icicleInfo';
+import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, HELD, type GridDef, PADDLE, PLAYER } from './config';
 import type { Campaign } from '../content/campaign';
 import { speedSteps, STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
 import { clearBonus, emptyTally, type LevelTally } from './scoring';
@@ -277,10 +278,6 @@ export class World implements WorldContext {
    */
   setLoadout(kinds: readonly PowerUpKind[] | null): void {
     this.powerUps.setLoadout(kinds);
-  }
-
-  brickAt(col: number, row: number): Brick | null {
-    return this.brickField.at(col, row);
   }
 
   newGame(seed: number, startLevel = 0): void {

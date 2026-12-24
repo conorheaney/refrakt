@@ -1,6 +1,6 @@
 /**
  * Backdrop accents: small living touches on things painted in a world's backdrop (a jungle flower breathing a
- * glow and shedding pollen), drawn over the painting without changing it (themes/scenery/BackdropAccents.ts). They
+ * glow and shedding pollen), drawn over the painting without changing it (themes/scenery/BackdropAccentsView.ts). They
  * belong to the backdrop, so they go wherever the world's painting goes and nowhere else: unlike an ambience, which
  * any world can pick, an accent only means something on the artwork it was placed on.
  *

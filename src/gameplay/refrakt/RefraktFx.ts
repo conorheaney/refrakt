@@ -70,24 +70,28 @@ export class RefraktFx {
     const n = 44;
     for (let i = 0; i < n; i++) {
       const long = i % 2 === 0;
-      this.rays.add(
-        x,
-        y,
-        (i / n) * Math.PI * 2 + Math.random() * 0.04,
-        0.35,
-        (long ? 9 : 5) + Math.random() * 5,
-        0.35 + Math.random() * 0.35,
-        this.c.setHSL(i / n, 1, 0.6).multiplyScalar(2.4),
-        1 + Math.random() * 0.3,
-        Math.random() * 0.06,
-      );
+      this.rays.add(x, y, (i / n) * Math.PI * 2 + Math.random() * 0.04, {
+        spin: 0.35,
+        length: (long ? 9 : 5) + Math.random() * 5,
+        width: 0.35 + Math.random() * 0.35,
+        color: this.c.setHSL(i / n, 1, 0.6).multiplyScalar(2.4),
+        life: 1 + Math.random() * 0.3,
+        delay: Math.random() * 0.06,
+      });
     }
     // A cascade of rings, red outermost to violet, chasing each other out.
     for (let i = 0; i < 7; i++) this.later(i * 0.05, x, y, i / 7, 3 + i * 1.3, 0.7 + i * 0.04);
     this.fx.flashes.spawn(x, y, 7, 0.7, 1.1);
     for (let i = 0; i < 12; i++) {
       this.fx.particles.burst(x, y, this.c.setHSL(i / 12, 1, 0.6), 9, 16, 0.4, 0.9, 1.6);
-      this.fx.debris.spawn(x, y, this.c.setHSL(i / 12, 0.9, 0.62), 2, 9, 0.6, 0.35, 0, 0.2, 0.7);
+      this.fx.debris.spawn(x, y, this.c.setHSL(i / 12, 0.9, 0.62), {
+        count: 2,
+        speed: 9,
+        halfW: 0.6,
+        halfH: 0.35,
+        pushY: 0.2,
+        size: 0.7,
+      });
     }
     this.pulse = 1;
     this.chroma = 0.014;
@@ -100,38 +104,36 @@ export class RefraktFx {
     for (let i = 0; i < fan; i++) {
       const k = i / (fan - 1);
       const a = base + (k - 0.5) * 1.1 + (Math.random() - 0.5) * 0.08;
-      this.rays.add(
-        x,
-        y,
-        a,
-        0,
-        2.8 + Math.random() * 2.2,
-        0.28 + Math.random() * 0.12,
-        this.c.setHSL(k * 0.82, 1, 0.6).multiplyScalar(2),
-        0.42 + Math.random() * 0.15,
-        0,
-      );
+      this.rays.add(x, y, a, {
+        length: 2.8 + Math.random() * 2.2,
+        width: 0.28 + Math.random() * 0.12,
+        color: this.c.setHSL(k * 0.82, 1, 0.6).multiplyScalar(2),
+        life: 0.42 + Math.random() * 0.15,
+      });
     }
     // The fan points along the ball's travel; a faint back-spray keeps it from reading as a cone.
     for (let i = 0; i < 4; i++) {
-      this.rays.add(
-        x,
-        y,
-        base + Math.PI + (Math.random() - 0.5) * 2,
-        0,
-        1.2 + Math.random(),
-        0.2,
-        this.c.setHSL(Math.random(), 1, 0.6).multiplyScalar(1.4),
-        0.3,
-        0,
-      );
+      this.rays.add(x, y, base + Math.PI + (Math.random() - 0.5) * 2, {
+        length: 1.2 + Math.random(),
+        width: 0.2,
+        color: this.c.setHSL(Math.random(), 1, 0.6).multiplyScalar(1.4),
+        life: 0.3,
+      });
     }
     this.later(0, x, y, this.hue, 2.2, 0.38);
     this.later(0.05, x, y, (this.hue + 0.5) % 1, 3, 0.45);
     this.fx.flashes.spawn(x, y, 2.6, 0.3, 0.6);
     for (let i = 0; i < 6; i++) {
       this.fx.particles.burst(x, y, this.c.setHSL(i / 6, 1, 0.6), 3, 10, 0.3, 0.5, 1.4);
-      this.fx.debris.spawn(x, y, this.c.setHSL(i / 6, 0.9, 0.62), 1, 6, 0.5, 0.3, dirX, dirY, 0.6);
+      this.fx.debris.spawn(x, y, this.c.setHSL(i / 6, 0.9, 0.62), {
+        count: 1,
+        speed: 6,
+        halfW: 0.5,
+        halfH: 0.3,
+        pushX: dirX,
+        pushY: dirY,
+        size: 0.6,
+      });
     }
     this.pulse = Math.min(1, this.pulse + 0.22);
     this.chroma = Math.max(this.chroma, 0.004);
@@ -142,17 +144,13 @@ export class RefraktFx {
     for (const ball of balls) {
       if (!ball.active || ball.away) continue;
       for (let i = 0; i < 12; i++) {
-        this.rays.add(
-          ball.x,
-          ball.y,
-          (i / 12) * Math.PI * 2,
-          -0.6,
-          2.5 + Math.random() * 1.5,
-          0.2,
-          this.c.setHSL(i / 12, 1, 0.6).multiplyScalar(1.5),
-          0.7,
-          0,
-        );
+        this.rays.add(ball.x, ball.y, (i / 12) * Math.PI * 2, {
+          spin: -0.6,
+          length: 2.5 + Math.random() * 1.5,
+          width: 0.2,
+          color: this.c.setHSL(i / 12, 1, 0.6).multiplyScalar(1.5),
+          life: 0.7,
+        });
       }
       this.later(0, ball.x, ball.y, this.hue, 2.4, 0.6);
     }

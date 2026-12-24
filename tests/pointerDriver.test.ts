@@ -1,28 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PADDLE } from '../src/gameplay/config';
 import { POINTER_OFFSET_WEAR, PointerDriver } from '../src/gameplay/PointerDriver';
-import type { Paddle } from '../src/gameplay/types';
+import { testPaddle } from './support/paddle';
 
 const STEP = 1 / 120;
-
-function paddle(x: number): Paddle {
-  return {
-    x,
-    px: x,
-    y: PADDLE.y,
-    width: PADDLE.width,
-    vx: 0,
-    shove: 0,
-    tilt: 0,
-    slide: 0,
-    lean: 0,
-    held: false,
-    heldX: 0,
-    heldGive: 0,
-    steer: 0,
-    hitTime: -10,
-  };
-}
 
 /** One frame of exactly one step: sample, then the step's target. */
 function frame(driver: PointerDriver, pointerX: number | null, paddleX: number, frozen = false): number | null {
@@ -46,7 +26,7 @@ describe('PointerDriver', () => {
 
   it('keeps a pushed paddle where it was pushed, and wears the offset off as the pointer moves', () => {
     const driver = new PointerDriver();
-    const p = paddle(0);
+    const p = testPaddle(0);
     frame(driver, 0, 0);
     // A snake's shove moves the paddle 3 units left during a step.
     p.shove = -3;
@@ -65,7 +45,7 @@ describe('PointerDriver', () => {
 
   it('only carries movement during a push into the offset, not ordinary steering', () => {
     const driver = new PointerDriver();
-    const p = paddle(0);
+    const p = testPaddle(0);
     frame(driver, 5, 0);
     driver.beforeStep(p);
     p.x = 0.6; // the paddle chases the pointer: no push
@@ -93,7 +73,7 @@ describe('PointerDriver', () => {
 
   it('forgets everything on reset (a new run, a confirmed loadout)', () => {
     const driver = new PointerDriver();
-    const p = paddle(0);
+    const p = testPaddle(0);
     frame(driver, 0, 0);
     p.shove = -3;
     driver.beforeStep(p);

@@ -52,12 +52,28 @@ export class BrickFx {
         // Echo the fresh silver edge with a few bright flakes at the point of contact.
         fx.particles.sparks(x, y, nx, ny, this.exposedMetal, 4, 7);
         fx.flashes.spawn(x, y, 1.4, 0.3, 0.35);
-        fx.debris.spawn(x, y, this.exposedMetal, 4, 5, 0.25, 0.15, nx, ny, 0.7);
+        fx.debris.spawn(x, y, this.exposedMetal, {
+          count: 4,
+          speed: 5,
+          halfW: 0.25,
+          halfH: 0.15,
+          pushX: nx,
+          pushY: ny,
+          size: 0.7,
+        });
       } else {
         fx.particles.sparks(x, y, nx, ny, this.spark, 4, 7);
         fx.flashes.spawn(x, y, 1.4, 0.3, 0.35);
         if (brick.kind === BrickKind.Ceramic) {
-          fx.debris.spawn(x, y, bricks.colorOf(brick, tmp), 2, 4, 0.3, 0.2, nx, ny, 0.5);
+          fx.debris.spawn(x, y, bricks.colorOf(brick, tmp), {
+            count: 2,
+            speed: 4,
+            halfW: 0.3,
+            halfH: 0.2,
+            pushX: nx,
+            pushY: ny,
+            size: 0.5,
+          });
         }
       }
     });
@@ -79,18 +95,15 @@ export class BrickFx {
           break;
         }
       }
-      fx.debris.spawn(
-        brick.x,
-        brick.y,
-        tmp,
-        chained ? 3 : 6,
-        chained ? 5 : 4.5,
-        world.grid.halfW * 0.8,
-        world.grid.halfH * 0.7,
+      fx.debris.spawn(brick.x, brick.y, tmp, {
+        count: chained ? 3 : 6,
+        speed: chained ? 5 : 4.5,
+        halfW: world.grid.halfW * 0.8,
+        halfH: world.grid.halfH * 0.7,
         pushX,
         pushY,
-        1.1,
-      );
+        size: 1.1,
+      });
       fx.particles.burst(brick.x, brick.y, tmp, chained ? 4 : 6, 5, 0.3, 0.45, 0.8);
       if (!chained) {
         fx.flashes.spawn(at.x, at.y, 2, 0.4, 0.4);
@@ -193,7 +206,14 @@ export class BrickFx {
       );
     }
     // Scorched chunks of the brick.
-    fx.debris.spawn(x, y, this.scorch, 8, 9, this.world.grid.halfW * 0.6, this.world.grid.halfH * 0.6, 0, 0.4, 1.2);
+    fx.debris.spawn(x, y, this.scorch, {
+      count: 8,
+      speed: 9,
+      halfW: this.world.grid.halfW * 0.6,
+      halfH: this.world.grid.halfH * 0.6,
+      pushY: 0.4,
+      size: 1.2,
+    });
     // Then the fire surges again, and leaves a cloud of gold sparks drifting up.
     this.waves.push({ x, y, wait: 0.12, wave: 1 }, { x, y, wait: 0.3, wave: 2 });
     fx.shockwaves.spawn(x, y, this.blastRing, 4.8, 0.42);
@@ -201,7 +221,12 @@ export class BrickFx {
     const turn = Math.random() * Math.PI;
     for (let i = 0; i < 8; i++) {
       const angle = turn + (i / 8) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
-      this.rays.add(x, y, angle, 0, lerp(3.8, 5.2, Math.random()), 0.55, this.blastRay, 0.36, 0);
+      this.rays.add(x, y, angle, {
+        length: lerp(3.8, 5.2, Math.random()),
+        width: 0.55,
+        color: this.blastRay,
+        life: 0.36,
+      });
     }
     fx.impact(0.32);
   }

@@ -1,18 +1,12 @@
+import { button, el, input } from './dom';
+import { round } from './round';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { SCARAB_Z } from '../../src/gameplay/hazards/scarabs/ScarabView';
-import {
-  MAX_HAZARDS,
-  SCARAB_PATH_POINTS,
-  validateHazards,
-  type HazardDef,
-  type ScarabNestDef,
-} from '../../src/gameplay/hazards/hazards';
+import { MAX_HAZARDS, validateHazards, type HazardDef } from '../../src/gameplay/hazards/hazards';
+import { SCARAB_PATH_POINTS, type ScarabNestDef } from '../../src/gameplay/hazards/scarabs/scarabInfo';
 import type { Point } from '../../src/gameplay/arena/playAreas';
 import { PathTool, type EditPath, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
-
-const button = (id: string): HTMLButtonElement => document.getElementById(id) as HTMLButtonElement;
-const round = (n: number): number => Math.round(n * 1000) / 1000;
 
 /**
  * Edits a world's scarab nests (AuthoredWorld.hazards, kind 'scarabs') with the shared path tool (PathTool):
@@ -46,8 +40,8 @@ export class ScarabEditor {
         },
       ],
       depth: SCARAB_Z,
-      layer: document.getElementById('scarab-layer')!,
-      curve: document.getElementById('scarab-curve') as HTMLInputElement,
+      layer: el('scarab-layer'),
+      curve: input('scarab-curve'),
       read: () => ({ nest: this.read() }),
       write: (model, final, message) => {
         const hazards = this.hazards(model.nest);
@@ -81,17 +75,17 @@ export class ScarabEditor {
 
   /** The world's hazards with these nests in place of its old ones (snakes and icicles untouched). */
   private hazards(nests: EditPath[]): HazardDef[] | undefined {
-    const pt = (p: Point): Point => ({ x: round(p.x), y: round(p.y) });
+    const pt = (p: Point): Point => ({ x: round(p.x, 3), y: round(p.y, 3) });
     const defs = nests.map((n): ScarabNestDef => {
       const [entry, ...path] = n.points;
       // Never exactly on the centre line (its side sets which way the swarm sets off).
-      const x = Math.abs(entry.x) < 0.05 ? (entry.x < 0 ? -0.05 : 0.05) : round(entry.x);
+      const x = Math.abs(entry.x) < 0.05 ? (entry.x < 0 ? -0.05 : 0.05) : round(entry.x, 3);
       return {
         kind: 'scarabs',
         x,
-        y: round(entry.y),
+        y: round(entry.y, 3),
         ...(path.length ? { path: path.map(pt) } : {}),
-        ...(path.length && n.radius ? { radius: round(n.radius) } : {}),
+        ...(path.length && n.radius ? { radius: round(n.radius, 3) } : {}),
       };
     });
     const all = [...(this.getData().hazards ?? []).filter((h) => h.kind !== 'scarabs'), ...defs];
@@ -108,7 +102,7 @@ export class ScarabEditor {
 
   private panel(model: PathModel, selected: number): void {
     const active = document.body.dataset.tool === 'scarabs';
-    document.getElementById('scarab-tools')!.hidden = !active;
+    el('scarab-tools').hidden = !active;
     if (!active) return;
     const nests = model.nest;
     const nest = nests[selected];
@@ -117,7 +111,7 @@ export class ScarabEditor {
     button('scarab-delete').disabled = !nest;
     button('scarab-clear-path').disabled = !nest || nest.points.length < 2;
     const count = `${nests.length} nest${nests.length === 1 ? '' : 's'}`;
-    document.getElementById('scarab-summary')!.textContent = nest
+    el('scarab-summary').textContent = nest
       ? `${count} · selected: nest ${selected + 1}, entry (${nest.points[0].x.toFixed(1)}, ${nest.points[0].y.toFixed(1)}), ${nest.points.length - 1} path point${nest.points.length === 2 ? '' : 's'}.`
       : `${count} · nothing selected.`;
   }

@@ -1,10 +1,13 @@
+import { NOISE_GLSL } from '../../../engine/render/noiseGlsl';
+import { inPlay } from '../../balls/inPlay';
 import * as THREE from 'three';
+import { uploadFirst } from '../../../engine/render/uploads';
 import { PADDLE } from '../../config';
 import { CAMERA_HOME } from '../../CameraRig';
-import { lerp } from '../../../engine/core/math';
+import { clamp, easeOutBack, lerp } from '../../../engine/core/math';
 import type { ParticleSystem } from '../../../engine/render/ParticleSystem';
 import type { World } from '../../World';
-import { MAX_WISPS, WISP_DEPTH, type WispQuality, type WispSettings } from './wispInfo';
+import { MAX_WISPS, WISP, type WispQuality, type WispSettings } from './wispInfo';
 import type { Wisp } from './wisps';
 
 /**
@@ -93,18 +96,10 @@ const SPIN = 0.3;
 /** It breathes in and out of sight: shown between VISIBLE_LEAST and 1, slowly (and fully while it pulls). */
 const VISIBLE_LEAST = 0.6;
 
-const NOISE_GLSL = /* glsl */ `
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+/** How far the bell swells past its size, coming into being, before it settles (easeOutBack). */
+const BELL_OVERSHOOT = 1.4;
+
+const CLOUD_GLSL = /* glsl */ `${NOISE_GLSL}
 /** Soft cloudy noise, 0-1: one octave at the lowest detail, three at the highest. */
 float cloud(vec2 p, int detail) {
   float n = noise(p) * 0.6;
@@ -173,7 +168,7 @@ varying vec3 vNormal;
 varying vec3 vView;
 varying vec4 vState;
 varying vec2 vLook;
-${NOISE_GLSL}
+${CLOUD_GLSL}
 void main() {
   float presence = vState.x;
   float pull = vState.y;
@@ -245,7 +240,7 @@ uniform vec3 uBody;
 varying vec2 vUv;
 varying vec4 vState;
 varying vec2 vLook;
-${NOISE_GLSL}
+${CLOUD_GLSL}
 void main() {
   float presence = vState.x;
   float pull = vState.y;
@@ -289,7 +284,7 @@ uniform vec3 uFringe;
 varying vec2 vUv;
 varying vec4 vInfo;
 varying vec2 vLook;
-${NOISE_GLSL}
+${CLOUD_GLSL}
 void main() {
   float s = clamp(vUv.x, 0.0, 1.0);
   float across = min(1.0, abs(vUv.y));
@@ -377,6 +372,9 @@ export class WispView {
   private readonly ribbonLook: THREE.BufferAttribute;
   /** Each ribbon's first vertex in the shared ribbon buffers (two vertices per point). */
   private readonly ribbonStart: number[] = [];
+  /** One wisp's share of them. */
+  private readonly wispVertices: number;
+  private readonly wispIndices: number;
   private readonly materials: THREE.ShaderMaterial[] = [];
   private readonly uniforms = {
     uTime: { value: 0 },
@@ -485,6 +483,8 @@ export class WispView {
         }
         vertices += def.points * 2;
       }
+    this.wispVertices = vertices / MAX_WISPS;
+    this.wispIndices = index.length / MAX_WISPS;
     const dynamic = (size: number): THREE.BufferAttribute =>
       new THREE.BufferAttribute(new Float32Array(vertices * size), size).setUsage(THREE.DynamicDrawUsage);
     this.ribbonPos = dynamic(3);
@@ -532,6 +532,8 @@ export class WispView {
     const state = this.state.array as Float32Array;
     const look = this.look.array as Float32Array;
     let n = 0;
+    /** The slots up to the last wisp out. */
+    let slots = 0;
     for (let k = 0; k < wisps.items.length; k++) {
       const w = wisps.items[k];
       const slot = this.slots[k];
@@ -540,6 +542,7 @@ export class WispView {
         this.hideRibbons(k);
         continue;
       }
+      slots = k + 1;
       const x = lerp(w.px, w.x, alpha);
       const y = lerp(w.py, w.y, alpha);
       const z = WISP_Z + lerp(w.pz, w.z, alpha);
@@ -557,7 +560,7 @@ export class WispView {
       // Contracting (beat > 0: narrower and taller) just ahead of each surge of its stroke; it arrives smaller and
       // swells into being with a slight overshoot; pulling, it swells a little.
       const beat = Math.sin(w.stroke + STROKE_LEAD);
-      const arrive = w.dissolving ? 1 : easeOutBack(w.presence);
+      const arrive = w.dissolving ? 1 : easeOutBack(w.presence, BELL_OVERSHOOT);
       const scale = s.size * SCALE;
       const size = BELL * scale * (0.55 + 0.45 * arrive) * (1 + w.influence * 0.1);
       const wide = size * (1 - 0.09 * beat);
@@ -573,7 +576,7 @@ export class WispView {
       // Breathing in and out of sight (fully there while it pulls), and hazier the deeper it is.
       const breathe = 0.5 + 0.5 * Math.sin(this.time * 0.37 + w.seed) * Math.sin(this.time * 0.23 + w.seed * 1.3);
       const visible = Math.max(VISIBLE_LEAST + (1 - VISIBLE_LEAST) * breathe, Math.min(1, 0.6 + w.influence));
-      const haze = Math.min(1, Math.max(0, -w.z / WISP_DEPTH));
+      const haze = clamp(-w.z / WISP.depth, 0, 1);
       state.set([w.presence, w.influence, w.seed, w.dissolving ? 1 : 0], n * 4);
       look.set([visible, haze], n * 2);
       n++;
@@ -609,17 +612,14 @@ export class WispView {
     for (const mesh of [this.bellFront, this.bellBack, this.core]) {
       mesh.count = n;
       mesh.visible = n > 0;
-      if (n > 0) mesh.instanceMatrix.needsUpdate = true;
+      uploadFirst(mesh.instanceMatrix, n);
     }
     this.ribbons.visible = n > 0;
-    if (n > 0) {
-      this.state.needsUpdate = true;
-      this.look.needsUpdate = true;
-      this.ribbonPos.needsUpdate = true;
-      this.ribbonUv.needsUpdate = true;
-      this.ribbonInfo.needsUpdate = true;
-      this.ribbonLook.needsUpdate = true;
-    }
+    this.ribbons.geometry.setDrawRange(0, slots * this.wispIndices);
+    uploadFirst(this.state, n);
+    uploadFirst(this.look, n);
+    for (const attribute of [this.ribbonPos, this.ribbonUv, this.ribbonInfo, this.ribbonLook])
+      uploadFirst(attribute, slots * this.wispVertices);
     this.updateFields(world, alpha);
   }
 
@@ -764,13 +764,22 @@ export class WispView {
       else w *= (1 - f) ** 1.15 * (0.35 + 0.65 * Math.abs(Math.cos(f * 3.4 - clock * 0.6 + phase)));
       w *= 0.5;
       const v = start + i * 2;
-      pos.set(
-        [cx - side.x * w, cy - side.y * w, cz - side.z * w, cx + side.x * w, cy + side.y * w, cz + side.z * w],
-        v * 3,
-      );
-      uv.set([f, -1, f, 1], v * 2);
-      info.set([presence, pull, seed + r * 17.3, strength, presence, pull, seed + r * 17.3, strength], v * 4);
-      look.set([visible, haze, visible, haze], v * 2);
+      // Written one by one: this runs for every point of every ribbon, every frame.
+      for (let edge = 0; edge < 2; edge++) {
+        const at = v + edge;
+        const way = edge === 0 ? -1 : 1;
+        pos[at * 3] = cx + side.x * w * way;
+        pos[at * 3 + 1] = cy + side.y * w * way;
+        pos[at * 3 + 2] = cz + side.z * w * way;
+        uv[at * 2] = f;
+        uv[at * 2 + 1] = way;
+        info[at * 4] = presence;
+        info[at * 4 + 1] = pull;
+        info[at * 4 + 2] = seed + r * 17.3;
+        info[at * 4 + 3] = strength;
+        look[at * 2] = visible;
+        look[at * 2 + 1] = haze;
+      }
     }
   }
 
@@ -855,7 +864,7 @@ export class WispView {
   ): void {
     const reach = s.radius * s.radius;
     for (const b of world.balls.items) {
-      if (!b.active || b.stuck) continue;
+      if (!inPlay(b)) continue;
       const bx = lerp(b.px, b.x, alpha);
       const by = lerp(b.py, b.y, alpha);
       const dx = x - bx;
@@ -963,11 +972,4 @@ function hangChain(chain: Chain, x: number, y: number, z: number, seg: number): 
     chain.z[i] = z;
     chain.vx[i] = chain.vy[i] = chain.vz[i] = 0;
   }
-}
-
-/** 0 to 1 with a slight overshoot past 1 before settling (the bell swelling into being). */
-function easeOutBack(t: number): number {
-  const c = 1.4;
-  const u = t - 1;
-  return 1 + (c + 1) * u * u * u + c * u * u;
 }

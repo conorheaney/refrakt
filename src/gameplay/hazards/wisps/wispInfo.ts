@@ -42,7 +42,7 @@ export interface WispSettings {
   /** Height above the paddle's top (world units) inside which no wisp pulls the ball, and no wisp drifts. */
   safeZone: number;
   /**
-   * How far back into the scene they roam (0: always at the play; 1: up to WISP_DEPTH back), growing smaller and
+   * How far back into the scene they roam (0: always at the play; 1: up to WISP.depth back), growing smaller and
    * hazier with distance. Deep in the scene a wisp does not pull the ball.
    */
   depth: number;
@@ -109,25 +109,26 @@ export const WISP_FIELDS = [
   { key: 'ramp', label: 'Difficulty ramp', kind: 'number', min: 0, max: 2, step: 0.05 },
 ] as const satisfies readonly (SettingField & { key: keyof WispSettings })[];
 
-/** Seconds a wisp takes to emerge from the fog, and to dissolve at the end of its life. */
-export const WISP_MATERIALISE = 2.6;
-export const WISP_DISSOLVE = 2.2;
-/**
- * A wisp swims in strokes: every stroke its bell contracts and it surges on (its drift WISP_STROKE_SURGE faster at
- * the peak, as much slower between, so on average it goes as it drifts), and a swish runs down its tails. Radians
- * per second (about one stroke every 2.2 s), a little quicker while it pulls.
- */
-export const WISP_STROKE_RATE = 2.85;
-/**
- * The farthest back into the scene a wisp roams at full depth roaming (world units behind the play), and the depths
- * over which its pull fades out (full in front of WISP_NEAR, none behind WISP_FAR).
- */
-export const WISP_DEPTH = 16;
-export const WISP_NEAR = 1;
-export const WISP_FAR = 4;
-export const WISP_STROKE_SURGE = 0.35;
-/** Seconds after a level starts (or a life is lost) before the first wave can come, on top of a normal wait. */
-export const WISP_FIRST_DELAY = 4;
+/** What every world's wisps have in common (what a world can tune is WispSettings). */
+export const WISP = {
+  /** Seconds a wisp takes to emerge from the fog, and to dissolve at the end of its life. */
+  materialise: 2.6,
+  dissolve: 2.2,
+  /**
+   * A wisp swims in strokes: every stroke its bell contracts and it surges on (its drift `strokeSurge` faster at the
+   * peak, as much slower between, so on average it goes as it drifts), and a swish runs down its tails. The rate is in
+   * radians per second (about one stroke every 2.2 s), a little quicker while it pulls.
+   */
+  strokeRate: 2.85,
+  strokeSurge: 0.35,
+  /** The farthest back into the scene a wisp roams at full depth roaming (world units behind the play). */
+  depth: 16,
+  /** The depths over which its pull fades out: full in front of `near`, none behind `far`. */
+  near: 1,
+  far: 4,
+  /** Seconds after a level starts (or a life is lost) before the first wave can come, on top of a normal wait. */
+  firstDelay: 4,
+} as const;
 
 /**
  * Checks a world's wisp settings (any subset of WispSettings; the rest are the defaults) and returns the ones

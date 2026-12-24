@@ -1,20 +1,21 @@
-import { PADDLE, SNAKE } from '../../config';
+import { PADDLE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import { overlapCircleAabb, type SweepHit } from '../../arena/collision';
 import type { GameEvents } from '../../events';
-import type {
-  CueResponses,
-  HazardDef,
-  HazardResponse,
-  HazardSystem,
-  PaddleTint,
-  SnakeDef,
-  SnakesDef,
-} from '../hazards';
-import { SNAKE_DEFAULTS, SNAKE_RAMP_FLOOR, SNAKE_RAMP_WAIT, SNAKE_RAMP_WARN, type SnakeSettings } from './snakeInfo';
+import { CueSet, type HazardResponse } from '../hazardCues';
+import type { HazardDef, HazardSystem, PaddleTint, SnakesDef } from '../hazards';
+import type { SnakeDef } from './snakeInfo';
+import {
+  SNAKE,
+  SNAKE_DEFAULTS,
+  SNAKE_RAMP_FLOOR,
+  SNAKE_RAMP_WAIT,
+  SNAKE_RAMP_WARN,
+  type SnakeSettings,
+} from './snakeInfo';
 import type { Ball, Paddle } from '../../types';
-import { easeOutQuad, smooth01 } from '../../../engine/core/math';
+import { clamp, easeOutQuad, lerp, smooth01 } from '../../../engine/core/math';
 
 export type SnakeState = 'idle' | 'warn' | 'strike' | 'hold' | 'retract';
 
@@ -48,8 +49,6 @@ export interface Snake {
   pPresence: number;
 }
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-
 /**
  * Runs a world's wall snakes. Owned by World; deterministic for a given seed.
  *
@@ -59,20 +58,8 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
  * of sight; cued to strike, they only strike from that cue until they slide out (otherwise whenever they are in).
  */
 export class SnakeSystem implements HazardSystem {
-  readonly cueable = 'snakes' as const;
   /** What they do on the ambience cycle's cues (HazardTriggers). */
-  get cues(): CueResponses {
-    return this.cueMap;
-  }
-
-  set cues(cues: CueResponses) {
-    this.cueMap = cues;
-    this.cued = new Set(Object.values(cues));
-  }
-
-  private cueMap: CueResponses = {};
-  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
-  private cued: ReadonlySet<HazardResponse> = new Set();
+  readonly cues = new CueSet('snakes');
   readonly items: Snake[] = [];
   /** The world's snake settings (its `snakes` hazard entry over the defaults). */
   settings: SnakeSettings = { ...SNAKE_DEFAULTS };
@@ -99,7 +86,7 @@ export class SnakeSystem implements HazardSystem {
   ) {}
 
   load(defs: readonly HazardDef[] | undefined, difficulty: number): void {
-    this.difficulty = Math.min(1, Math.max(0, difficulty));
+    this.difficulty = clamp(difficulty, 0, 1);
     this.items.length = 0;
     const tuned = defs?.find((d): d is SnakesDef => d.kind === 'snakes');
     const { kind: _kind, ...given } = tuned ?? { kind: 'snakes' };
@@ -149,7 +136,7 @@ export class SnakeSystem implements HazardSystem {
   }
 
   private cuedTo(response: HazardResponse): boolean {
-    return this.cued.has(response);
+    return this.cues.awaits(response);
   }
 
   /** A cue came (HazardTriggers): slide in, start striking (sliding in first if out), or slide out. */
@@ -240,7 +227,7 @@ export class SnakeSystem implements HazardSystem {
   private tryStrike(h: Snake, paddle: Paddle): void {
     const busy = !this.settings.together && this.items.some((other) => other !== h && other.state !== 'idle');
     const ty = paddle.y + SNAKE.aimLift;
-    const nearestX = Math.max(paddle.x - paddle.width / 2, Math.min(paddle.x + paddle.width / 2, h.def.x));
+    const nearestX = clamp(h.def.x, paddle.x - paddle.width / 2, paddle.x + paddle.width / 2);
     const inReach = Math.hypot(nearestX - h.def.x, ty - h.def.y) <= h.def.reach + this.headRadius;
     if (busy || (!inReach && !this.rng.chance(this.settings.feint))) {
       h.timer = h.duration = this.rng.range(SNAKE.retry[0], SNAKE.retry[1]);
@@ -288,7 +275,7 @@ export class SnakeSystem implements HazardSystem {
 
   /** Head position for the current state's progress. */
   private place(h: Snake): void {
-    const p = h.duration > 0 ? Math.min(1, Math.max(0, 1 - h.timer / h.duration)) : 1;
+    const p = h.duration > 0 ? clamp(1 - h.timer / h.duration, 0, 1) : 1;
     switch (h.state) {
       case 'idle':
         h.ext = 0;

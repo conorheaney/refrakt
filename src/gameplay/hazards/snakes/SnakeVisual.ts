@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LateWork } from '../../../engine/lateWork';
 import type { FxKit } from '../../fx/FxKit';
 import type { HazardVisual } from '../hazardVisuals';
 import type { World } from '../../World';
@@ -21,6 +22,10 @@ export class SnakeVisual implements HazardVisual {
       fx.flashes.spawn(x, y, 1.6, 0.35, 0.5);
       fx.impact(0.1);
     });
+  }
+
+  get late(): LateWork {
+    return this.view.late;
   }
 
   update(alpha: number): void {

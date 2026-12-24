@@ -1,6 +1,8 @@
+import { SCARAB } from '../src/gameplay/hazards/scarabs/scarabInfo';
+import { ICICLE } from '../src/gameplay/hazards/icicles/icicleInfo';
 import { describe, expect, it } from 'vitest';
 import { STAGES_PER_WORLD } from '../src/content/worlds';
-import { BALL, ICICLE, PADDLE, SCARAB, SIM } from '../src/gameplay/config';
+import { BALL, PADDLE, SIM } from '../src/gameplay/config';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
 import type { GameEvents } from '../src/gameplay/events';

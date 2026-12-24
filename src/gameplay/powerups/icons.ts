@@ -84,8 +84,7 @@ export function iconSvg(kind: PowerUpKind): string {
          <path d="M32 12 L46 17 L46 30 C46 41 40 47 32 51 Z" fill="url(#${id}i)" opacity="0.8"/>
          <path d="M14 14 L32 7 L32 30 L14 30 Z" fill="url(#${id}g)"/>`,
       );
-    case PowerUpKind.Life:
-    default:
+    case PowerUpKind.Life: // heart
       return wrap(
         lin('b', '#ffb3a6', '#f0453a'),
         `<path d="M32 56 C14 43 6 33 6 22 C6 13 13 7 21 7 C26 7 30 10 32 14 C34 10 38 7 43 7 C51 7 58 13 58 22 C58 33 50 43 32 56 Z" fill="url(#${id}b)" stroke="#ffd6cf" stroke-width="1.2"/>

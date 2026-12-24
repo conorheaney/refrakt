@@ -35,9 +35,8 @@ export function easeOutCubic(t: number): number {
   return 1 - u * u * u;
 }
 
-export function easeOutBack(t: number): number {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
+/** 0 to 1, going a little past 1 before settling: more, the bigger the `overshoot`. */
+export function easeOutBack(t: number, overshoot = 1.70158): number {
   const u = t - 1;
-  return 1 + c3 * u * u * u + c1 * u * u;
+  return 1 + (overshoot + 1) * u * u * u + overshoot * u * u;
 }

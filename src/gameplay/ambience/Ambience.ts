@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../../engine/audio/AudioEngine';
 import { roundedPath } from '../../engine/core/paths';
+import type { LateWork } from '../../engine/lateWork';
 import type { BackdropLights } from '../../engine/render/BackdropLights';
 import { LightLoan, type LightRig, type LightSpec } from '../../engine/render/LightRig';
 import type { ParticleSystem } from '../../engine/render/ParticleSystem';
 import type { World } from '../World';
+import type { DriftSpecks } from './DriftSpecks';
 import type { AmbiencePath, AmbienceSettings } from './settings';
 import type { AmbienceInfo } from './ambiences';
 import { smooth01 } from '../../engine/core/math';
@@ -83,6 +85,9 @@ export const FRONT_FADE = 0.75;
 /** Nearest a particle comes to the brick layer, either side. */
 const CLEAR = 0.8;
 
+/** Each path's specks wander within a band this much wider than the path at either end (wrapping round). */
+export const BAND = 3;
+
 /** A random depth between `min` (behind, negative) and `max` (in front, positive), clear of the bricks. */
 export function particleDepth(min: number, max: number): number {
   return Math.random() < IN_FRONT ? CLEAR + Math.random() * (max - CLEAR) : min + Math.random() * (-CLEAR - min);
@@ -119,6 +124,8 @@ export abstract class Ambience {
   private traced: Traced[] = [];
   private total = 0;
   private soundIsOn = false;
+  /** Its slow preparation, if any. It finishes this itself as it starts. */
+  readonly late?: LateWork;
 
   constructor(
     protected readonly ctx: AmbienceContext,
@@ -280,6 +287,19 @@ export abstract class Ambience {
       d -= length;
     }
     return { x: 0, y: 0, path: 0 };
+  }
+
+  /** Scatters `specks` along the paths, `perUnit` for each world unit of the bands' width. */
+  protected scatter(specks: DriftSpecks, perUnit: number): void {
+    const bands = this.traced.map(({ left, right }) => ({ left: left - BAND, width: right - left + 2 * BAND }));
+    const width = bands.reduce((sum, band) => sum + band.width, 0);
+    const count = Math.min(specks.max, Math.round(width * perUnit));
+    for (let i = 0; i < count; i++) {
+      const at = this.pointOnPaths();
+      const band = bands[at.path];
+      specks.set(i, at.x, at.y, band.left, band.width);
+    }
+    specks.commit(count);
   }
 
   /** The total length of the paths. */

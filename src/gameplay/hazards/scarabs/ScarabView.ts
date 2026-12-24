@@ -1,10 +1,12 @@
+import { SCARAB } from './scarabInfo';
 import * as THREE from 'three';
-import { PADDLE, SCARAB } from '../../config';
-import { lerp, smoothstep } from '../../../engine/core/math';
+import type { LateWork } from '../../../engine/lateWork';
+import { PADDLE } from '../../config';
+import { clamp, lerp, smoothstep } from '../../../engine/core/math';
 import { ScarabSystem, type Nest, type Scarab } from './scarabs';
 import type { Paddle } from '../../types';
 import type { World } from '../../World';
-import { paddleRoll } from '../../entities/EntityViews';
+import { paddleRoll } from '../../entities/paddlePose';
 import type { ParticleSystem } from '../../../engine/render/ParticleSystem';
 import {
   buildScarabParts,
@@ -244,6 +246,13 @@ class ScarabMesh {
   }
 }
 
+/** How a scarab's wings should be: its cases and wings open (0-1), and whether they beat. */
+interface Flight {
+  cases: number;
+  wings: number;
+  beat: boolean;
+}
+
 /**
  * Draws the current world's scarabs (gameplay/hazards/scarabs/scarabs.ts): one mesh per scarab in the pool, and one per nest that
  * peeks its head out at the nest's entry point while the nest stirs.
@@ -252,10 +261,14 @@ export class ScarabView {
   private readonly scarabs: ScarabMesh[] = [];
   private readonly peekers: ScarabMesh[] = [];
   private readonly materials: ScarabMaterials;
+  readonly late: LateWork;
   private sandTime = 0;
 
+  /** Set by `pose` for the scarab being placed. */
+  private readonly flight: Flight = { cases: 0, wings: 0, beat: false };
+
   constructor(private readonly scene: THREE.Scene) {
-    this.materials = createScarabMaterials();
+    ({ materials: this.materials, late: this.late } = createScarabMaterials());
     // One scarab from the start, hidden, so GameView.prewarm builds the scarabs' shaders (wings too) before play.
     this.scarabs.push(this.make());
   }
@@ -270,6 +283,7 @@ export class ScarabView {
   update(world: World, alpha: number, simDt: number, particles: ParticleSystem): void {
     const sys = world.scarabs;
     const time = world.time;
+    if (sys.nests.length) this.late.finish();
     while (this.scarabs.length < sys.items.length) this.scarabs.push(this.make());
     while (this.peekers.length < sys.nests.length) this.peekers.push(this.make());
 
@@ -327,55 +341,52 @@ export class ScarabView {
       mesh.shownState = s.state;
       mesh.stateTime = 0;
     } else mesh.stateTime += simDt;
-    // Turns round rather than flipping: through facing the camera (whipping round to run from the paddle).
+    this.turn(mesh, s, facingYaw, simDt);
+    mesh.group.rotation.y = mesh.yaw;
+
+    mesh.resetPose();
+    const flight = this.pose(mesh, s, time + s.seed * 10);
+    if (s.state === 'emerge' || s.state === 'crawl' || s.state === 'flee')
+      this.kickSand(mesh, s, x, y, simDt, particles);
+    if (s.state !== 'fly' && s.state !== 'away') mesh.group.rotation.x = 0;
+    // Wing cases and wings ease to where they should be (closing up after it lands on the paddle).
+    const k = 1 - Math.exp(-WING_RATE * simDt);
+    mesh.casesOpen += (flight.cases - mesh.casesOpen) * k;
+    mesh.wingsOpen += (flight.wings - mesh.wingsOpen) * k;
+    if (s.state === 'crushed') mesh.wingsOpen = mesh.casesOpen = 0;
+    mesh.setFlight(mesh.casesOpen, mesh.wingsOpen, flight.beat && mesh.wingsOpen > 0.5, time + s.seed);
+    // (Away, it is out over the scene: no shadow on the play's floor.)
+    if (!onPaddle) mesh.setShadow((y - floor) / size, s.state === 'away' ? 1 - Math.min(1, s.depth * 4) : 1);
+  }
+
+  /** Turns it round rather than flipping it: through facing the camera (whipping round to run from the paddle). */
+  private turn(mesh: ScarabMesh, s: Scarab, facingYaw: number, simDt: number): void {
     const turn = (s.state === 'flee' ? 2.5 : 1) * TURN_RATE * simDt;
     if (s.state === 'away' && !s.back) {
       // Swirling: it faces the way it is flying, round and round, into the scene and out of it (the shorter way round).
       const travel = Math.atan2(-mesh.vz, s.vx);
       const d = Math.atan2(Math.sin(travel - mesh.yaw), Math.cos(travel - mesh.yaw));
-      mesh.yaw += Math.max(-turn, Math.min(turn, d));
+      mesh.yaw += clamp(d, -turn, turn);
     } else {
       // (After swirling it may have wound round: bring it back within half a turn first.)
       while (facingYaw - mesh.yaw > Math.PI) mesh.yaw += Math.PI * 2;
       while (mesh.yaw - facingYaw > Math.PI) mesh.yaw -= Math.PI * 2;
-      mesh.yaw += Math.max(-turn, Math.min(turn, facingYaw - mesh.yaw));
+      mesh.yaw += clamp(facingYaw - mesh.yaw, -turn, turn);
     }
-    mesh.group.rotation.y = mesh.yaw;
+  }
 
-    mesh.resetPose();
-    const t = time + s.seed * 10;
+  /** Sets the body as its state has it (`t`: its own clock), and returns how its wings should be. */
+  private pose(mesh: ScarabMesh, s: Scarab, t: number): Readonly<Flight> {
     const flyer = s.mode === 'fly';
-    let cases = 0;
-    let wings = 0;
-    let beat = false;
+    const flight = this.flight;
+    flight.cases = flight.wings = 0;
+    flight.beat = false;
     switch (s.state) {
       case 'emerge':
       case 'crawl':
       case 'flee': {
         // Scuttling (flat out when running from the paddle).
         mesh.pose(s.state === 'flee' ? 1.6 : 1, t, 0);
-        // Little spurts of sand kicked out behind by the hidden legs.
-        mesh.kick += simDt * (s.state === 'flee' ? 30 : 16);
-        const kx = x - s.facing * LENGTH * 0.3;
-        while (mesh.kick >= 1) {
-          mesh.kick -= 1;
-          const side = Math.random() < 0.5 ? -1 : 1;
-          particles.emit(
-            kx + (Math.random() - 0.5) * LENGTH * 0.4,
-            y + 0.04,
-            Z + side * LENGTH * 0.25,
-            -s.facing * (0.4 + Math.random() * 1.1),
-            0.5 + Math.random() * 1.1,
-            side * 0.3,
-            sand.r,
-            sand.g,
-            sand.b,
-            0.045 + Math.random() * 0.05,
-            0.3 + Math.random() * 0.3,
-            2,
-            5,
-          );
-        }
         break;
       }
       case 'crouch': {
@@ -383,11 +394,11 @@ export class ScarabView {
         if (flyer) {
           // Wing cases lift and part, the wings unfold and start to buzz, and it rears up to go.
           mesh.pose(0, t, 0.6);
-          cases = smoothstep(0, 0.5, p);
-          wings = smoothstep(0.3, 0.85, p);
-          beat = p > 0.6;
+          flight.cases = smoothstep(0, 0.5, p);
+          flight.wings = smoothstep(0.3, 0.85, p);
+          flight.beat = p > 0.6;
           mesh.pitch(0.45 * smoothstep(0.5, 1, p));
-          if (beat) mesh.group.position.y += 0.012 * Math.sin(t * 160);
+          if (flight.beat) mesh.group.position.y += 0.012 * Math.sin(t * 160);
         } else {
           // Gathers itself low, nose lifting towards where it will jump.
           mesh.pose(0, t, 0.3);
@@ -399,35 +410,35 @@ export class ScarabView {
       case 'hop':
         if (flyer) {
           // A flyer dropping after a miss: still buzzing, settling level as it comes down.
-          cases = wings = 1;
-          beat = true;
+          flight.cases = flight.wings = 1;
+          flight.beat = true;
           mesh.pitch(0.5);
         } else {
           // Springs off stretched out and nose up, levelling over the top of the jump and dipping only a
           // little as it comes down (a beetle does not dive).
           const launch = Math.max(0, 1 - mesh.stateTime / 0.16);
           mesh.squish(-0.16 * launch);
-          mesh.pitch(Math.max(-0.22, Math.min(0.6, 0.6 * Math.atan2(s.vy, Math.abs(s.vx) + 2))));
+          mesh.pitch(clamp(0.6 * Math.atan2(s.vy, Math.abs(s.vx) + 2), -0.22, 0.6));
         }
         break;
       case 'fly': {
         // Hangs steeply nose-up under its wings, as beetles fly, with the body shivering from the wingbeat
         // and a slow sway; it levels off a little as it comes down to land.
-        cases = wings = 1;
-        beat = true;
+        flight.cases = flight.wings = 1;
+        flight.beat = true;
         const climb = s.y - s.py;
-        mesh.pitch(0.85 + 0.08 * Math.sin(t * 3.1) - 0.2 * Math.max(0, Math.min(1, -climb * 20)));
+        mesh.pitch(0.85 + 0.08 * Math.sin(t * 3.1) - 0.2 * clamp(-climb * 20, 0, 1));
         mesh.group.position.y += 0.012 * Math.sin(t * 170);
         mesh.group.rotation.x = 0.08 * Math.sin(t * 2.3 + s.seed * 4);
         break;
       }
       case 'away': {
         // Flying under a blur of wings, banking into its turns and nosing up as it brakes.
-        cases = wings = 1;
-        beat = true;
-        mesh.pitch(0.55 + 0.1 * Math.sin(t * 4.3) + Math.max(-0.25, Math.min(0.3, s.vy * 0.04)));
+        flight.cases = flight.wings = 1;
+        flight.beat = true;
+        mesh.pitch(0.55 + 0.1 * Math.sin(t * 4.3) + clamp(s.vy * 0.04, -0.25, 0.3));
         mesh.group.position.y += 0.015 * Math.sin(t * 170);
-        mesh.group.rotation.x = Math.max(-0.5, Math.min(0.5, -s.vx * 0.05)) + 0.12 * Math.sin(t * 7 + s.seed);
+        mesh.group.rotation.x = clamp(-s.vx * 0.05, -0.5, 0.5) + 0.12 * Math.sin(t * 7 + s.seed);
         break;
       }
       case 'land': {
@@ -436,9 +447,9 @@ export class ScarabView {
         mesh.pose(0, t, 0.8);
         mesh.squish(0.28 * Math.max(0, 1 - mesh.stateTime / 0.14));
         if (flyer) {
-          cases = 1 - smoothstep(0.35, 1, p);
-          wings = 1 - smoothstep(0, 0.6, p);
-          beat = p < 0.15;
+          flight.cases = 1 - smoothstep(0.35, 1, p);
+          flight.wings = 1 - smoothstep(0, 0.6, p);
+          flight.beat = p < 0.15;
         }
         break;
       }
@@ -458,15 +469,32 @@ export class ScarabView {
         mesh.squash(1 - s.timer / SCARAB.crushed);
         break;
     }
-    if (s.state !== 'fly' && s.state !== 'away') mesh.group.rotation.x = 0;
-    // Wing cases and wings ease to where they should be (closing up after it lands on the paddle).
-    const k = 1 - Math.exp(-WING_RATE * simDt);
-    mesh.casesOpen += (cases - mesh.casesOpen) * k;
-    mesh.wingsOpen += (wings - mesh.wingsOpen) * k;
-    if (s.state === 'crushed') mesh.wingsOpen = mesh.casesOpen = 0;
-    mesh.setFlight(mesh.casesOpen, mesh.wingsOpen, beat && mesh.wingsOpen > 0.5, time + s.seed);
-    // (Away, it is out over the scene: no shadow on the play's floor.)
-    if (!onPaddle) mesh.setShadow((y - floor) / size, s.state === 'away' ? 1 - Math.min(1, s.depth * 4) : 1);
+    return flight;
+  }
+
+  /** Scuttling, it kicks out little spurts of sand behind with its hidden legs. */
+  private kickSand(mesh: ScarabMesh, s: Scarab, x: number, y: number, simDt: number, particles: ParticleSystem): void {
+    mesh.kick += simDt * (s.state === 'flee' ? 30 : 16);
+    const kx = x - s.facing * LENGTH * 0.3;
+    while (mesh.kick >= 1) {
+      mesh.kick -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      particles.emit(
+        kx + (Math.random() - 0.5) * LENGTH * 0.4,
+        y + 0.04,
+        Z + side * LENGTH * 0.25,
+        -s.facing * (0.4 + Math.random() * 1.1),
+        0.5 + Math.random() * 1.1,
+        side * 0.3,
+        sand.r,
+        sand.g,
+        sand.b,
+        0.045 + Math.random() * 0.05,
+        0.3 + Math.random() * 0.3,
+        2,
+        5,
+      );
+    }
   }
 
   /** While a nest stirs, a scarab's head pokes out at its entry point, twitching; sand trickles down. */

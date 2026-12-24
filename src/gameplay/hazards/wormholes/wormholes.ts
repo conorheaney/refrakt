@@ -1,24 +1,14 @@
+import { inPlay } from '../../balls/inPlay';
 import { BALL, GRID, PADDLE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
-import { smoothstep } from '../../../engine/core/math';
+import { clamp, smoothstep } from '../../../engine/core/math';
 import type { Random } from '../../../engine/core/Random';
 import type { ArenaBounds } from '../../arena/boundary';
 import type { GameEvents } from '../../events';
 import { BrickKind, type Ball, type Brick, type Paddle } from '../../types';
-import type { CueResponses, HazardArea, HazardDef, HazardResponse, HazardSystem, WormholesDef } from '../hazards';
-import {
-  WORMHOLE_BODY,
-  WORMHOLE_CHALLENGE,
-  WORMHOLE_CLOSING,
-  WORMHOLE_DEFAULTS,
-  WORMHOLE_DESCENT,
-  WORMHOLE_LINGER,
-  WORMHOLE_OPENING,
-  WORMHOLE_REACH,
-  WORMHOLE_REACTION,
-  WORMHOLE_SPIT,
-  type WormholeSettings,
-} from './wormholeInfo';
+import { CueSet, type HazardResponse } from '../hazardCues';
+import type { HazardArea, HazardDef, HazardSystem, WormholesDef } from '../hazards';
+import { WORMHOLE, WORMHOLE_CHALLENGE, WORMHOLE_DEFAULTS, type WormholeSettings } from './wormholeInfo';
 
 /** hidden: none out (perhaps with a ball inside); open: snapping open, then open; closing: shutting. */
 export type WormholePhase = 'hidden' | 'open' | 'closing';
@@ -43,7 +33,7 @@ const PATH_STEP = 0.4;
  * An exit opens somewhere the player must hurry to but can reach in time (openExit); how far off grows by a
  * world's last level (WORMHOLE_CHALLENGE). A ball let out is not
  * taken again until it has been played back up. No ball is
- * spat out falling steeply (WORMHOLE_DESCENT), and none opens on a brick, across a wall, near the paddle or in a pocket
+ * spat out falling steeply (WORMHOLE.descent), and none opens on a brick, across a wall, near the paddle or in a pocket
  * sealed by steel. A caught ball always comes out, even if their active time ends meanwhile; while inside it is still
  * in play (Ball.away).
  *
@@ -51,7 +41,6 @@ const PATH_STEP = 0.4;
  * shared hazard stream in a world without wormholes.
  */
 export class WormholeSystem implements HazardSystem {
-  readonly cueable = 'wormholes' as const;
   phase: WormholePhase = 'hidden';
   /** The one out (or last out): where it is, and whether it is an exit. */
   x = 0;
@@ -65,8 +54,8 @@ export class WormholeSystem implements HazardSystem {
   carried: Ball | null = null;
   readonly settings: WormholeSettings = { ...WORMHOLE_DEFAULTS };
 
-  private cueMap: CueResponses = {};
-  private cued: ReadonlySet<HazardResponse> = new Set();
+  /** What they do on the ambience cycle's cues (HazardTriggers). */
+  readonly cues = new CueSet('wormholes');
   private def: WormholesDef | null = null;
   private bounds: ArenaBounds = { left: -14, right: 14, top: 10, bottom: -10 };
   private area: HazardArea | null = null;
@@ -91,6 +80,8 @@ export class WormholeSystem implements HazardSystem {
   private left = 0;
   /** Grid cells steel does not seal off (see findSealed), by row * cols + col. */
   private readonly reachable = new Uint8Array(GRID.cols * GRID.rows);
+  /** Grid cells with a standing brick in them (see findStanding). */
+  private readonly standing = new Uint8Array(GRID.cols * GRID.rows);
   private readonly queue: number[] = [];
 
   constructor(
@@ -99,23 +90,13 @@ export class WormholeSystem implements HazardSystem {
     private readonly bricks: readonly Brick[] = [],
   ) {}
 
-  /** What they do on the ambience cycle's cues (HazardTriggers): 'open' starts them, 'close' stops them. */
-  get cues(): CueResponses {
-    return this.cueMap;
-  }
-
-  set cues(cues: CueResponses) {
-    this.cueMap = cues;
-    this.cued = new Set(Object.values(cues));
-  }
-
   get enabled(): boolean {
     return this.def !== null;
   }
 
   load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds, area?: HazardArea): void {
     this.def = (defs?.find((d) => d.kind === 'wormholes') as WormholesDef | undefined) ?? null;
-    this.difficulty = Math.min(1, Math.max(0, difficulty));
+    this.difficulty = clamp(difficulty, 0, 1);
     this.bounds = arena;
     this.area = area ?? null;
     const { kind: _kind, ...own } = this.def ?? { kind: 'wormholes' as const };
@@ -175,30 +156,30 @@ export class WormholeSystem implements HazardSystem {
       return;
     }
     if (this.phase === 'closing') {
-      this.aperture = Math.min(this.aperture, 1 - this.age / WORMHOLE_CLOSING);
-      if (this.age < WORMHOLE_CLOSING) return;
+      this.aperture = Math.min(this.aperture, 1 - this.age / WORMHOLE.closing);
+      if (this.age < WORMHOLE.closing) return;
       this.aperture = this.age = 0;
       this.phase = 'hidden';
       if (!this.carried) this.rest();
       return;
     }
-    this.aperture = smoothstep(0, WORMHOLE_OPENING, this.age);
+    this.aperture = smoothstep(0, WORMHOLE.opening, this.age);
     if (this.exit) {
-      if (this.carried && this.age >= WORMHOLE_OPENING + WORMHOLE_SPIT) this.spit(this.carried);
-      if (this.age >= WORMHOLE_OPENING + WORMHOLE_SPIT + WORMHOLE_LINGER) this.vanish();
+      if (this.carried && this.age >= WORMHOLE.opening + WORMHOLE.spit) this.spit(this.carried);
+      if (this.age >= WORMHOLE.opening + WORMHOLE.spit + WORMHOLE.linger) this.vanish();
     } else {
       if (live && this.aperture > 0.5 && this.swallow(dt, balls)) this.vanish();
-      else if (this.age >= WORMHOLE_OPENING + this.settings.stay) this.vanish();
+      else if (this.age >= WORMHOLE.opening + this.settings.stay) this.vanish();
     }
   }
 
   /** Their own timer, for what no cue does: starting and stopping them. */
   private keepTime(dt: number): void {
     if (this.active) {
-      if (this.cued.has('close')) return;
+      if (this.cues.awaits('close')) return;
       this.left -= dt;
       if (this.left <= 0) this.stop();
-    } else if (!this.cued.has('open')) {
+    } else if (!this.cues.awaits('open')) {
       this.wait -= dt;
       if (this.wait > 0) return;
       this.wait = this.rng.range(this.settings.everyMin, this.settings.everyMax);
@@ -208,17 +189,9 @@ export class WormholeSystem implements HazardSystem {
 
   /** Takes in the first ball touching the entrance on its way down. */
   private swallow(dt: number, balls: readonly Ball[]): boolean {
-    const reach = this.settings.size * WORMHOLE_BODY;
+    const reach = this.settings.size * WORMHOLE.body;
     for (const b of balls) {
-      if (
-        !b.active ||
-        b.stuck ||
-        b.away ||
-        b.dy > 0 ||
-        this.falling.has(b) ||
-        Math.hypot(b.x - this.x, b.y - this.y) >= reach
-      )
-        continue;
+      if (!inPlay(b) || b.dy > 0 || this.falling.has(b) || Math.hypot(b.x - this.x, b.y - this.y) >= reach) continue;
       this.speed = Math.hypot(b.x - b.px, b.y - b.py) / dt / (1 + (b.fling ?? 0));
       b.away = true;
       b.x = b.px = this.x;
@@ -226,7 +199,7 @@ export class WormholeSystem implements HazardSystem {
       this.carried = b;
       if (--this.catches <= 0) this.stop();
       this.gone = this.rng.range(this.settings.goneMin, this.settings.goneMax);
-      const inside = WORMHOLE_CLOSING + this.gone + WORMHOLE_OPENING + WORMHOLE_SPIT;
+      const inside = WORMHOLE.closing + this.gone + WORMHOLE.opening + WORMHOLE.spit;
       this.events.emit('wormholeCatch', { x: this.x, y: this.y, inside, volume: this.settings.volume });
       return true;
     }
@@ -267,23 +240,27 @@ export class WormholeSystem implements HazardSystem {
   // --------------------------------------------------------------- placement
 
   /**
-   * Opens an entrance straight ahead of a ball on its way down, `lead` seconds away (less if the
-   * paddle is nearer), with nothing between them to turn it aside. When no ball has a clear way ahead just now it waits for one.
+   * Opens an entrance straight ahead of a ball on its way down, `lead` seconds away (less if the paddle is nearer),
+   * with nothing between them to turn it aside. When no ball has a clear way ahead just now it waits for one.
    */
   private openEntrance(dt: number, balls: readonly Ball[]): void {
-    const body = this.settings.size * WORMHOLE_BODY;
+    const body = this.settings.size * WORMHOLE.body;
+    let found = false;
     let sealed = false;
     // With more than one in play, any of them may be next.
     const first = balls.length ? Math.floor(this.rng.range(0, balls.length)) : 0;
     for (let n = 0; n < balls.length; n++) {
       const ball = balls[(first + n) % balls.length];
-      if (!ball.active || ball.stuck || ball.away || ball.dy >= 0 || this.falling.has(ball)) continue;
+      if (!inPlay(ball) || ball.dy >= 0 || this.falling.has(ball)) continue;
       const speed = Math.hypot(ball.x - ball.px, ball.y - ball.py) / dt;
       const closest = body + BALL.radius * 2;
       const ahead = Math.max(closest, Math.min(speed * this.settings.lead, (ball.y - this.floor) / -ball.dy));
       const x = ball.x + ball.dx * ahead;
       const y = ball.y + ball.dy * ahead;
-      if (y < this.floor - 1e-6 || !this.clearAhead(ball, ahead)) continue;
+      if (y < this.floor - 1e-6) continue;
+      if (!found) this.findStanding();
+      found = true;
+      if (!this.clearAhead(ball, ahead)) continue;
       if (!sealed) this.findSealed();
       sealed = true;
       if (!this.fits(x, y, body)) continue;
@@ -297,7 +274,7 @@ export class WormholeSystem implements HazardSystem {
     for (let d = 0; d < ahead; d += PATH_STEP) {
       const x = ball.x + ball.dx * d;
       const y = ball.y + ball.dy * d;
-      if (this.nearestBrick(x, y) < BALL.radius || (this.area && !this.area.contains(x, y))) return false;
+      if (this.brickWithin(x, y, BALL.radius) || (this.area && !this.area.contains(x, y))) return false;
     }
     return true;
   }
@@ -311,7 +288,7 @@ export class WormholeSystem implements HazardSystem {
   /** How much faster than usual a ball with this far to fall comes out: less if it would leave too little time. */
   private flungFor(fall: number): number {
     const most = fall / (this.speed * this.challenge('time')) - 1;
-    return Math.max(0, Math.min(this.settings.fling * this.challenge('fling'), most));
+    return clamp(most, 0, this.settings.fling);
   }
 
   /**
@@ -322,28 +299,29 @@ export class WormholeSystem implements HazardSystem {
   private openExit(): void {
     const b = this.bounds;
     const ball = this.carried!;
-    const body = this.settings.size * WORMHOLE_BODY;
+    const body = this.settings.size * WORMHOLE.body;
     const top = this.paddleY + PADDLE.halfH + BALL.radius;
     const lowest = this.paddleY + this.challenge('height');
-    const dy = -Math.min(Math.abs(ball.dy), WORMHOLE_DESCENT);
+    const dy = -Math.min(Math.abs(ball.dy), WORMHOLE.descent);
     const across = Math.sqrt(1 - dy * dy);
     const best = { miss: Infinity, x: this.x, y: this.y, dx: ball.dx < 0 ? -across : across };
+    this.findStanding();
     this.findSealed();
     for (let n = 0; n < TRIES && best.miss > 0; n++) {
       const x = this.rng.range(b.left, b.right);
       const y = this.rng.range(lowest - (n < TRIES / 2 ? 0 : EXIT_LOWER), lowest + EXIT_BAND);
       const dx = this.rng.chance(0.5) ? across : -across;
-      if (!this.fits(x, y, body)) continue;
       const fall = (y - top) / -dy;
-      if (!this.clearDown(x, y, dx, dy, fall)) continue;
       const move = Math.abs(this.offWalls(x + dx * fall) - this.paddleX);
       const time =
-        WORMHOLE_OPENING + WORMHOLE_SPIT + fall / (this.speed * (1 + this.flungFor(fall))) - WORMHOLE_REACTION;
-      const most = Math.min(this.challenge('far'), PADDLE.keySpeed * Math.max(0, time) * WORMHOLE_REACH);
+        WORMHOLE.opening + WORMHOLE.spit + fall / (this.speed * (1 + this.flungFor(fall))) - WORMHOLE.reaction;
+      const most = Math.min(this.challenge('far'), PADDLE.keySpeed * Math.max(0, time) * WORMHOLE.reach);
       const least = Math.min(this.challenge('near'), most);
       // Too far is far worse than too near.
       const miss = (move > most ? 100 + move - most : Math.max(0, least - move)) + Math.max(0, lowest - y);
-      if (miss < best.miss) Object.assign(best, { miss, x, y, dx });
+      // Is there room, and a clear way down? Asked last: these go through every brick.
+      if (miss >= best.miss || !this.fits(x, y, body) || !this.clearDown(x, y, dx, dy, fall)) continue;
+      Object.assign(best, { miss, x, y, dx });
     }
     this.flung = this.flungFor((best.y - top) / -dy);
     ball.dx = best.dx;
@@ -355,7 +333,7 @@ export class WormholeSystem implements HazardSystem {
   private clearDown(x: number, y: number, dx: number, dy: number, fall: number): boolean {
     for (let d = 0; d < fall; d += PATH_STEP) {
       const at = this.offWalls(x + dx * d);
-      if (this.nearestBrick(at, y + dy * d) < BALL.radius) return false;
+      if (this.brickWithin(at, y + dy * d, BALL.radius)) return false;
     }
     return true;
   }
@@ -375,7 +353,7 @@ export class WormholeSystem implements HazardSystem {
 
   /** Whether a circle at (x, y) is clear of every brick, inside the walls and not sealed in by steel. */
   private fits(x: number, y: number, r: number): boolean {
-    if (this.nearestBrick(x, y) < r) return false;
+    if (this.brickWithin(x, y, r)) return false;
     if (this.area) {
       if (!this.area.contains(x, y)) return false;
       for (let k = 0; k < RIM_POINTS; k++) {
@@ -392,16 +370,30 @@ export class WormholeSystem implements HazardSystem {
     return this.reachable[row * GRID.cols + col] === 1;
   }
 
-  /** Distance from (x, y) to the nearest standing brick (Infinity: none). */
-  private nearestBrick(x: number, y: number): number {
-    let best = Infinity;
-    for (const brick of this.bricks) {
-      if (!brick.alive) continue;
-      const dx = Math.max(0, Math.abs(x - brick.x) - GRID.halfW);
-      const dy = Math.max(0, Math.abs(y - brick.y) - GRID.halfH);
-      best = Math.min(best, Math.hypot(dx, dy));
+  /** Marks the grid cells with a standing brick in them, for `brickWithin`. */
+  private findStanding(): void {
+    this.standing.fill(0);
+    for (const brick of this.bricks) if (brick.alive) this.standing[brick.row * GRID.cols + brick.col] = 1;
+  }
+
+  /** Whether a standing brick (as last marked by findStanding) comes within `r` of (x, y). */
+  private brickWithin(x: number, y: number, r: number): boolean {
+    const { cols, rows, cellW, cellH, halfW, halfH, topY } = GRID;
+    // Only the cells near enough to matter.
+    const middle = (cols - 1) / 2;
+    const firstCol = Math.max(0, Math.ceil((x - r - halfW) / cellW + middle));
+    const lastCol = Math.min(cols - 1, Math.floor((x + r + halfW) / cellW + middle));
+    const firstRow = Math.max(0, Math.ceil((topY - y - r - halfH) / cellH));
+    const lastRow = Math.min(rows - 1, Math.floor((topY - y + r + halfH) / cellH));
+    for (let row = firstRow; row <= lastRow; row++) {
+      const dy = Math.max(0, Math.abs(y - (topY - row * cellH)) - halfH);
+      for (let col = firstCol; col <= lastCol; col++) {
+        if (!this.standing[row * cols + col]) continue;
+        const dx = Math.max(0, Math.abs(x - (col - middle) * cellW) - halfW);
+        if (dx * dx + dy * dy < r * r) return true;
+      }
     }
-    return best;
+    return false;
   }
 
   /**

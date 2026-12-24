@@ -6,14 +6,21 @@ import type { WorldTier } from '../../src/content/worlds';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
 import type { PlayAreas, PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { GRID } from '../../src/gameplay/config';
-import type { HazardDef } from '../../src/gameplay/hazards/hazards';
+import type { HazardCues } from '../../src/gameplay/hazards/hazardCues';
+import type { HazardDef, WorldHazard } from '../../src/gameplay/hazards/hazards';
 import { withAreas } from './defaultAreas';
-import type { HazardParts } from './HazardChoice';
 import { UNDO_LIMIT, undoSnapshot } from './undoSnapshot';
 import type { WorldFile } from './WorldFiles';
 
 /** The world file a world was opened from or saved to, as of its last read or write. */
 export type OpenFile = Pick<WorldFile, 'filename' | 'revision'>;
+
+/** A world's hazard settings: which hazard it has, where they are placed and what sets them off. */
+export interface HazardParts {
+  readonly hazard?: WorldHazard;
+  readonly hazards?: HazardDef[];
+  readonly hazardCues?: HazardCues;
+}
 
 /**
  * The world being edited and its history, with no page behind it (editor/src/main.ts binds the page to it):
@@ -120,7 +127,7 @@ export class EditorModel {
     this.data.world = { ...this.data.world, tier };
   }
 
-  /** The world's background, as a data URL already cropped and sized (main.ts does that on a canvas). */
+  /** The world's background, as a data URL already cropped and sized (backgroundImage.ts). */
   setBackground(image: string): void {
     this.snapshot();
     this.data.backgroundImage = image;

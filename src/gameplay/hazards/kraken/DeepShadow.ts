@@ -1,3 +1,4 @@
+import { clamp } from '../../../engine/core/math';
 import * as THREE from 'three';
 import { areaGeometry } from '../../arena/areaShape';
 import type { PolygonBoundary } from '../../arena/boundary';
@@ -173,6 +174,6 @@ export class DeepShadow {
     if (this.blink < -0.16) this.blink = 2 + Math.random() * 3;
     const open = goal > 0 && u.uDark.value > 0.45 && this.blink > 0 ? 1 : 0;
     u.uEyes.value += (open - u.uEyes.value) * Math.min(1, dt * (this.blink <= 0 ? 26 : 5));
-    u.uLook.value += (Math.max(-1, Math.min(1, paddleX / 10)) - u.uLook.value) * Math.min(1, dt * 3);
+    u.uLook.value += (clamp(paddleX / 10, -1, 1) - u.uLook.value) * Math.min(1, dt * 3);
   }
 }

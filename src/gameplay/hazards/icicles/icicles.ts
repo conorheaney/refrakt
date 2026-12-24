@@ -1,8 +1,11 @@
-import { BALL, ICICLE, PADDLE } from '../../config';
+import { clamp, lerp } from '../../../engine/core/math';
+import { inPlay } from '../../balls/inPlay';
+import { BALL, PADDLE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { GameEvents } from '../../events';
-import { worldIcicles, type HazardDef, type IcicleDef, type HazardSystem } from '../hazards';
+import { ICICLE, worldIcicles, type IcicleDef } from './icicleInfo';
+import type { HazardDef, HazardSystem } from '../hazards';
 import type { Ball, Paddle } from '../../types';
 
 /**
@@ -29,9 +32,6 @@ export interface Icicle {
   shielded: boolean;
 }
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-
 /** Icicles grown at least this far can be broken by the ball. */
 const BREAKABLE = 0.5;
 
@@ -52,7 +52,7 @@ export class IcicleSystem implements HazardSystem {
   ) {}
 
   load(defs: readonly HazardDef[] | undefined, difficulty: number): void {
-    this.difficulty = Math.min(1, Math.max(0, difficulty));
+    this.difficulty = clamp(difficulty, 0, 1);
     this.items.length = 0;
     for (const def of worldIcicles(defs)) {
       this.items.push({ def, state: 'hanging', timer: 0, growth: 1, drop: 0, pdrop: 0, vy: 0, shielded: false });
@@ -173,7 +173,7 @@ export class IcicleSystem implements HazardSystem {
     const tip = IcicleSystem.tipY(c);
     const reach = BALL.radius + ICICLE.radius;
     for (const b of balls) {
-      if (!b.active || b.stuck) continue;
+      if (!inPlay(b)) continue;
       const dy = b.y > top ? b.y - top : b.y < tip ? tip - b.y : 0;
       const dx = b.x - c.def.x;
       if (dx * dx + dy * dy <= reach * reach) return true;

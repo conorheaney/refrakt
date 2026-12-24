@@ -1,3 +1,4 @@
+import { inPlay } from './balls/inPlay';
 import { PADDLE } from './config';
 import { PointerDriver } from './PointerDriver';
 import type { StepInput, World } from './World';
@@ -87,7 +88,7 @@ export class PaddleDriver {
     let target: number | null = null;
     let lowest = Infinity;
     for (const ball of world.balls.items) {
-      if (!ball.active || ball.stuck || ball.away) continue;
+      if (!inPlay(ball)) continue;
       const urgency = ball.dy < 0 ? ball.y : ball.y + 40;
       if (urgency < lowest) {
         lowest = urgency;

@@ -5,7 +5,7 @@ export const MAX_BACKDROP_LIGHTS = 8;
 
 /**
  * The light a world's backdrop gives off: glows on things painted in it (its accents, themes/scenery/
- * BackdropAccents.ts, write them here every frame). Each is a point on the painting (0-1 across, 0-1 down), how far
+ * BackdropAccentsView.ts, write them here every frame). Each is a point on the painting (0-1 across, 0-1 down), how far
  * its light reaches (a share of the painting's height), its colour and how bright it is right now.
  *
  * Anything drawn over the backdrop can read it, without knowing what gave the light off: an ambience's particles

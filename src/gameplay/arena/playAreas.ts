@@ -42,17 +42,6 @@ export function nearestOnSegment(p: Point, a: Point, b: Point): Point {
   return mix(a, b, t);
 }
 
-export function pointInPolygon(p: Point, points: readonly Point[]): boolean {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const a = points[i],
-      b = points[j];
-    if (distance(p, nearestOnSegment(p, a, b)) < 1e-7) return true;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
 /** Same rounded contour for editing, rendering and continuous collision. Drain endpoints stay sharp. */
 export function areaSegments(area: PolygonArea, drainEdge = -1): BoundarySegment[] {
   const points = area.points;

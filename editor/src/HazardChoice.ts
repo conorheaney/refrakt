@@ -1,10 +1,7 @@
+import { el } from './dom';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import {
   CUEABLE_HAZARDS,
-  hazardOf,
-  isPlaceless,
-  isWorldHazard,
-  WORLD_HAZARDS,
   HAZARD_CUES,
   HAZARD_RESPONSES,
   type CueableHazard,
@@ -12,7 +9,14 @@ import {
   type HazardCue,
   type HazardCues,
   type HazardResponse,
+} from '../../src/gameplay/hazards/hazardCues';
+import {
+  hazardOf,
+  isPlaceless,
+  isWorldHazard,
+  WORLD_HAZARDS,
   type HazardDef,
+  type TunedHazard,
   type WorldHazard,
 } from '../../src/gameplay/hazards/hazards';
 import { WISP_DEFAULTS, WISP_FIELDS } from '../../src/gameplay/hazards/wisps/wispInfo';
@@ -22,8 +26,7 @@ import { KRAKEN_DEFAULTS, KRAKEN_FIELDS } from '../../src/gameplay/hazards/krake
 import { withSetting, type SettingField, type SettingValue } from '../../src/engine/core/settings';
 import { settingControl, type SettingControl } from './settingControls';
 import type { Mode } from './AreaEditor';
-
-const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+import type { HazardParts } from './EditorModel';
 
 /** How each hazard is named in the editor, and the layer it is placed with (none: it is placed nowhere). */
 export const HAZARDS: Record<WorldHazard, { label: string; layer?: Mode; layerName?: string }> = {
@@ -56,8 +59,6 @@ interface SettingsSpec {
   /** Settings with nothing to do given what the hazard does on the ambience cycle's cues (hidden). */
   unused?(responses: readonly HazardResponse[]): readonly string[];
 }
-
-type TunedHazard = 'wisps' | 'snakes' | 'wormholes' | 'kraken';
 
 const SETTINGS: Record<TunedHazard, SettingsSpec> = {
   wisps: {
@@ -157,13 +158,6 @@ const SETTINGS: Record<TunedHazard, SettingsSpec> = {
 };
 
 const isTuned = (hazard: WorldHazard | undefined): hazard is TunedHazard => !!hazard && hazard in SETTINGS;
-
-/** A world's hazard settings: which hazard it has, where they are placed and what sets them off. */
-export interface HazardParts {
-  readonly hazard?: WorldHazard;
-  readonly hazards?: HazardDef[];
-  readonly hazardCues?: HazardCues;
-}
 
 /**
  * The world's hazard: which one it has (AuthoredWorld.hazard, chosen in World settings) and, in the Hazard panel
@@ -297,8 +291,8 @@ export class HazardChoice {
       }
     }
     const cued = Object.keys(cues).length > 0;
-    // The settings entry (named for the hazard itself) is not something placed.
-    const placed = (data.hazards ?? []).filter((h) => h.kind !== hazard).length;
+    // Its settings entry (named for the hazard itself, if it has settings) is not something placed.
+    const placed = (data.hazards ?? []).filter((h) => !isTuned(hazard) || h.kind !== hazard).length;
     const layerName = hazard && HAZARDS[hazard].layerName;
     el('hazard-title').textContent = hazard ? HAZARDS[hazard].label : 'Hazard';
     el('hazard-none').hidden = !!hazard;

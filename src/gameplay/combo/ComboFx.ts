@@ -36,7 +36,13 @@ export class ComboFx {
     // A horizontal glint as the targeting ring seats on the ball and play resumes.
     if (!reducedMotion()) {
       for (const angle of [0, Math.PI])
-        this.rays.add(x, y, angle, 0, 9, 0.32, this.pale, 0.33, COMBO_START.hold - COMBO_START.raysLead);
+        this.rays.add(x, y, angle, {
+          length: 9,
+          width: 0.32,
+          color: this.pale,
+          life: 0.33,
+          delay: COMBO_START.hold - COMBO_START.raysLead,
+        });
     }
     this.fx.flashes.spawn(x, y, 5, 0.4, 0.7);
     this.fx.particles.burst(x, y, this.gold, 70, 17, 0.4, 0.95, 1.6);
@@ -52,7 +58,7 @@ export class ComboFx {
     if (reducedMotion()) return;
     for (let i = 0; i < 4; i++) {
       const angle = (i * Math.PI) / 2 + (bricks % 2 ? 0.3 : -0.3);
-      this.rays.add(x, y, angle, 0, (i % 2 ? 1 : 2) * (1 + power), 0.22, this.pale, 0.24, 0);
+      this.rays.add(x, y, angle, { length: (i % 2 ? 1 : 2) * (1 + power), width: 0.22, color: this.pale, life: 0.24 });
     }
   }
 
@@ -101,17 +107,14 @@ export class ComboFx {
       this.c.copy(long ? this.pale : this.gold).multiplyScalar(long ? 0.75 : 1.1);
       const angle = (i / n) * Math.PI * 2 + Math.random() * 0.06;
       // Rooted round a small open middle, so together they never blot out the ball.
-      this.rays.add(
-        x + Math.cos(angle) * HUB,
-        y + Math.sin(angle) * HUB,
-        angle,
-        long ? 0.3 : -0.2,
-        length * (long ? 0.75 + Math.random() * 0.35 : 0.4 + Math.random() * 0.25),
-        0.3 + Math.random() * 0.4,
-        this.c,
-        life * (0.8 + Math.random() * 0.4),
-        Math.random() * 0.05,
-      );
+      this.rays.add(x + Math.cos(angle) * HUB, y + Math.sin(angle) * HUB, angle, {
+        spin: long ? 0.3 : -0.2,
+        length: length * (long ? 0.75 + Math.random() * 0.35 : 0.4 + Math.random() * 0.25),
+        width: 0.3 + Math.random() * 0.4,
+        color: this.c,
+        life: life * (0.8 + Math.random() * 0.4),
+        delay: Math.random() * 0.05,
+      });
     }
   }
 }

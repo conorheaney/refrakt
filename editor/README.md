@@ -11,14 +11,88 @@ Alternatively, run `npm run dev` from this folder. This starts the shared Vite h
 localhost URL; folder writes are only available on the local computer. A static
 host can play the exported worlds but cannot write to the project's disk.
 
-1. **New world** creates ten blank levels. Every world shares the same arena, camera, bricks, ball and paddle; what makes it different is its background, its drawn areas, its levels and its settings. **Music** (**⋯** World settings, next to the world list) picks the world's soundtrack — Space (synth drive), Forest (organic synth-electronica), Jungle (adventure drums, marimba and brass), Crystal or Desert; **▶ Listen to music** auditions it in the editor. Worlds without a choice play the Space track.
-2. Upload a PNG, JPEG or WebP scene background (up to 10 MB). It is resized and centre-cropped to 1600×900, embedded in the saved file, and drawn behind the live game objects; without one the scene is plain dark. Collision outlines are editor guides; the game only draws them when opened with `?debugArena`.
-3. Select a level and a brick type. Click/drag to paint, right-click to erase. Keyboard users can focus cells, move with arrows and paint with Enter/Space. Fill row uses the last focused/painted row. Undo/redo includes layout and world changes.
-The editor shows the level in the real game scene (scenery, camera, bricks, ball and paddle), with the brick grid laid over it. The **design menu** between the world and the level picks what you are working on, and the panel on the left shows its tools: **Level** (the level's name, its bricks and the **Guides** toggle), **Arena** (the ball and paddle play areas), **Ambience** and **Hazard** (what the world's hazard does on each pulse of the ambience cycle, where it is placed and, for wisps, snakes, wormholes and the kraken, a **Settings…** button for their detailed settings). In **Arena**, **Ball area** and **Paddle area** let you draw or adjust the polygon the ball bounces inside (one of its edges is the drain, where the ball is lost: drawn in bold amber dashes labelled **DRAIN**, picked with **Choose drain edge**; the panel says how long it is and warns when it isn't the bottom edge or is much shorter than the floor) and the lane the paddle moves in. Every world has both areas: a new world starts with the arena's walls and paddle line, and **Reset** returns an area to that starting shape. Older drafts without areas get these starting shapes when opened. The ball bounces only off the ball area. **Icicles** sets where a world's icicles form: each area is a line you fit to the underside of the scenery (double-click it to add points so it can follow an arch), with how many icicles hang from it and their shortest and longest length; **Reshuffle** picks new spacing and lengths. Drag an icicle's diamond handle (or focus it and use the arrow keys) to slide it along the line; from then on the area keeps each icicle where you put it (Reshuffle changes only lengths, and changing the count adds or removes icicles around them) until **Even spacing** spreads them out automatically again. The icicles it grows are previewed in the scene, and any whose tips reach the highest bricks in the world turn red. Older worlds with icicles placed one by one can turn them into an area. **Ambience** sets up the world's ambience (the air of the world, picked under **⋯** World settings: rain, snow, dust, fog or none). At the top is its cycle (**Calm**, **Warning** and **Action**, each a shortest–longest range in seconds that every cycle picks its own time within: a warning pulse such as the foghorn, then after the warning time the action pulse such as a fog bank rolling in, then after the action time the exit pulse as it thins away, then the calm until the next warning; the calm up to a third shorter by the tenth level, all counted only while the ball is in play; hover a control for what it does). While **Ambience** is open, a timeline along the bottom of the editor draws one cycle: from the level's start to its first warning (half a calm), then the warning, action and calm on lanes of their own, solid where each is certain and faded where it varies from cycle to cycle, with a tag at each pulse the hazard responds to (hover a bar for its exact times, and the calm at the tenth level). Below the cycle in the panel are the lines it comes from (2–8 points each; snow and rain fall from them, dust pours from them when it pulses, fog lies along them and billows up; **Curve** rounds their bends, and they are drawn at the ambience's depth so they line up with it in the scene). An ambience with settings of its own has a **Settings…** button at the foot of the panel, opening them in a dialog: fog's are its **Colour**, **Calm thickness** and **Bank thickness** (how much it veils the scene between fog banks and in one, from none to almost all of it). Each world also has its own **Hazard** (World settings: wall snakes, icicles, scarabs, will-o'-the-wisps or none), placed and tuned under **Hazard** in the design menu (changing it removes the old one's). Hazards never belong to the ambience: for wall snakes, scarabs and wisps, **On warning**, **On action** and **On exit** set what they do on each pulse of the cycle, whatever the ambience is (snakes can slide in from off the scene along their bodies, strike, or slide back out; scarabs can swarm; wisps can appear or dissolve). Snakes cued to slide in start each level out of sight (the editor always shows them in place), and their tails should reach the scene's edge so they come from off it; cued to strike, they strike only from that pulse until they slide out. One that appears or swarms on a pulse keeps no timer of its own; wisps that dissolve on one stay out until then. A world with no ambience has no pulses, so its hazard keeps its own timer. Every one of these settings belongs to its world: two worlds with the same ambience or hazard each keep their own. Choosing an ambience keeps any lines already drawn or starts from its usual ones (**Use default** returns to those); a world with ambience needs at least one line to be played. **Guides** (in Level) hides the grid lines; **Hide** (bottom right, or H) hides the editor panels.
-4. Name each level. **Test level** runs the current layout in the actual game, including its normal loadout screen. Close the playtest to resume editing. Testing plays just this world and saves nothing.
-5. The **world list** at the top of the editor lists the JSON files in the game folder, including drafts, most recently saved first. Select one to load it; **↻** next to it picks up external edits. **Save world** writes back to the same file, or creates a file for a new world. Complete worlds are registered in `public/worlds/index.json` automatically; drafts are excluded from that index. Refresh the game to see saves. Custom runs finish after ten levels.
-6. Every save backs up the previous file with the current UTC date/time and a unique suffix in `world-backups/`. A first save backs up the newly created world. A matching index backup preserves its old game-list membership. Backups never appear in the editor's library or game's world picker and are not copied into production builds. If a backup fails, the save is aborted. Changes made by another editor or an external program cause a conflict instead of being overwritten: export your pending edits, refresh the list, and reload the world.
-7. **Export JSON** downloads a portable copy, including the uploaded image. **Import** validates and opens a new copy with a new key; save it to add a new world to the game folder. Loading an existing game world preserves its identity.
+## Making a world
+
+1. **New** creates ten blank levels. Every world shares the same camera, bricks, ball and paddle; what makes one different is its background, its drawn areas, its levels and its settings.
+2. **World settings** (**⋯**, next to the world list) holds its name, difficulty, background, music, ambience and hazard.
+3. The **design menu**, between the world and the level, picks what you are working on; the panel on the left shows its tools (below).
+4. **Test level** runs the current layout in the actual game, including its normal loadout screen. Close the playtest to resume editing. Testing plays just this world and saves nothing.
+5. **Save world** writes it to the game folder (see [Files and backups](#files-and-backups)).
+
+The editor shows the level in the real game scene, with the brick grid laid over it. **Hide** (bottom right, or H) hides the editor's panels. Undo and redo cover the layout and the world's settings.
+
+### World settings
+
+- **Scene background**: a PNG, JPEG or WebP up to 10 MB. It is resized and centre-cropped to 1600×900, embedded in the saved file, and drawn behind the live game objects; without one the scene is plain dark.
+- **Track**: the world's soundtrack (Space, Forest, Jungle, Crystal, Desert or Abyss; Space if none is chosen). **▶ Listen** plays it in either part at any intensity; **Save recording** saves a minute of it.
+- **Ambience**: the air of the world (rain, snow, dust, fog, stardust, undersea or none), set up under **Ambience** in the design menu. Choosing one keeps any lines already drawn, or starts from its usual ones.
+- **Hazard**: the world's enemy (wall snakes, icicles, scarabs, will-o'-the-wisps, wormholes, the kraken or none), set up under **Hazard** in the design menu. Changing it removes the old one's.
+
+Every setting belongs to its world: two worlds with the same ambience or hazard each keep their own.
+
+### Level
+
+Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
+
+### Arena
+
+- **Ball area** is the polygon the ball bounces inside, and the only thing that bounds it. One of its edges is the drain, where the ball is lost: drawn in bold amber dashes labelled **DRAIN**, and picked with **Choose drain edge**. The panel says how long it is, and warns when it isn't the bottom edge or is much shorter than the floor.
+- **Paddle area** is the lane the paddle moves in.
+
+Every world has both. A new world (or an older draft without them) starts with the standard shapes, and **Reset** returns an area to its own.
+
+### Ambience
+
+At the top is the ambience's cycle, each part a shortest–longest range in seconds that every cycle picks its own time within, counted only while the ball is in play:
+
+1. a **warning** pulse, such as the foghorn;
+2. after the **Warning** time, the **action** pulse, such as a fog bank rolling in;
+3. after the **Action** time, the **exit** pulse, as it thins away;
+4. the **Calm** until the next warning, up to a third shorter by the tenth level.
+
+A timeline along the bottom of the editor draws one cycle, from the level's start to its first warning (half a calm) and on: solid where a time is certain, faded where it varies, with a tag at each pulse the hazard responds to. Hover a bar for its exact times.
+
+Below the cycle are the lines the ambience comes from (2–8 points each; **Curve** rounds their bends): snow and rain fall from them, dust pours from them, fog lies along them, and stardust and the undersea's bubbles and motes drift about them. They are drawn at the ambience's own depth, so they line up with it in the scene. A world with an ambience needs at least one to be played; **Use default** brings back the usual ones.
+
+An ambience with settings of its own (its colour, how thick, how dense) has a **Settings…** button at the foot of the panel.
+
+### Hazard
+
+**On warning**, **On action** and **On exit** set what the hazard does on each pulse of the ambience's cycle, whatever the ambience is:
+
+| Hazard | Placed | On a pulse it can |
+|---|---|---|
+| Wall snakes | Each by its head and body | Slide in from off the scene, strike, slide back out |
+| Icicles | Areas along the ceiling | – (always their own timer) |
+| Scarabs | Nests, each with a walk in | Swarm out |
+| Will-o'-the-wisps | Nowhere: anywhere in the ball area | Appear, dissolve |
+| Wormholes | Nowhere: anywhere in the ball area | Open, close |
+| The kraken | Nowhere: anywhere along the paddle's lane | Stir, attack, withdraw |
+
+- One that comes on a pulse keeps no timer of its own, and one that leaves on a pulse stays until then. A world with no ambience has no pulses, so its hazard keeps its own timer.
+- Snakes cued to slide in start each level out of sight (the editor always shows them in place), so their tails should reach the scene's edge. Cued to strike, they strike only from that pulse until they slide out.
+- Snakes, wisps, wormholes and the kraken have a **Settings…** button for their detailed settings.
+
+**Icicles**: fit each area's line to the underside of the scenery (double-click it to add points, so it can follow an arch), then set how many hang from it and their shortest and longest length.
+
+- **Reshuffle** picks new spacing and lengths.
+- Drag an icicle's diamond handle, or focus it and use the arrow keys, to slide it along the line. From then on the area keeps each icicle where you put it, until **Even spacing** spreads them out again.
+- Any whose tips reach the highest bricks in the world turn red.
+- Older worlds with icicles placed one by one can turn them into an area.
+
+### Lighting
+
+**Add light** puts a light in the middle of the scene: drag it into place and change its look in the panel. **Studio lights** are the five every world shares; changing them here sets this world's mood.
+
+## Files and backups
+
+- The **world list** at the top lists the JSON files in the game folder, drafts included, most recently saved first. Select one to load it; **↻** picks up external edits.
+- **Save world** writes back to the same file, or creates one for a new world. Complete worlds are registered in `public/worlds/index.json` automatically; drafts are left out of it. Refresh the game to see saves.
+- Every save first backs up the previous file in `world-backups/`, with the UTC date and time and a unique suffix; a first save backs up the new world. A matching index backup preserves its old game-list membership. Backups never appear in the editor's list or the game, and are not copied into production builds. If a backup fails, the save is aborted.
+- A file changed by another editor or program causes a conflict instead of being overwritten: export your pending edits, refresh the list and reload the world.
+- **Export** downloads a portable copy, image included. **Import** validates a file and opens it as a new copy with a new key; save it to add it to the game folder.
+
+## The file format and tests
 
 `WorldDef` and `LevelDef` are unchanged; a level row is one character per brick: `.123SXPG`, plus `roygbiv` for glass in one colour of the rainbow (`1` is glass coloured by row). The envelope
 also carries the embedded background, the play areas, hazards and the ambience.

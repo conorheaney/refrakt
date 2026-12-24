@@ -1,3 +1,5 @@
+import { button, el, input } from './dom';
+import { round } from './round';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { GRID } from '../../src/gameplay/config';
 import { ICICLE_Z } from '../../src/gameplay/hazards/icicles/IcicleView';
@@ -5,19 +7,14 @@ import {
   ICICLE_AREA_LIMITS,
   icicleAreaIcicles,
   icicleAreaSlots,
-  MAX_HAZARDS,
-  validateHazards,
-  type HazardDef,
   type IcicleAreaDef,
   type IcicleDef,
-} from '../../src/gameplay/hazards/hazards';
+} from '../../src/gameplay/hazards/icicles/icicleInfo';
+import { MAX_HAZARDS, validateHazards, type HazardDef } from '../../src/gameplay/hazards/hazards';
 import { roundedPath } from '../../src/engine/core/paths';
 import { distance, nearestOnSegment, type Point } from '../../src/gameplay/arena/playAreas';
 import { PathTool, svg, type EditPath, type PathModel } from './PathTool';
 import type { EditorScene } from './Scene';
-
-const button = (id: string): HTMLButtonElement => document.getElementById(id) as HTMLButtonElement;
-const input = (id: string): HTMLInputElement => document.getElementById(id) as HTMLInputElement;
 
 /** An icicle area as a path: the line along the underside of the scenery, and what grows from it. */
 interface AreaPath extends EditPath {
@@ -29,7 +26,6 @@ interface AreaPath extends EditPath {
 }
 
 const [MIN_POINTS, MAX_POINTS] = ICICLE_AREA_LIMITS.points;
-const round = (n: number): number => Math.round(n * 100) / 100;
 const def = (a: AreaPath): IcicleAreaDef => ({
   kind: 'icicles',
   points: a.points.map((p) => ({ x: round(p.x), y: round(p.y) })),
@@ -37,9 +33,7 @@ const def = (a: AreaPath): IcicleAreaDef => ({
   minLength: a.minLength,
   maxLength: a.maxLength,
   seed: a.seed,
-  ...(a.positions
-    ? { positions: a.positions.map((p) => Math.round(Math.min(1, Math.max(0, p)) * 10000) / 10000) }
-    : {}),
+  ...(a.positions ? { positions: a.positions.map((p) => round(Math.min(1, Math.max(0, p)), 4)) } : {}),
   ...(a.radius ? { radius: round(a.radius) } : {}),
 });
 
@@ -56,7 +50,7 @@ export class IcicleEditor {
   /** Sliding an icicle (areas being changed, live); null when idle. */
   private slide: { areas: AreaPath[]; area: number; icicle: number } | null = null;
   private readonly root = document.getElementById('areas') as unknown as SVGSVGElement;
-  private readonly layer = document.getElementById('icicle-layer')!;
+  private readonly layer = el('icicle-layer');
 
   constructor(
     scene: EditorScene,
@@ -131,6 +125,7 @@ export class IcicleEditor {
     this.root.addEventListener('pointerdown', (event) => this.slideStart(event));
     this.root.addEventListener('pointermove', (event) => this.slideMove(event));
     this.root.addEventListener('pointerup', (event) => this.slideEnd(event));
+    this.root.addEventListener('pointercancel', () => this.slideCancel());
   }
 
   refresh(): void {
@@ -299,6 +294,14 @@ export class IcicleEditor {
     );
   }
 
+  /** The drag was taken away (a touch turned into a scroll, say): the icicle goes back where it was. */
+  private slideCancel(): void {
+    if (!this.slide) return;
+    this.slide = null;
+    this.preview(undefined);
+    this.tool.refresh();
+  }
+
   /** Arrow keys slide a focused icicle along its line. */
   private nudgeIcicle(a: number, i: number, event: KeyboardEvent): void {
     const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 };
@@ -431,7 +434,7 @@ export class IcicleEditor {
 
   private panel(areas: AreaPath[], selected: number): void {
     const active = document.body.dataset.tool === 'icicles';
-    document.getElementById('icicle-tools')!.hidden = !active;
+    el('icicle-tools').hidden = !active;
     if (!active) return;
     const current = areas[selected];
     for (const id of ['icicle-delete', 'icicle-reshuffle']) button(id).disabled = !current;
@@ -449,7 +452,7 @@ export class IcicleEditor {
       ];
       for (const [id, value, text] of values) {
         if (document.activeElement !== input(id)) input(id).value = String(value);
-        document.getElementById(`${id}-value`)!.textContent = text;
+        el(`${id}-value`).textContent = text;
       }
     }
     const parts = [
@@ -459,6 +462,6 @@ export class IcicleEditor {
     ];
     if (placed) parts.push(`${placed} placed icicle${placed === 1 ? '' : 's'} (dashed)`);
     if (this.tooLow) parts.push(`${this.tooLow} reach the bricks`);
-    document.getElementById('icicle-summary')!.textContent = parts.join(' · ');
+    el('icicle-summary').textContent = parts.join(' · ');
   }
 }

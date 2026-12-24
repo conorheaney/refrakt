@@ -1,8 +1,16 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_LAUNCH_OPTIONS, parseLaunchOptions } from '../src/app/launchOptions';
+import { parseLaunchOptions } from '../src/app/launchOptions';
 
 it('reads no flags as the defaults', () => {
-  expect(parseLaunchOptions('')).toEqual(DEFAULT_LAUNCH_OPTIONS);
+  expect(parseLaunchOptions('')).toEqual({
+    level: null,
+    autopilot: false,
+    editorPreview: null,
+    debug: false,
+    debugArena: false,
+    debugWisps: false,
+    debugLights: false,
+  });
 });
 
 it('reads each flag', () => {
@@ -34,5 +42,5 @@ it('starts in debug mode under the dev server unless ?debug=0; production builds
   expect(parseLaunchOptions('?debug').debug).toBe(true);
   expect(parseLaunchOptions('?debug=0').debug).toBe(false);
   // Nothing else changes with the dev server.
-  expect({ ...parseLaunchOptions('', true), debug: false }).toEqual(DEFAULT_LAUNCH_OPTIONS);
+  expect({ ...parseLaunchOptions('', true), debug: false }).toEqual(parseLaunchOptions(''));
 });

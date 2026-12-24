@@ -93,36 +93,38 @@ export const WORMHOLE_FIELDS = [
   { key: 'volume', label: 'Volume', kind: 'number', min: 0, max: 2, step: 0.05 },
 ] as const satisfies readonly (SettingField & { key: keyof WormholeSettings })[];
 
-/** Seconds one takes to snap open, and to shut. */
-export const WORMHOLE_OPENING = 0.22;
-export const WORMHOLE_CLOSING = 0.28;
-/** Seconds an exit is open before it spits the ball out, and after, before it shuts. */
-export const WORMHOLE_SPIT = 0.2;
-export const WORMHOLE_LINGER = 0.25;
+/** What every world's wormholes have in common (what a world can tune is WormholeSettings). */
+export const WORMHOLE = {
+  /** Seconds one takes to snap open, and to shut. */
+  opening: 0.22,
+  closing: 0.28,
+  /** Seconds an exit is open before it spits the ball out, and after, before it shuts. */
+  spit: 0.2,
+  linger: 0.25,
+  /**
+   * An exit is never further than this part of what the paddle covers at keyboard speed (a mouse is quicker), from
+   * this many seconds after it begins to open: always in reach.
+   */
+  reach: 0.85,
+  reaction: 0.3,
+  /** The part of the radius that takes a ball in (its centre), and that is kept clear of bricks and walls. */
+  body: 0.8,
+  /** The steepest a ball comes out downwards (its vertical part): steeper ones are turned shallower. */
+  descent: 0.7,
+} as const;
 /**
  * How hard an exit makes it to get back under the ball, on a world's first level and on its last: how far above the
- * paddle it opens at least; the seconds the ball takes at least to get down to the paddle (it is flung out slower if need
- * be, as balls speed up through a level); the least and the most the paddle has to go (world units); how much of `fling` the ball
- * gets; and how many more catches a spell has.
+ * paddle it opens at least; the seconds the ball takes at least to get down to the paddle (it is flung out slower if
+ * need be, as balls speed up through a level); the least and the most the paddle has to go (world units); and how many
+ * more catches a spell has.
  */
 export const WORMHOLE_CHALLENGE = {
   height: [9, 8.5],
   time: [0.75, 0.6],
   near: [7, 9],
   far: [13, 20],
-  fling: [1, 1],
   more: [0, 2],
 } as const satisfies Record<string, readonly [number, number]>;
-/**
- * It is never further than this part of what the paddle covers at keyboard speed (a mouse is quicker), from this many
- * seconds after the exit begins to open: always in reach.
- */
-export const WORMHOLE_REACH = 0.85;
-export const WORMHOLE_REACTION = 0.3;
-/** The part of the radius that takes a ball in (its centre), and that is kept clear of bricks and walls. */
-export const WORMHOLE_BODY = 0.8;
-/** The steepest a ball comes out downwards (its vertical part): steeper ones are turned shallower. */
-export const WORMHOLE_DESCENT = 0.7;
 
 /** Checks a world's wormhole settings (any subset; the rest are the defaults) and returns the ones given. */
 export function validateWormholeSettings(h: Record<string, unknown>, where: string): Partial<WormholeSettings> {

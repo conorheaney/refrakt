@@ -4,6 +4,7 @@ import { DROP } from '../gameplay/config';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { areaSegments } from '../gameplay/arena/playAreas';
 import { damp, lerp } from '../engine/core/math';
+import type { LateWork } from '../engine/lateWork';
 import type { FrameTime } from '../engine/core/Time';
 import { PowerUpKind } from '../gameplay/types';
 import type { World } from '../gameplay/World';
@@ -11,17 +12,14 @@ import { STAGE_ASPECT } from '../engine/Stage';
 import { BrickView } from '../gameplay/bricks/BrickView';
 import { CameraRig } from '../gameplay/CameraRig';
 import { DebrisSystem } from '../gameplay/bricks/DebrisSystem';
-import {
-  BallsView,
-  DropsView,
-  ImpactFlashPool,
-  LasersView,
-  PaddleView,
-  ShieldView,
-  ShockwavePool,
-} from '../gameplay/entities/EntityViews';
+import { BallsView } from '../gameplay/entities/BallsView';
+import { PaddleView } from '../gameplay/entities/PaddleView';
+import { DropsView } from '../gameplay/entities/DropsView';
+import { LasersView } from '../gameplay/entities/LasersView';
+import { ShieldView } from '../gameplay/entities/ShieldView';
+import { ImpactFlashPool, ShockwavePool } from '../gameplay/fx/impactPools';
 import { Environment } from '../themes/scenery/Environment';
-import { BackdropAccents } from '../themes/scenery/BackdropAccents';
+import { BackdropAccentsView } from '../themes/scenery/BackdropAccentsView';
 import { BackdropLights } from '../engine/render/BackdropLights';
 import { LIGHT_BUDGET } from '../gameplay/lighting';
 import { LightRig } from '../engine/render/LightRig';
@@ -37,7 +35,7 @@ import { LossFx } from '../gameplay/balls/LossFx';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
-import { HAZARD_VISUALS } from '../gameplay/hazards/hazardVisuals';
+import { HAZARD_VISUALS, type HazardVisual } from '../gameplay/hazards/hazardVisuals';
 import { BAND_Y, PADDLE_POWERS } from '../gameplay/entities/PaddlePowers';
 import { LightRays } from '../gameplay/entities/LightRays';
 import type { BackdropSource } from './backdrops';
@@ -58,7 +56,7 @@ export class GameView {
 
   private readonly env: Environment;
   /** Living touches on things painted in the world's backdrop (content/backdropAccents.ts). */
-  private readonly accents: BackdropAccents;
+  private readonly accents: BackdropAccentsView;
   private worldAccents: readonly BackdropAccent[] = [];
   private readonly bricks: BrickView;
   private backdropOutline: THREE.Group | null = null;
@@ -118,7 +116,7 @@ export class GameView {
     const lights = new LightRig(scene, LIGHT_BUDGET, options.debugLights);
     this.env = new Environment(scene, gl, lights);
     const backdropLights = new BackdropLights(this.env.backdropFit);
-    this.accents = new BackdropAccents(this.env.backdropFit, backdropLights);
+    this.accents = new BackdropAccentsView(this.env.backdropFit, backdropLights);
     scene.add(this.accents.group);
     const ambienceSound = options.ambienceSound ?? (() => true);
     const context = {
@@ -195,6 +193,13 @@ export class GameView {
     } finally {
       for (const o of hidden) o.visible = false;
     }
+  }
+
+  /** What hazards and ambiences have yet to prepare, for the page to get on with while idle (engine/lateWork.ts). */
+  get lateWork(): LateWork[] {
+    return [...Object.values(this.hazards as Record<string, HazardVisual>), ...this.ambiences.values()].flatMap(
+      ({ late }) => late ?? [],
+    );
   }
 
   /** Debug (the wisp panel): draws each wisp's field and the paddle's safe zone. */
@@ -368,7 +373,14 @@ export class GameView {
     // Let the gold from the combo fall away at exactly the point the ball went out.
     ev.on('comboEnded', ({ x, bricks }) => {
       if (world.demo || reducedMotion()) return;
-      this.debris.spawn(x, world.shieldY + 0.6, tmp.set(0xffc93b), 5 + Math.min(bricks, 7), 5, 0.45, 0.2, 0, 1, 0.7);
+      this.debris.spawn(x, world.shieldY + 0.6, tmp.set(0xffc93b), {
+        count: 5 + Math.min(bricks, 7),
+        speed: 5,
+        halfW: 0.45,
+        halfH: 0.2,
+        pushY: 1,
+        size: 0.7,
+      });
     });
 
     ev.on('ballsSplit', ({ x, y }) => {

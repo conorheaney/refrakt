@@ -2,7 +2,7 @@ import type { EventBus } from '../../engine/core/EventBus';
 import { lerp } from '../../engine/core/math';
 import type { Random } from '../../engine/core/Random';
 import type { GameEvents } from '../events';
-import type { HazardCue } from '../hazards/hazards';
+import type { HazardCue } from '../hazards/hazardCues';
 import type { AmbienceSettings, SecondsRange } from './settings';
 
 /** By a world's last level, the calm between cycles is this much shorter than on its first. */

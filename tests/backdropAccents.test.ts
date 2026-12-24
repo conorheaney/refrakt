@@ -13,7 +13,7 @@ import {
   type BackdropAccent,
 } from '../src/content/backdropAccents';
 import { BackdropLights } from '../src/engine/render/BackdropLights';
-import { BackdropAccents, glowLevel } from '../src/themes/scenery/BackdropAccents';
+import { BackdropAccentsView, glowLevel } from '../src/themes/scenery/BackdropAccentsView';
 
 describe('backdrop accents', () => {
   it('gives Jungle Ruins its four blooms, built in, and other worlds none', () => {
@@ -96,7 +96,7 @@ describe('backdrop light', () => {
   it("is the world's glows while its painting shows, and none while it does not", () => {
     const fit = { repeat: new THREE.Vector2(1, 1), offset: new THREE.Vector2(0, 0) };
     const light = new BackdropLights(fit);
-    const accents = new BackdropAccents(fit, light);
+    const accents = new BackdropAccentsView(fit, light);
     const space = BUILT_IN_ACCENTS['outer-space'];
     accents.set(space, 16 / 9);
     accents.overBackdrop = true;

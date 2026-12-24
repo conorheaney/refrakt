@@ -4,7 +4,8 @@ import { validateWorld, unfinishedLevels } from '../src/content/authoredWorlds';
 import { BALL, BRICK_HP, GRID, SIM } from '../src/gameplay/config';
 import { parseLevel } from '../src/content/levels';
 import { SHIPPED_CAMPAIGN as campaign } from './support/worlds';
-import { areaContour, pointInPolygon } from '../src/gameplay/arena/playAreas';
+import { areaContour } from '../src/gameplay/arena/playAreas';
+import { pointInPolygon } from './support/polygons';
 import { BrickKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 

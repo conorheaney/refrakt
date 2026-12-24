@@ -10,27 +10,22 @@ import type { GameEvents } from '../src/gameplay/events';
 import { validateHazards } from '../src/gameplay/hazards/hazards';
 import { SOLAR_WIND } from '../src/gameplay/ambience/stardust/stardustInfo';
 import {
-  WORMHOLE_BODY,
+  WORMHOLE,
   WORMHOLE_CHALLENGE,
-  WORMHOLE_CLOSING,
   WORMHOLE_DEFAULTS,
-  WORMHOLE_DESCENT,
-  WORMHOLE_LINGER,
-  WORMHOLE_OPENING,
-  WORMHOLE_REACTION,
-  WORMHOLE_SPIT,
   type WormholeSettings,
 } from '../src/gameplay/hazards/wormholes/wormholeInfo';
 import { WormholeSound } from '../src/gameplay/hazards/wormholes/WormholeSound';
 import { WormholeSystem } from '../src/gameplay/hazards/wormholes/wormholes';
-import { BrickKind, type Ball, type Brick, type Paddle } from '../src/gameplay/types';
+import { BrickKind, type Ball, type Brick } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { FakeAudio } from './support/fakeAudio';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
+import { testPaddle } from './support/paddle';
 
 const ARENA = { left: -14, right: 14, top: 10.4, bottom: -10.7 };
 const DT = SIM.step;
-const REACH = WORMHOLE_DEFAULTS.size * WORMHOLE_BODY;
+const REACH = WORMHOLE_DEFAULTS.size * WORMHOLE.body;
 const CUES = { action: 'open', exit: 'close' } as const;
 
 const SPEED = 12;
@@ -39,22 +34,7 @@ const GONE = 0.35;
 /** No surprises unless a test asks for them: each opens as soon as it can, and they keep coming. */
 const STEADY = { goneMin: GONE, goneMax: GONE, gapMin: 0, gapMax: 2, after: 0, catchesMin: 99, catchesMax: 99 };
 
-const paddle: Paddle = {
-  x: 0,
-  px: 0,
-  y: PADDLE.y,
-  width: PADDLE.width,
-  vx: 0,
-  shove: 0,
-  tilt: 0,
-  slide: 0,
-  lean: 0,
-  held: false,
-  heldX: 0,
-  heldGive: 0,
-  steer: 0,
-  hitTime: -10,
-};
+const paddle = testPaddle();
 
 function ball(x: number, y: number, dx: number, dy: number): Ball {
   const len = Math.hypot(dx, dy);
@@ -93,7 +73,7 @@ function setup(
   events.on('wormholeCatch', () => log.push('catch'));
   events.on('wormholeSpit', () => log.push('spit'));
   const sys = new WormholeSystem(new Random(o.seed ?? 7), events, o.bricks ?? []);
-  sys.cues = o.own ? {} : CUES;
+  sys.cues.load(o.own ? {} : CUES);
   sys.load([{ kind: 'wormholes', ...STEADY, ...o.def }], o.difficulty ?? 0, ARENA);
   const run = (seconds: number, balls: Ball[] = [], live = true) => {
     for (let t = 0; t < seconds; t += DT) sys.update(DT, paddle, balls, live);
@@ -101,7 +81,7 @@ function setup(
   /** An entrance out and open, ahead of a ball in flight (held in mid-air here). */
   const open = () => {
     sys.respond('open');
-    run(WORMHOLE_OPENING + 0.05, [flying()]);
+    run(WORMHOLE.opening + 0.05, [flying()]);
     expect(sys.phase).toBe('open');
   };
   /** A ball swallowed by it. */
@@ -119,7 +99,7 @@ function setup(
 const flying = (x = 0) => ball(x, PADDLE.y + 8.9, 0.2, -1);
 
 /** From a ball being caught to it being spat out. */
-const INSIDE = WORMHOLE_CLOSING + GONE + WORMHOLE_OPENING + WORMHOLE_SPIT;
+const INSIDE = WORMHOLE.closing + GONE + WORMHOLE.opening + WORMHOLE.spit;
 
 /** How far a point is from a brick's edge. */
 const gap = (b: Brick, x: number, y: number) =>
@@ -134,7 +114,7 @@ describe('coming and going', () => {
     expect(log).toEqual(['entrance opens']);
     const first = [sys.x, sys.y];
     Object.assign(b, flying(1));
-    run(WORMHOLE_OPENING + WORMHOLE_DEFAULTS.stay + WORMHOLE_CLOSING + 0.1, [b]);
+    run(WORMHOLE.opening + WORMHOLE_DEFAULTS.stay + WORMHOLE.closing + 0.1, [b]);
     expect(log).toEqual(['entrance opens', 'entrance shuts']);
     expect(sys.phase).toBe('hidden');
     run(STEADY.gapMax, [b]);
@@ -190,8 +170,8 @@ describe('the ball', () => {
     expect([b.px, b.py]).toEqual([b.x, b.y]);
     expect([sys.x, sys.y]).not.toEqual(from);
     expect(Math.hypot(b.dx, b.dy)).toBeCloseTo(1);
-    expect(b.dy).toBeCloseTo(-WORMHOLE_DESCENT);
-    run(WORMHOLE_LINGER + WORMHOLE_CLOSING, [b]);
+    expect(b.dy).toBeCloseTo(-WORMHOLE.descent);
+    run(WORMHOLE.linger + WORMHOLE.closing, [b]);
     expect(log.slice(3)).toEqual(['exit opens', 'spit', 'exit shuts']);
     expect(sys.phase).toBe('hidden');
   });
@@ -216,7 +196,7 @@ describe('the ball', () => {
       const b = caught(dx, dy);
       run(INSIDE + 0.05, [b]);
       expect(b.dy).toBeLessThan(0);
-      expect(b.dy).toBeGreaterThanOrEqual(-WORMHOLE_DESCENT - 1e-9);
+      expect(b.dy).toBeGreaterThanOrEqual(-WORMHOLE.descent - 1e-9);
       expect(Math.hypot(b.dx, b.dy)).toBeCloseTo(1);
     }
   });
@@ -246,7 +226,7 @@ describe('where they open', () => {
       const { sys, run, open, caught } = setup({ bricks, seed: seed + 1 });
       if (exit) {
         const b = caught();
-        run(WORMHOLE_CLOSING + GONE + 0.1, [b]);
+        run(WORMHOLE.closing + GONE + 0.1, [b]);
         expect(sys.exit).toBe(true);
       } else open();
       return { x: sys.x, y: sys.y };
@@ -317,7 +297,7 @@ describe('where they open', () => {
     for (const difficulty of [0, 0.5, 1])
       for (const { move, time } of chases(difficulty)) {
         // At keyboard speed, a moment after seeing the exit open.
-        const seconds = WORMHOLE_OPENING + WORMHOLE_SPIT + time - WORMHOLE_REACTION;
+        const seconds = WORMHOLE.opening + WORMHOLE.spit + time - WORMHOLE.reaction;
         expect(move).toBeLessThanOrEqual(PADDLE.keySpeed * seconds * 0.9);
       }
   });
@@ -504,7 +484,13 @@ describe('in the game', () => {
     for (let i = 0; i < 60; i++) world.step(DT, { targetX: 0, axis: 0, action: false });
     expect([b.x, b.y]).toEqual(at);
     expect(world.phase).toBe('live');
+    const split: { x: number; y: number }[] = [];
+    world.events.on('ballsSplit', (at) => split.push(at));
     world.ballPhysics.splitAll();
+    // Seen and heard where the copies set off, not where the ball inside was swallowed.
+    expect(split).toHaveLength(1);
+    expect(split[0].x).toBe(world.paddle.x);
+    expect(split[0].y).toBeCloseTo(world.paddle.y + PADDLE.halfH + BALL.radius);
     const copies = world.balls.items.filter((item) => item.active && item !== b);
     expect(copies).toHaveLength(2);
     for (const c of copies) {
@@ -578,5 +564,5 @@ describe('in the game', () => {
 });
 
 it('is always wider than the ball', () => {
-  expect(0.9 * WORMHOLE_BODY).toBeGreaterThan(BALL.radius);
+  expect(0.9 * WORMHOLE.body).toBeGreaterThan(BALL.radius);
 });

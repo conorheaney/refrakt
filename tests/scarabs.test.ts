@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import tomb from '../public/worlds/pharoughs-tomb.json';
-import { PADDLE, SCARAB, SIM } from '../src/gameplay/config';
+import { PADDLE, SIM } from '../src/gameplay/config';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
 import type { GameEvents } from '../src/gameplay/events';
-import { SCARAB_PATH_POINTS, validateHazards, type ScarabNestDef } from '../src/gameplay/hazards/hazards';
+import { SCARAB, SCARAB_PATH_POINTS, type ScarabNestDef } from '../src/gameplay/hazards/scarabs/scarabInfo';
+import { validateHazards } from '../src/gameplay/hazards/hazards';
 import { rideLimit, ScarabSystem, type Scarab } from '../src/gameplay/hazards/scarabs/scarabs';
 import type { Ball, Paddle } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
@@ -13,31 +14,13 @@ import { CLASSIC, SHIPPED_CAMPAIGN, SPACE_AREAS } from './support/worlds';
 import { paddleSlope } from '../src/gameplay/paddle';
 import type { StepInput } from '../src/gameplay/World';
 import { PolygonBoundary } from '../src/gameplay/arena/boundary';
+import { testPaddle } from './support/paddle';
 
 /** The classic Space arena's extent (walls at x = ±14), as World passes it to the hazard systems. */
 const ARENA = new PolygonBoundary(SPACE_AREAS.ball).bounds;
 
 const LEFT: ScarabNestDef = { kind: 'scarabs', x: -16, y: -9.2 };
 const RIGHT: ScarabNestDef = { kind: 'scarabs', x: 16, y: -9.2 };
-
-function paddleAt(x: number): Paddle {
-  return {
-    x,
-    px: x,
-    y: PADDLE.y,
-    width: PADDLE.width,
-    vx: 0,
-    shove: 0,
-    tilt: 0,
-    slide: 0,
-    lean: 0,
-    held: false,
-    heldX: 0,
-    heldGive: 0,
-    steer: 0,
-    hitTime: -10,
-  };
-}
 
 function ball(x: number, y: number): Ball {
   return { active: true, x, y, px: x, py: y, dx: 0, dy: 1, stuck: false, stuckOffset: 0, stuckTime: 0 } as Ball;
@@ -91,14 +74,14 @@ describe('scarab nests', () => {
   it('only counts down while the ball is in play', () => {
     const { sys } = setup();
     const before = sys.nests[0].timer;
-    run(sys, paddleAt(0), 20, [], false);
+    run(sys, testPaddle(0), 20, [], false);
     expect(sys.nests[0].timer).toBe(before);
     expect(sys.activeCount).toBe(0);
   });
 
   it('lets out a swarm after the warning, from its entry point', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(8);
+    const paddle = testPaddle(8);
     stir(sys, paddle);
     run(sys, paddle, SCARAB.grind + 0.05);
     const first = sys.items.find((s) => s.active)!;
@@ -112,7 +95,7 @@ describe('scarab nests', () => {
 
   it('gets onto a paddle that waits for it, and their weight tips it', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(-8);
+    const paddle = testPaddle(-8);
     stir(sys, paddle);
     run(sys, paddle, 8);
     expect(log).toContain('scarabCling');
@@ -128,7 +111,7 @@ describe('scarab nests', () => {
 
   it('never has more clinging than the cap', () => {
     const { sys } = setup([LEFT, RIGHT], 1);
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     for (let t = 0; t < 120; t += SIM.step) {
       sys.update(SIM.step, paddle, [], true);
       expect(sys.clinging).toBeLessThanOrEqual(SCARAB.maxClinging);
@@ -138,7 +121,7 @@ describe('scarab nests', () => {
 
   it('never gives up: a scarab kept out of reach is still hunting long after', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     stir(sys, paddle);
     // Keep the paddle well out of leaping range, moving away as they come.
     for (let t = 0; t < 30; t += SIM.step) {
@@ -155,7 +138,7 @@ describe('scarab nests', () => {
 
   it('brought too close on the floor, springs up onto the paddle rather than being run into', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(6);
+    const paddle = testPaddle(6);
     const s = Object.assign(sys.items[0], {
       active: true,
       state: 'crawl',
@@ -182,7 +165,7 @@ describe('scarab nests', () => {
 
   it('with no room on the paddle (and still gathering itself), waits nearby, and gets out of the way (running or leaping) when it comes', () => {
     const { sys } = setup();
-    const paddle = paddleAt(6);
+    const paddle = testPaddle(6);
     // A full paddle.
     for (let i = 0; i < SCARAB.maxClinging; i++)
       Object.assign(sys.items[i], { active: true, state: 'cling', offset: -0.5 + i * 0.5, x: paddle.x, y: paddle.y });
@@ -211,7 +194,7 @@ describe('scarab nests', () => {
 
   it('whatever the paddle does: never run into on the floor, only ever gets on from the air, only dies crushed', () => {
     const { sys } = setup([LEFT, RIGHT], 1);
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     let seed = 7;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let target = 0;
@@ -250,7 +233,7 @@ describe('scarab nests', () => {
 
   it('hops or flies up onto the paddle from a distance, rather than walking all the way', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(-6);
+    const paddle = testPaddle(-6);
     const leaps: { x: number; fly: boolean }[] = [];
     const events = (sys as unknown as { events: EventBus<GameEvents> }).events;
     events.on('scarabLeap', ({ x, fly }) => leaps.push({ x, fly }));
@@ -268,7 +251,7 @@ describe('scarab nests', () => {
 
   it('one that misses lands on the floor, turns round and tries again', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(-6);
+    const paddle = testPaddle(-6);
     stir(sys, paddle);
     let jumper: Scarab | undefined;
     for (let t = 0; t < 8 && !jumper; t += SIM.step) {
@@ -299,7 +282,7 @@ describe('scarab nests', () => {
   it('a flyer steers after a slowly moving paddle, but a quick one dodges it', () => {
     const chase = (speed: number) => {
       const { sys } = setup();
-      const paddle = paddleAt(-6);
+      const paddle = testPaddle(-6);
       stir(sys, paddle);
       let flyer: Scarab | undefined;
       for (let t = 0; t < 30 && !flyer; t += SIM.step) {
@@ -324,7 +307,7 @@ describe('scarab nests', () => {
 
   it('swinging the paddle about does not shake them off', () => {
     const { sys } = setup();
-    const paddle = paddleAt(-8);
+    const paddle = testPaddle(-8);
     stir(sys, paddle);
     run(sys, paddle, 8);
     const before = sys.clinging;
@@ -338,7 +321,7 @@ describe('scarab nests', () => {
 
   it('a return crushes a scarab only if the ball comes down on it, and the paddle levels once they are gone', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const half = paddle.width / 2;
     // Two riders, one well out on each end.
     const [left, right] = [-0.8, 0.8].map((offset, i) =>
@@ -374,7 +357,7 @@ describe('scarab nests', () => {
 
   it('a return between two close scarabs crushes the nearer one', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const [a, b] = [0.2, 0.6].map((offset, i) =>
       Object.assign(sys.items[i], { active: true, state: 'cling', offset, x: offset * 2.1, y: paddle.y }),
     );
@@ -387,7 +370,7 @@ describe('scarab nests', () => {
     const sys_hz = (difficulty: number) => SCARAB.teeterHz[0] + (SCARAB.teeterHz[1] - SCARAB.teeterHz[0]) * difficulty;
     const ride = (offsets: number[], difficulty = 0) => {
       const { sys } = setup([LEFT], difficulty);
-      const paddle = paddleAt(0);
+      const paddle = testPaddle(0);
       offsets.forEach((offset, i) =>
         Object.assign(sys.items[i], { active: true, state: 'cling', offset, x: offset * 2.1, y: paddle.y }),
       );
@@ -423,7 +406,7 @@ describe('scarab nests', () => {
 
   it('with the paddle full, only the nearest on each side waits by it; the rest run off', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const floor = paddle.y - PADDLE.halfH;
     for (let i = 0; i < SCARAB.maxClinging; i++)
       Object.assign(sys.items[i], { active: true, state: 'cling', offset: 0, lane: i, x: paddle.x, y: paddle.y });
@@ -456,7 +439,7 @@ describe('scarab nests', () => {
 
   it('riders keep scuttling up and down the paddle, never hanging off an end', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const rider = Object.assign(sys.items[0], { active: true, state: 'cling', offset: 0, x: 0, y: paddle.y });
     const onTop = (r: Scarab) => Math.abs(r.x - paddle.x) + SCARAB.radius * 1.2 <= paddle.width / 2 + 1e-6;
     let lo = Infinity;
@@ -479,7 +462,7 @@ describe('scarab nests', () => {
 
   it('one that lands near an end scrambles on, and none is left hanging off when the paddle shrinks', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     paddle.width = PADDLE.expandedWidth;
     const rider = Object.assign(sys.items[0], {
       active: true,
@@ -499,7 +482,7 @@ describe('scarab nests', () => {
 
   it('two riders take the front and back halves of the paddle, so they can pass without merging', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const top = paddle.y + PADDLE.halfH;
     const drop = (i: number, x: number) =>
       Object.assign(sys.items[i], {
@@ -524,7 +507,7 @@ describe('scarab nests', () => {
 
   it('leans no further than fully over, and levels out once they are all gone', () => {
     const { sys } = setup([LEFT, RIGHT], 1);
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     for (let t = 0; t < 60; t += SIM.step) {
       sys.update(SIM.step, paddle, [], true);
       expect(Math.abs(paddle.lean)).toBeLessThanOrEqual(1);
@@ -536,7 +519,7 @@ describe('scarab nests', () => {
 
   it('the ball near where a nest stirs scares the swarm back', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     stir(sys, paddle);
     run(sys, paddle, SIM.step * 2, [ball(LEFT.x + 1, LEFT.y + 1)]);
     expect(sys.nests[0].state).toBe('scared');
@@ -571,7 +554,7 @@ describe('scarab nests', () => {
 
   it('with the paddle full, those not next in line fly off and swirl about in the scene; the next in line gets the place', () => {
     const { sys } = setup();
-    const paddle = paddleAt(2);
+    const paddle = testPaddle(2);
     const floor = paddle.y - PADDLE.halfH;
     for (let i = 0; i < SCARAB.maxClinging; i++)
       Object.assign(sys.items[i], { active: true, state: 'cling', offset: 0, lane: i, x: paddle.x, y: paddle.y });
@@ -629,7 +612,7 @@ describe('scarab nests', () => {
 
   it('a ball swats one still near the play out of the air, but cannot reach one far off', () => {
     const { sys, log } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     const floor = paddle.y - PADDLE.halfH;
     for (let i = 0; i < SCARAB.maxClinging; i++)
       Object.assign(sys.items[i], { active: true, state: 'cling', offset: 0, lane: i, x: paddle.x, y: paddle.y });
@@ -682,7 +665,7 @@ describe('scarab nests', () => {
       events.on('scarabWarn', ({ x }) => warns.push(x));
       const sys = new ScarabSystem(new Random(9), events);
       sys.load([LEFT, RIGHT], difficulty, ARENA);
-      const paddle = paddleAt(0);
+      const paddle = testPaddle(0);
       // Nothing until the swarm's wait (and the first level's extra delay) is up.
       run(sys, paddle, SCARAB.firstDelay + SCARAB.waitMin[0] * 0.5);
       if (difficulty === 0) expect(warns).toHaveLength(0);
@@ -704,8 +687,8 @@ describe('scarab nests', () => {
 
   it('when a cue sets them off, they wait for it and keep no timer of their own', () => {
     const { sys } = setup([LEFT, RIGHT]);
-    sys.cues = { action: 'swarm' };
-    const paddle = paddleAt(0);
+    sys.cues.load({ action: 'swarm' });
+    const paddle = testPaddle(0);
     run(sys, paddle, 120);
     expect(sys.nests.every((n) => n.state === 'idle')).toBe(true);
     sys.respond('swarm');
@@ -718,7 +701,7 @@ describe('scarab nests', () => {
 
   it('the next swarm waits until the last one is over', () => {
     const { sys } = setup();
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     stir(sys, paddle);
     run(sys, paddle, SCARAB.grind + SCARAB.stagger * 2 + 0.1);
     expect(sys.nests[0].state).toBe('idle');
@@ -730,7 +713,7 @@ describe('scarab nests', () => {
   it('landing on the paddle shoves it on the way the scarab was going, harder on later levels', () => {
     const land = (vx: number, difficulty: number) => {
       const { sys } = setup([LEFT], difficulty);
-      const paddle = paddleAt(0);
+      const paddle = testPaddle(0);
       const top = paddle.y + PADDLE.halfH;
       Object.assign(sys.items[0], {
         active: true,
@@ -769,7 +752,7 @@ describe('scarab nests', () => {
 
   it('clears every scarab on reset', () => {
     const { sys } = setup();
-    const paddle = paddleAt(-8);
+    const paddle = testPaddle(-8);
     stir(sys, paddle);
     run(sys, paddle, 6);
     sys.reset();
@@ -802,7 +785,7 @@ describe('scarab entry paths', () => {
 
   it('a scarab walks in along the path in order, down to the floor at its end, then hunts', () => {
     const { sys } = setupPathed();
-    const paddle = paddleAt(8);
+    const paddle = testPaddle(8);
     const floor = paddle.y - PADDLE.halfH;
     stir(sys, paddle);
     let s: Scarab | undefined;
@@ -842,7 +825,7 @@ describe('scarab entry paths', () => {
 
   it('runs the same as before for a nest without a path', () => {
     const { sys } = setup([LEFT]);
-    const paddle = paddleAt(8);
+    const paddle = testPaddle(8);
     stir(sys, paddle);
     run(sys, paddle, SCARAB.grind + 0.05);
     const s = sys.items.find((item) => item.active)!;

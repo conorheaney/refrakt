@@ -9,7 +9,7 @@ import { StateMachine } from '../engine/core/StateMachine';
 import { FixedStepper, frameTime, TimeFx, type FrameTime } from '../engine/core/Time';
 import type { World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
-import type { MusicMode } from './audio/Music';
+import type { MusicMode } from './audio/tracks/trackKit';
 import type { LaunchOptions } from './launchOptions';
 import type { PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
 import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';

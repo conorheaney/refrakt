@@ -1,3 +1,4 @@
+import { HASH_GLSL } from '../../../engine/render/noiseGlsl';
 import * as THREE from 'three';
 import { reducedMotion } from '../../../engine/reducedMotion';
 import { smooth01 } from '../../../engine/core/math';
@@ -36,11 +37,7 @@ uniform float uTime;
 uniform float uLight;
 uniform vec3 uColor;
 varying vec2 vP;
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
+${HASH_GLSL}
 float streaks(vec2 p, float rows, float len, float pace) {
   float y = p.y * rows;
   float row = floor(y);

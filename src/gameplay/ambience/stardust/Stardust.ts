@@ -1,17 +1,10 @@
+import { NOISE_GLSL } from '../../../engine/render/noiseGlsl';
 import * as THREE from 'three';
-import { BACKDROP_LIGHT_GLSL } from '../../../engine/render/BackdropLights';
 import { reducedMotion } from '../../../engine/reducedMotion';
-import {
-  between,
-  envelope,
-  FRONT_FADE,
-  PATH_GLSL,
-  particleDepth,
-  Ambience,
-  type AmbienceContext,
-  type AmbienceFrame,
-} from '../Ambience';
+import { between, FRONT_FADE, Ambience, type AmbienceContext, type AmbienceFrame } from '../Ambience';
+import { DRIFT_SPECKS_GLSL, DriftSpecks } from '../DriftSpecks';
 import { ambienceOption } from '../settings';
+import { Swell } from '../Swell';
 import solarRise from './sfx/solar-rise.mp3';
 import solarGust from './sfx/solar-gust.mp3';
 import solarWind from './sfx/solar-wind.mp3';
@@ -23,8 +16,6 @@ const Z_MAX = 3.5;
 /** Specks per world unit of width at full density, and the most there can be. */
 const PER_UNIT = 30;
 const MAX_SPECKS = 1600;
-/** Each line's specks wander within a band this much wider than the line at either end (wrapping round). */
-const BAND = 3;
 /** Speck diameter in world units, before per-speck variation. */
 const SIZE = 0.075;
 /** Sideways drift, world units per second: the calm's slow drift, and what the solar wind adds at its height. */
@@ -67,32 +58,14 @@ const AURORA = { warning: 0.2, wind: 0.42 } as const;
 const HUSH_AFTER = 0.6;
 
 const VERTEX = /* glsl */ `
-${PATH_GLSL}
-${BACKDROP_LIGHT_GLSL}
-uniform float uTime;
-uniform float uDrift;
+${DRIFT_SPECKS_GLSL}
 uniform float uWind;
 uniform float uStir;
 uniform float uGlow;
 uniform float uSize;
-uniform float uScale;
-uniform float uDensity;
-uniform vec2 uBall;
-uniform vec3 uColor;
-/** Where each speck's band starts and how wide it is (on the paths' plane). */
-attribute vec2 aBand;
-/** Each speck: its own variation, phase, place up or down the band (-1 to 1), and its place in the density (0-1). */
-attribute vec4 aRand;
-varying float vAlpha;
-varying vec3 vColor;
 
 void main() {
-  if (aRand.w > uDensity) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // thinned out: off screen
-    gl_PointSize = 0.0;
-    vAlpha = 0.0;
-    return;
-  }
+  if (thinnedOut()) return;
   float z = position.z;
   float near = clamp((z - ${Z_MIN.toFixed(1)}) / ${(Z_MAX - Z_MIN).toFixed(1)}, 0.0, 1.0);
   float k = depthScale(z);
@@ -102,21 +75,17 @@ void main() {
   float wy = cos(uTime * (0.06 + 0.07 * aRand.x) + aRand.y * 1.7) * 0.7;
   // Near specks move faster across the screen than far ones: parallax sells the depth.
   float drift = uDrift * (0.5 + 0.5 * near + 0.3 * aRand.x);
-  float left = uCam.x + (aBand.x - uCam.x) * k;
-  float width = aBand.y * k;
-  float u = mod(start.x - left + drift + wx, width);
-  vec3 p = vec3(left + u, start.y + (aRand.z * ${STARDUST_SPREAD.toFixed(1)} + wy) * k, z);
-  // The ball brushes specks near the play aside.
-  vec2 d = p.xy - uBall;
-  float dl = length(d);
-  p.xy += d / max(dl, 0.001) * (1.0 - smoothstep(0.0, 1.8, dl)) * (1.0 - smoothstep(0.0, 4.0, abs(z))) * 0.9;
+  vec2 band = bandAt(k);
+  float u = mod(start.x - band.x + drift + wx, band.y);
+  vec3 p = vec3(band.x + u, start.y + ((aRand.z * 2.0 - 1.0) * ${STARDUST_SPREAD.toFixed(1)} + wy) * k, z);
+  p.xy = brushedAside(p.xy, z);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vec4 clip = projectionMatrix * mv;
   gl_Position = clip;
   gl_PointSize = max(1.0, uSize * (0.5 + aRand.x) * (0.7 + 0.6 * near) * uScale / -mv.z);
   // They glimmer as the wind comes (uStir), and shine in it.
   float twinkle = 0.75 + (0.25 + 0.35 * uStir) * sin(uTime * (1.5 + 2.5 * aRand.x + 4.0 * uStir) + aRand.y * 5.0);
-  float edge = smoothstep(0.0, 1.5, u) * smoothstep(width, width - 1.5, u);
+  float edge = bandEdge(u, band.y);
   float front = z > 0.0 ? ${FRONT_FADE.toFixed(2)} : 1.0;
   vAlpha = edge * front * twinkle * (0.35 + 0.65 * aRand.x);
   // Their own faint colour, and the backdrop's light where it reaches them (a sun, a lamp in the frame).
@@ -152,17 +121,7 @@ uniform float uLight;
 /** The play area as seen at this depth: left, bottom, right, top. */
 uniform vec4 uSky;
 varying vec2 vP;
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+${NOISE_GLSL}
 void main() {
   float fold = noise(vec2(vP.x * 0.09 - uFlow * 0.25, vP.y * 0.05)) * 9.0;
   float x = vP.x + fold - uFlow;
@@ -202,11 +161,7 @@ export class Stardust extends Ambience {
   static readonly info = STARDUST;
   static readonly samples = { solarGust, solarRise, solarWind };
 
-  private readonly geometry = new THREE.BufferGeometry();
-  private readonly starts = new Float32Array(MAX_SPECKS * 3);
-  private readonly band = new Float32Array(MAX_SPECKS * 2);
-  private readonly startAttr = new THREE.BufferAttribute(this.starts, 3);
-  private readonly bandAttr = new THREE.BufferAttribute(this.band, 2);
+  private readonly dust = new DriftSpecks(MAX_SPECKS, Z_MIN, Z_MAX).addVariation();
   private readonly uniforms = {
     ...this.pathUniforms,
     ...this.ctx.backdropLights.uniforms,
@@ -239,10 +194,7 @@ export class Stardust extends Ambience {
   private readonly meteors: Meteor[] = [];
   private time = 0;
   private drift = 0;
-  /** The solar wind now, 0-1; seconds since it began (-1: none) and how long it holds. */
-  private windNow = 0;
-  private windAge = -1;
-  private windHold = 0;
+  private readonly gale = new Swell(SOLAR_WIND.rise, SOLAR_WIND.fall);
   /** The glimmer before the wind: 0-1, rising over the warning. */
   private stir = 0;
   private stirRate = 0;
@@ -250,20 +202,7 @@ export class Stardust extends Ambience {
 
   constructor(ctx: AmbienceContext) {
     super(ctx, STARDUST, Stardust.samples);
-    const rand = new Float32Array(MAX_SPECKS * 4);
-    for (let i = 0; i < MAX_SPECKS; i++) {
-      this.starts[i * 3 + 2] = particleDepth(Z_MIN, Z_MAX);
-      rand[i * 4] = Math.random();
-      rand[i * 4 + 1] = Math.random() * Math.PI * 2;
-      rand[i * 4 + 2] = Math.random() * 2 - 1;
-      rand[i * 4 + 3] = Math.random();
-    }
-    const geometry = this.geometry;
-    geometry.setAttribute('position', this.startAttr);
-    geometry.setAttribute('aBand', this.bandAttr);
-    geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 4));
-    const specks = new THREE.Points(
-      geometry,
+    const specks = this.dust.points(
       new THREE.ShaderMaterial({
         uniforms: this.uniforms,
         vertexShader: VERTEX,
@@ -273,9 +212,6 @@ export class Stardust extends Ambience {
         blending: THREE.AdditiveBlending,
       }),
     );
-    // Specks are placed in the vertex shader, so the geometry's bounds say nothing about what is on screen.
-    specks.frustumCulled = false;
-    specks.renderOrder = 10;
 
     this.meteorGeometry.setAttribute('position', new THREE.BufferAttribute(this.meteorPos, 3));
     this.meteorGeometry.setAttribute('color', new THREE.BufferAttribute(this.meteorColor, 3));
@@ -309,7 +245,7 @@ export class Stardust extends Ambience {
 
   /** How strong the solar wind is right now, 0 (calm) to 1. */
   get wind(): number {
-    return this.active ? this.windNow : 0;
+    return this.active ? this.gale.level : 0;
   }
 
   /** How bright the aurora is right now (0: none). */
@@ -319,12 +255,12 @@ export class Stardust extends Ambience {
 
   /** How many specks there are (more for wider paths; fewer drawn at lower density). */
   get specks(): number {
-    return this.geometry.drawRange.count;
+    return this.dust.count;
   }
 
   /** Where speck `i` starts on its path, and the band (left, width) it wanders in. */
   speck(i: number): { x: number; y: number; left: number; width: number } {
-    return { x: this.starts[i * 3], y: this.starts[i * 3 + 1], left: this.band[i * 2], width: this.band[i * 2 + 1] };
+    return this.dust.at(i);
   }
 
   /** Meteors crossing now. */
@@ -333,31 +269,14 @@ export class Stardust extends Ambience {
   }
 
   protected onStart(fresh: boolean): void {
-    let width = 0;
-    for (let p = 0; p < this.pathCount; p++) {
-      const [left, right] = this.pathSpan(p);
-      width += right - left + 2 * BAND;
-    }
-    const count = Math.min(MAX_SPECKS, Math.round(width * PER_UNIT));
-    for (let i = 0; i < count; i++) {
-      const at = this.pointOnPaths();
-      const [left, right] = this.pathSpan(at.path);
-      this.starts[i * 3] = at.x;
-      this.starts[i * 3 + 1] = at.y;
-      this.band[i * 2] = left - BAND;
-      this.band[i * 2 + 1] = right - left + 2 * BAND;
-    }
-    this.geometry.setDrawRange(0, count);
-    this.startAttr.needsUpdate = true;
-    this.bandAttr.needsUpdate = true;
+    this.scatter(this.dust, PER_UNIT);
     this.uniforms.uColor.value.set(String(ambienceOption(this.settings, 'color')));
     this.uniforms.uDensity.value = Number(ambienceOption(this.settings, 'density'));
     if (fresh) this.drift = 0;
   }
 
   protected onStop(): void {
-    this.windAge = -1;
-    this.windNow = 0;
+    this.gale.clear();
     this.stir = 0;
     this.stirRate = 0;
     this.light = 0;
@@ -380,13 +299,16 @@ export class Stardust extends Ambience {
     });
   }
 
-  /** The solar wind: it rises, holds until the exit (`seconds`), and dies away. */
-  protected onAction(seconds: number): void {
-    this.windAge = 0;
-    this.windHold = Math.max(0.5, seconds - SOLAR_WIND.rise);
+  /** The solar wind: it rises, holds until the exit, and dies away. */
+  protected onAction(): void {
+    this.gale.start();
     this.stirRate = 0;
     this.stir = 1;
     this.untilMeteor = 0.4;
+  }
+
+  protected override onExit(): void {
+    this.gale.release();
   }
 
   /** Takes the wind's sound to `level` over `fade` seconds. */
@@ -412,18 +334,12 @@ export class Stardust extends Ambience {
     this.uniforms.uTime.value = this.time;
 
     // The wind plays out on the wall clock, like the dust itself.
-    this.windNow = 0;
-    if (this.windAge >= 0) {
-      // Rising and dying away keep their own pace; holding, it waits with the play (a pause does not run it down).
-      const holding = this.windAge >= SOLAR_WIND.rise && this.windAge < SOLAR_WIND.rise + this.windHold;
-      this.windAge += holding ? frame.simDt : dt;
-      this.windNow = envelope(this.windAge, SOLAR_WIND.rise, this.windHold, SOLAR_WIND.fall);
-      if (this.windAge > SOLAR_WIND.rise + this.windHold + SOLAR_WIND.fall) this.windAge = -1;
-    }
-    this.stir = this.windAge >= 0 ? this.windNow : Math.min(1, this.stir + this.stirRate * frame.simDt);
-    this.drift += (DRIFT + WIND * this.windNow) * calm * dt;
+    this.gale.update(dt);
+    const wind = this.gale.level;
+    this.stir = this.gale.active ? wind : Math.min(1, this.stir + this.stirRate * frame.simDt);
+    this.drift += (DRIFT + WIND * wind) * calm * dt;
     this.uniforms.uDrift.value = this.drift;
-    this.uniforms.uWind.value = this.windNow;
+    this.uniforms.uWind.value = wind;
     this.uniforms.uStir.value = this.stir;
     this.updateSky(frame, calm);
     const ball = frame.ball;
@@ -435,8 +351,8 @@ export class Stardust extends Ambience {
   /** The aurora, and the wind's sound, which follow the wind. */
   private updateSky(frame: AmbienceFrame, calm: number): void {
     const dt = frame.realDt;
-    const wind = this.windNow;
-    const warning = this.windAge < 0 && this.stirRate > 0 ? this.stir : 0;
+    const wind = this.gale.level;
+    const warning = !this.gale.active && this.stirRate > 0 ? this.stir : 0;
     const light = Math.max(AURORA.warning * Math.min(1, warning * 2), AURORA.wind * wind);
     // It carries over from the warning into the wind with no dip.
     this.light += (light - this.light) * Math.min(1, dt * 1.5);
@@ -455,21 +371,20 @@ export class Stardust extends Ambience {
     this.sky.visible = this.light > 0.004;
     this.uniforms.uGlow.value = 0.5 * warning;
     this.still = frame.simDt > 0 ? 0 : this.still + dt;
-    const blows = this.windAge >= 0 && this.windAge < SOLAR_WIND.rise + this.windHold;
     if (this.still > HUSH_AFTER) this.setWind(0, 0.4);
     else if (this.sound) {
-      if (blows) this.setWind(WIND_LEVEL.action, SOLAR_WIND.rise);
-      else if (this.windAge < 0 && this.stirRate > 0) this.setWind(WIND_LEVEL.warning, WIND_APPEARS);
+      if (this.gale.sustained) this.setWind(WIND_LEVEL.action, SOLAR_WIND.rise);
+      else if (!this.gale.active && this.stirRate > 0) this.setWind(WIND_LEVEL.warning, WIND_APPEARS);
       else this.setWind(WIND_LEVEL.calm, this.blowing === 0 ? WIND_APPEARS : SOLAR_WIND.fall);
     }
   }
 
   /** Meteors flash by in the wind (none with reduced motion), each crossing far behind the bricks. */
   private updateMeteors(dt: number): void {
-    if (this.windNow > 0.3 && !reducedMotion()) {
+    if (this.gale.level > 0.3 && !reducedMotion()) {
       this.untilMeteor -= dt;
       if (this.untilMeteor <= 0 && this.meteors.length < METEORS) {
-        this.untilMeteor = between(0.5, 1.5) / (METEOR_RATE * this.windNow);
+        this.untilMeteor = between(0.5, 1.5) / (METEOR_RATE * this.gale.level);
         // From the upper part of the sky, down and across, the way the wind blows.
         const angle = between(0.3, 0.55);
         this.meteors.push({

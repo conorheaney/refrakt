@@ -33,6 +33,10 @@ it('surges on the action until its exit, waiting while paused, then falls still'
   expect(ambience.surge).toBe(1);
   run(20, false);
   expect(ambience.surge).toBe(1);
+  // The cycle may wait far longer than its action (a lost life, with the ball on the paddle).
+  run(30);
+  expect(ambience.surge).toBe(1);
+  ambience.exit();
   run(8);
   expect(ambience.surge).toBe(0);
 });

@@ -163,7 +163,7 @@ const material = (uniforms: Record<string, THREE.IUniform>, vertexShader: string
  * shape (`fit`, Environment's), so they stay on the painted things. Shown only over the world's own painting, not
  * while it loads. A preset has at most one effect of each kind (tests/backdropAccents.test.ts).
  */
-export class BackdropAccents {
+export class BackdropAccentsView {
   readonly group = new THREE.Group();
   private readonly uniforms = {
     uRepeat: { value: new THREE.Vector2(1, 1) },

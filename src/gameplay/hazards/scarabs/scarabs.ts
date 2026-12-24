@@ -1,24 +1,20 @@
-import { PADDLE, SCARAB } from '../../config';
+import { SCARAB } from './scarabInfo';
+import { inPlay } from '../../balls/inPlay';
+import { PADDLE } from '../../config';
 import { paddleSlope } from '../../paddle';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { Random } from '../../../engine/core/Random';
 import type { GameEvents } from '../../events';
 import { roundedPath } from '../../../engine/core/paths';
-import type {
-  CueResponses,
-  HazardDef,
-  HazardResponse,
-  HazardSystem,
-  PaddleTint,
-  ScarabNestDef,
-  ScarabPoint,
-} from '../hazards';
+import { CueSet, type HazardResponse } from '../hazardCues';
+import type { HazardDef, HazardSystem, PaddleTint } from '../hazards';
+import type { ScarabNestDef, ScarabPoint } from './scarabInfo';
 import type { Ball, Paddle } from '../../types';
 import type { ArenaBounds } from '../../arena/boundary';
-import { smooth01 } from '../../../engine/core/math';
+import { clamp, lerp, smooth01 } from '../../../engine/core/math';
 
 /**
- * Scarab swarms (see SCARAB in gameplay/config.ts). Nests are spawn points; their scarabs walk in along the
+ * Scarab swarms (see SCARAB in scarabInfo.ts). Nests are spawn points; their scarabs walk in along the
  * nest's path, then crawl along the floor after the paddle and, from a random distance, hop or fly up onto it. One that misses lands on the
  * floor, recovers, turns round and tries again. They never let the paddle run into them on the floor: brought
  * too close, one springs up onto it (or, with no room on it, scuttles off or leaps over it). Once on, they
@@ -118,8 +114,6 @@ export interface Scarab {
   seed: number;
 }
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-
 /** Half a scarab's body length (gameplay/hazards/scarabs/ScarabView.ts draws it SCARAB.radius * 2.4 long). */
 const BODY = SCARAB.radius * 1.2;
 /** Centre-to-centre spacing scarabs keep on the floor. */
@@ -131,28 +125,19 @@ export function rideLimit(paddle: Paddle): number {
   return Math.max(0, (half - BODY - 0.08) / half);
 }
 
-/** Runs a world's scarab nests. Owned by World; deterministic for a given seed. */
+/** The paddle's light bar while scarabs cling to it. */
 const CLINGING_TINT: PaddleTint = { color: '#ffb020', glow: 1.7 };
 
+/** Runs a world's scarab nests. Owned by World; deterministic for a given seed. */
 export class ScarabSystem implements HazardSystem {
-  readonly cueable = 'scarabs';
-  /** What the swarms do on the ambience cycle's cues (HazardTriggers); swarming on one, they keep no timer. */
-  get cues(): CueResponses {
-    return this.cueMap;
-  }
-
-  set cues(cues: CueResponses) {
-    this.cueMap = cues;
-    this.cued = new Set(Object.values(cues));
-  }
-
-  private cueMap: CueResponses = {};
-  /** Every response its cues ask for, worked out once when they are set (looked up every step). */
-  private cued: ReadonlySet<HazardResponse> = new Set();
+  /** What they do on the ambience cycle's cues (HazardTriggers). */
+  readonly cues = new CueSet('scarabs');
   readonly nests: Nest[] = [];
   /** A fixed pool: SCARAB.maxActive scarabs, `active` when out of their nest. */
   readonly items: Scarab[] = [];
   private difficulty = 0;
+  /** Those next in line for a full paddle, once worked out this step (isNextInLine). */
+  private nextInLine: ReadonlySet<Scarab> | null = null;
   /** Seconds until the next swarm on their own timer (counting down only while every nest is quiet, the ball is in play and no cue sets them off). */
   private untilSwarm = 0;
   /** See-saw clock (radians) while scarabs ride the paddle, and which way its first lurch went. */
@@ -209,7 +194,7 @@ export class ScarabSystem implements HazardSystem {
   }
 
   load(defs: readonly HazardDef[] | undefined, difficulty: number, arena: ArenaBounds): void {
-    this.difficulty = Math.min(1, Math.max(0, difficulty));
+    this.difficulty = clamp(difficulty, 0, 1);
     this.arenaLeft = arena.left;
     this.arenaRight = arena.right;
     this.nests.length = 0;
@@ -375,7 +360,7 @@ export class ScarabSystem implements HazardSystem {
     let n = 0;
     for (const s of this.items) {
       if (!s.active || s.state !== 'cling') continue;
-      sum += Math.max(-1, Math.min(1, s.offset / limit));
+      sum += clamp(s.offset / limit, -1, 1);
       n++;
     }
     return n ? sum / n : 0;
@@ -390,12 +375,12 @@ export class ScarabSystem implements HazardSystem {
     const { left, right } = this.riders();
     if (left + right === 0) return 0;
     const bias = SCARAB.teeterBias * this.riderWeight(paddle);
-    return Math.max(-1, Math.min(1, bias + this.teeterDir * this.scaled(SCARAB.teeterSwing) * Math.sin(this.teeter)));
+    return clamp(bias + this.teeterDir * this.scaled(SCARAB.teeterSwing) * Math.sin(this.teeter), -1, 1);
   }
 
   /** Whether a cue sets the swarms off, so they keep no timer of their own. */
   private get cuedToSwarm(): boolean {
-    return this.cued.has('swarm');
+    return this.cues.awaits('swarm');
   }
 
   /** A cue came (HazardTriggers): on 'swarm', the swarm comes now, unless one is already on its way. */
@@ -499,7 +484,7 @@ export class ScarabSystem implements HazardSystem {
 
   private ballNear(at: { x: number; y: number }, balls: readonly Ball[]): Ball | null {
     for (const b of balls) {
-      if (b.active && !b.stuck && Math.hypot(b.x - at.x, b.y - at.y) <= SCARAB.scareReach) return b;
+      if (inPlay(b) && Math.hypot(b.x - at.x, b.y - at.y) <= SCARAB.scareReach) return b;
     }
     return null;
   }
@@ -529,185 +514,235 @@ export class ScarabSystem implements HazardSystem {
   }
 
   private moveScarabs(dt: number, paddle: Paddle, live: boolean): void {
-    const floor = paddle.y - PADDLE.halfH;
-    const top = paddle.y + PADDLE.halfH;
-    const half = paddle.width / 2;
+    const height = PADDLE.halfH * 2;
     this.callBack();
-    // A full paddle: only the nearest on each side keeps trying to get on; the rest make off.
-    // (Worked out when first needed: a scarab grabbing on can fill the paddle part way through.)
-    let nextInLine: Set<Scarab> | null = null;
-    const boarders = (): Set<Scarab> => (nextInLine ??= this.boarders(paddle));
+    this.nextInLine = null;
     for (const s of this.items) {
       if (!s.active) continue;
       s.px = s.x;
       s.py = s.y;
       if (!live && (s.state === 'emerge' || s.state === 'crawl' || s.state === 'crouch')) continue;
       s.age += dt;
-      switch (s.state) {
-        case 'emerge': {
-          const n = this.nests[s.nest];
-          if (this.meetPaddle(s, paddle, top)) break;
-          if (n.def.path) {
-            // Walking in along the nest's path (round the scenery), down to the floor at its end.
-            s.flown += s.speed * dt;
-            if (n.walkInFloor !== floor) {
-              n.walkInFloor = floor;
-              n.walkIn = ScarabSystem.route(n.def, floor);
-            }
-            const at = ScarabSystem.along(n.walkIn, s.flown);
-            s.x = at.x;
-            s.y = at.y;
-            if (Math.abs(at.dx) > 1e-3) s.facing = at.dx > 0 ? 1 : -1;
-            if (at.done) {
-              s.y = floor;
-              s.state = 'crawl';
-            }
-            break;
-          }
-          // Scramble down from the nest to the floor while setting off.
-          s.timer -= dt;
-          s.x += s.facing * s.speed * dt;
-          s.y = lerp(floor, n.def.y, Math.max(0, s.timer / SCARAB.emerge));
-          if (s.timer <= 0) {
-            s.y = floor;
-            s.state = 'crawl';
-          }
-          break;
-        }
-        case 'crawl': {
-          s.y = floor;
-          s.rest -= dt;
-          if (this.keepClear(s, paddle, top - floor)) break;
-          const gap = paddle.x - s.x;
-          const reach = this.edgeGap(s, paddle);
-          s.facing = gap > 0 ? 1 : -1;
-          if (!this.room) {
-            if (!boarders().has(s)) {
-              // Not next in line: it runs off, then (once it has gathered itself) takes to the air.
-              if (this.readyToFly(s)) {
-                this.crouchToFly(s);
-                break;
-              }
-              const off = s.x < paddle.x ? -1 : 1;
-              s.facing = off;
-              s.x = this.inOpen(s.x + off * s.speed * dt);
-              break;
-            }
-            // Next in line: it hangs about a little way off until a place comes free.
-            if (reach <= SCARAB.holdOff) {
-              s.state = 'wait';
-              break;
-            }
-          } else if (s.rest <= 0 && reach <= s.leapAt) {
-            s.state = 'crouch';
-            s.timer = s.mode === 'fly' ? SCARAB.flyCrouch : SCARAB.hopCrouch;
-            break;
-          }
-          s.x += s.facing * Math.min(Math.max(0, reach - SCARAB.startle), s.speed * dt, this.roomAhead(s));
-          break;
-        }
-        case 'wait':
-          s.y = floor;
-          s.rest -= dt;
-          s.facing = paddle.x > s.x ? 1 : -1;
-          if (this.keepClear(s, paddle, top - floor)) break;
-          // Back to hunting once there is room, it has drifted off, or it is no longer next in line.
-          if (this.room || this.edgeGap(s, paddle) > SCARAB.holdOff + 1.5 || !boarders().has(s)) s.state = 'crawl';
-          break;
-        case 'flee': {
-          // Scuttling out of the paddle's way, fast; cornered or caught up with, it leaps over instead.
-          s.y = floor;
-          s.timer -= dt;
-          const away = s.x < paddle.x ? -1 : 1;
-          s.facing = away;
-          const gap = this.edgeGap(s, paddle);
-          if (gap < SCARAB.startle * 0.4 || this.cornered(s, away)) {
-            this.leapOver(s, paddle, away);
-            break;
-          }
-          s.x = this.inOpen(s.x + away * SCARAB.fleeSpeed * dt);
-          if (s.timer <= 0 && gap > SCARAB.startle) s.state = 'wait';
-          break;
-        }
-        case 'crouch':
-          // Winds up facing the paddle, then goes (at once, if the paddle comes right up to it meanwhile).
-          s.y = floor;
-          if (this.keepClear(s, paddle, top - floor)) break;
-          s.facing = paddle.x > s.x ? 1 : -1;
-          s.timer -= dt;
-          if (s.timer <= 0) this.launch(s, paddle, top - floor);
-          break;
-        case 'fly': {
-          // A steered arc: it keeps re-aiming at the paddle (at a limited rate, so a quick paddle can still
-          // dodge it), rising off the floor, over and down onto the paddle's top.
-          s.flown += dt;
-          const goal = this.inOpen(paddle.x + paddle.vx * Math.max(0, s.flight - s.flown) * SCARAB.aimLead + s.aim);
-          s.tx += Math.max(-SCARAB.flySteer * dt, Math.min(SCARAB.flySteer * dt, goal - s.tx));
-          const u = Math.min(1, s.flown / s.flight);
-          // Slow to lift off and to flare in, quickest across the middle.
-          const along = 0.5 - 0.5 * Math.cos(Math.PI * u);
-          const bob = 0.1 * Math.sin(s.age * 9 + s.seed * 7) * Math.sin(Math.PI * u);
-          s.x = lerp(s.sx, s.tx, along);
-          s.y = lerp(s.sy, top - SCARAB.flySink, u) + s.arc * Math.sin(Math.PI * u) + bob;
-          s.facing = s.x >= s.px ? 1 : -1;
-          if (this.touchPaddle(s, paddle)) break;
-          if (u >= 1) {
-            // Missed: it drops the rest of the way, still buzzing (giving up any place it was called back for).
-            s.back = false;
-            s.state = 'hop';
-            s.vx = ((s.x - s.px) / dt) * 0.6;
-            s.vy = Math.min(0, (s.y - s.py) / dt);
-          }
-          break;
-        }
-        case 'hop': {
-          const g = s.mode === 'fly' ? SCARAB.flyFall : SCARAB.hopGravity;
-          s.vy -= g * dt;
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          if (this.touchPaddle(s, paddle)) break;
-          if (s.y <= floor) {
-            // Missed altogether: down on the floor, it picks itself up before turning back.
-            s.y = floor;
-            s.state = 'land';
-            s.timer = s.mode === 'fly' ? SCARAB.flyLand : SCARAB.hopLand;
-            this.events.emit('scarabLand', { x: s.x, y: s.y, fly: s.mode === 'fly' });
-          }
-          break;
-        }
-        case 'land':
-          s.y = floor;
-          if (this.keepClear(s, paddle, top - floor)) break;
-          s.timer -= dt;
-          if (s.timer <= 0) {
-            s.state = 'crawl';
-            this.planLeap(s);
-          }
-          break;
-        case 'away':
-          this.away(s, dt, paddle);
-          break;
-        case 'cling':
-          this.scuttle(s, dt, paddle);
-          s.x = paddle.x + s.offset * half;
-          s.y = top;
-          break;
-        case 'crushed':
-          // Squashed flat where it clung, riding the paddle until it is gone.
-          s.x = paddle.x + s.offset * half;
-          s.y = top;
-          s.timer -= dt;
-          if (s.timer <= 0) s.active = false;
-          break;
-      }
+      this.moveOne(s, dt, paddle);
       // Whatever just happened (coming down from a leap or out of the nest, or a paddle too quick to run
       // from), one on the floor is never left inside the paddle.
-      if (ScarabSystem.grounded(s) && this.edgeGap(s, paddle) < 0) this.keepClear(s, paddle, top - floor);
+      if (ScarabSystem.grounded(s) && this.edgeGap(s, paddle) < 0) this.keepClear(s, paddle, height);
       // Nor one just taking off from beside it (a crouched one the paddle reached as it went).
       else if (s.state === 'hop') this.offEnds(s, paddle);
     }
-    this.spreadFloor(dt, paddle, top - floor);
+    this.spreadFloor(dt, paddle, height);
     this.spreadAir(dt);
+  }
+
+  /** One step of what a scarab is doing. */
+  private moveOne(s: Scarab, dt: number, paddle: Paddle): void {
+    switch (s.state) {
+      case 'emerge':
+        return this.emerge(s, dt, paddle);
+      case 'crawl':
+        return this.crawl(s, dt, paddle);
+      case 'wait':
+        return this.waitTurn(s, dt, paddle);
+      case 'flee':
+        return this.flee(s, dt, paddle);
+      case 'crouch':
+        return this.crouch(s, dt, paddle);
+      case 'fly':
+        return this.fly(s, dt, paddle);
+      case 'hop':
+        return this.fall(s, dt, paddle);
+      case 'land':
+        return this.pickItselfUp(s, dt, paddle);
+      case 'away':
+        return this.away(s, dt, paddle);
+      case 'cling':
+        this.scuttle(s, dt, paddle);
+        return ScarabSystem.ride(s, paddle);
+      case 'crushed':
+        // Squashed flat where it clung, riding the paddle until it is gone.
+        ScarabSystem.ride(s, paddle);
+        s.timer -= dt;
+        if (s.timer <= 0) s.active = false;
+    }
+  }
+
+  /** Keeps one that is on the paddle where it is along it. */
+  private static ride(s: Scarab, paddle: Paddle): void {
+    s.x = paddle.x + s.offset * (paddle.width / 2);
+    s.y = paddle.y + PADDLE.halfH;
+  }
+
+  /**
+   * With the paddle full, only the nearest on each side keeps trying to get on; the rest make off. (Worked out when
+   * first needed in a step: a scarab grabbing on can fill the paddle part way through.)
+   */
+  private isNextInLine(s: Scarab, paddle: Paddle): boolean {
+    this.nextInLine ??= this.boarders(paddle);
+    return this.nextInLine.has(s);
+  }
+
+  /** Coming out of the nest and down to the floor. */
+  private emerge(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const top = paddle.y + PADDLE.halfH;
+    const n = this.nests[s.nest];
+    if (this.meetPaddle(s, paddle, top)) return;
+    if (n.def.path) {
+      // Walking in along the nest's path (round the scenery), down to the floor at its end.
+      s.flown += s.speed * dt;
+      if (n.walkInFloor !== floor) {
+        n.walkInFloor = floor;
+        n.walkIn = ScarabSystem.route(n.def, floor);
+      }
+      const at = ScarabSystem.along(n.walkIn, s.flown);
+      s.x = at.x;
+      s.y = at.y;
+      if (Math.abs(at.dx) > 1e-3) s.facing = at.dx > 0 ? 1 : -1;
+      if (at.done) {
+        s.y = floor;
+        s.state = 'crawl';
+      }
+      return;
+    }
+    // Scramble down from the nest to the floor while setting off.
+    s.timer -= dt;
+    s.x += s.facing * s.speed * dt;
+    s.y = lerp(floor, n.def.y, Math.max(0, s.timer / SCARAB.emerge));
+    if (s.timer <= 0) {
+      s.y = floor;
+      s.state = 'crawl';
+    }
+  }
+
+  /** On the floor, hunting the paddle: up to where it leaps from, or while the paddle is full, only as near as its turn allows. */
+  private crawl(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const top = paddle.y + PADDLE.halfH;
+    s.y = floor;
+    s.rest -= dt;
+    if (this.keepClear(s, paddle, top - floor)) return;
+    const gap = paddle.x - s.x;
+    const reach = this.edgeGap(s, paddle);
+    s.facing = gap > 0 ? 1 : -1;
+    if (!this.room) {
+      if (!this.isNextInLine(s, paddle)) {
+        // Not next in line: it runs off, then (once it has gathered itself) takes to the air.
+        if (this.readyToFly(s)) {
+          this.crouchToFly(s);
+          return;
+        }
+        const off = s.x < paddle.x ? -1 : 1;
+        s.facing = off;
+        s.x = this.inOpen(s.x + off * s.speed * dt);
+        return;
+      }
+      // Next in line: it hangs about a little way off until a place comes free.
+      if (reach <= SCARAB.holdOff) {
+        s.state = 'wait';
+        return;
+      }
+    } else if (s.rest <= 0 && reach <= s.leapAt) {
+      s.state = 'crouch';
+      s.timer = s.mode === 'fly' ? SCARAB.flyCrouch : SCARAB.hopCrouch;
+      return;
+    }
+    s.x += s.facing * Math.min(Math.max(0, reach - SCARAB.startle), s.speed * dt, this.roomAhead(s));
+  }
+
+  /** Hanging about near a full paddle until a place comes free. */
+  private waitTurn(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const top = paddle.y + PADDLE.halfH;
+    s.y = floor;
+    s.rest -= dt;
+    s.facing = paddle.x > s.x ? 1 : -1;
+    if (this.keepClear(s, paddle, top - floor)) return;
+    // Back to hunting once there is room, it has drifted off, or it is no longer next in line.
+    if (this.room || this.edgeGap(s, paddle) > SCARAB.holdOff + 1.5 || !this.isNextInLine(s, paddle)) s.state = 'crawl';
+  }
+
+  /** Scuttling out of the paddle's way. */
+  private flee(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    // Scuttling out of the paddle's way, fast; cornered or caught up with, it leaps over instead.
+    s.y = floor;
+    s.timer -= dt;
+    const away = s.x < paddle.x ? -1 : 1;
+    s.facing = away;
+    const gap = this.edgeGap(s, paddle);
+    if (gap < SCARAB.startle * 0.4 || this.cornered(s, away)) {
+      this.leapOver(s, paddle, away);
+      return;
+    }
+    s.x = this.inOpen(s.x + away * SCARAB.fleeSpeed * dt);
+    if (s.timer <= 0 && gap > SCARAB.startle) s.state = 'wait';
+  }
+
+  /** Winding up for a leap. */
+  private crouch(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const top = paddle.y + PADDLE.halfH;
+    // Winds up facing the paddle, then goes (at once, if the paddle comes right up to it meanwhile).
+    s.y = floor;
+    if (this.keepClear(s, paddle, top - floor)) return;
+    s.facing = paddle.x > s.x ? 1 : -1;
+    s.timer -= dt;
+    if (s.timer <= 0) this.launch(s, paddle, top - floor);
+  }
+
+  /** Flying at the paddle. */
+  private fly(s: Scarab, dt: number, paddle: Paddle): void {
+    const top = paddle.y + PADDLE.halfH;
+    // A steered arc: it keeps re-aiming at the paddle (at a limited rate, so a quick paddle can still
+    // dodge it), rising off the floor, over and down onto the paddle's top.
+    s.flown += dt;
+    const goal = this.inOpen(paddle.x + paddle.vx * Math.max(0, s.flight - s.flown) * SCARAB.aimLead + s.aim);
+    s.tx += clamp(goal - s.tx, -SCARAB.flySteer * dt, SCARAB.flySteer * dt);
+    const u = Math.min(1, s.flown / s.flight);
+    // Slow to lift off and to flare in, quickest across the middle.
+    const along = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    const bob = 0.1 * Math.sin(s.age * 9 + s.seed * 7) * Math.sin(Math.PI * u);
+    s.x = lerp(s.sx, s.tx, along);
+    s.y = lerp(s.sy, top - SCARAB.flySink, u) + s.arc * Math.sin(Math.PI * u) + bob;
+    s.facing = s.x >= s.px ? 1 : -1;
+    if (this.touchPaddle(s, paddle)) return;
+    if (u >= 1) {
+      // Missed: it drops the rest of the way, still buzzing (giving up any place it was called back for).
+      s.back = false;
+      s.state = 'hop';
+      s.vx = ((s.x - s.px) / dt) * 0.6;
+      s.vy = Math.min(0, (s.y - s.py) / dt);
+    }
+  }
+
+  /** In the air under gravity: a hop at the paddle, or a flyer dropping after a miss. */
+  private fall(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const g = s.mode === 'fly' ? SCARAB.flyFall : SCARAB.hopGravity;
+    s.vy -= g * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    if (this.touchPaddle(s, paddle)) return;
+    if (s.y <= floor) {
+      // Missed altogether: down on the floor, it picks itself up before turning back.
+      s.y = floor;
+      s.state = 'land';
+      s.timer = s.mode === 'fly' ? SCARAB.flyLand : SCARAB.hopLand;
+      this.events.emit('scarabLand', { x: s.x, y: s.y, fly: s.mode === 'fly' });
+    }
+  }
+
+  /** Down on the floor after a miss. */
+  private pickItselfUp(s: Scarab, dt: number, paddle: Paddle): void {
+    const floor = paddle.y - PADDLE.halfH;
+    const top = paddle.y + PADDLE.halfH;
+    s.y = floor;
+    if (this.keepClear(s, paddle, top - floor)) return;
+    s.timer -= dt;
+    if (s.timer <= 0) {
+      s.state = 'crawl';
+      this.planLeap(s);
+    }
   }
 
   /** Rested, so it may take off. */
@@ -811,7 +846,7 @@ export class ScarabSystem implements HazardSystem {
       // Coming straight out of the distance (towards the camera) to over the paddle, ready to swoop.
       const max = SCARAB.awaySpeed * 1.5;
       const k = Math.min(1, dt * SCARAB.awaySteer);
-      const want = (d: number): number => Math.max(-max, Math.min(max, d * 2));
+      const want = (d: number): number => clamp(d * 2, -max, max);
       s.vx += (want(paddle.x - s.x) - s.vx) * k;
       s.vy += (want(top + 2.5 - s.y) - s.vy) * k;
       s.heading = Math.atan2(s.vy, s.vx);
@@ -840,7 +875,7 @@ export class ScarabSystem implements HazardSystem {
     // It chases its place round the loop: closely enough to follow it, never jumping.
     const max = SCARAB.awaySpeed * 2;
     const k = Math.min(1, dt * SCARAB.awaySteer);
-    const want = (d: number): number => Math.max(-max, Math.min(max, d * 3));
+    const want = (d: number): number => clamp(d * 3, -max, max);
     s.vx += (want(goalX - s.x) - s.vx) * k;
     s.vy += (want(goalY - s.y) - s.vy) * k;
     s.x = this.inField(s.x + s.vx * dt);
@@ -851,7 +886,7 @@ export class ScarabSystem implements HazardSystem {
 
   /** Keeps a flyer inside the sides of the world's ball area. */
   private inField(x: number): number {
-    return Math.max(this.arenaLeft + SCARAB.radius, Math.min(this.arenaRight - SCARAB.radius, x));
+    return clamp(x, this.arenaLeft + SCARAB.radius, this.arenaRight - SCARAB.radius);
   }
 
   /** Away scarabs at much the same depth and too close together ease apart, so two never look like one. */
@@ -883,7 +918,7 @@ export class ScarabSystem implements HazardSystem {
     for (const s of this.items) {
       if (!s.active || s.state !== 'away' || s.depth > 0.25) continue;
       for (const b of balls) {
-        if (!b.active || b.stuck || Math.hypot(b.x - s.x, b.y - s.y) > SCARAB.swatReach) continue;
+        if (!inPlay(b) || Math.hypot(b.x - s.x, b.y - s.y) > SCARAB.swatReach) continue;
         s.state = 'hop';
         s.mode = 'fly';
         s.vx = Math.sign(s.x - b.x || 1) * this.rng.range(3, 5);
@@ -914,7 +949,7 @@ export class ScarabSystem implements HazardSystem {
       s.pause -= dt;
     } else {
       const step = (this.scaled(SCARAB.scuttleSpeed) * dt) / half;
-      const to = Math.max(-limit, Math.min(limit, s.goal));
+      const to = clamp(s.goal, -limit, limit);
       if (Math.abs(to - s.offset) <= step) {
         s.offset = to;
         s.pause = this.rng.range(SCARAB.scuttlePause[0], SCARAB.scuttlePause[1]);
@@ -1039,7 +1074,7 @@ export class ScarabSystem implements HazardSystem {
         const shove = going * this.scaled(SCARAB.landShove);
         paddle.shove += shove;
         s.state = 'cling';
-        s.offset = Math.max(-1, Math.min(1, (s.x - paddle.x) / half));
+        s.offset = clamp((s.x - paddle.x) / half, -1, 1);
         s.x = paddle.x + s.offset * half;
         s.y = paddle.y + PADDLE.halfH;
         s.lane = this.items.some(
@@ -1155,7 +1190,7 @@ export class ScarabSystem implements HazardSystem {
     const g = SCARAB.hopGravity;
     // Time until it comes back down to the paddle's top.
     const time = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * g * height))) / g;
-    const lead = Math.max(-SCARAB.startleLead, Math.min(SCARAB.startleLead, paddle.vx * time));
+    const lead = clamp(paddle.vx * time, -SCARAB.startleLead, SCARAB.startleLead);
     const target = paddle.x + lead + side * (paddle.width / 2) * 0.45;
     s.state = 'hop';
     s.mode = 'hop';

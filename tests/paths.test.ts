@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cornerTrim, MAX_PATH_RADIUS, pathLength, roundedCorners, roundedPath } from '../src/engine/core/paths';
+import { cornerTrim, MAX_PATH_RADIUS, pathLength, roundedPath } from '../src/engine/core/paths';
 import { areaContour } from '../src/gameplay/arena/playAreas';
-import { icicleAreaIcicles, validateHazards, type IcicleAreaDef } from '../src/gameplay/hazards/hazards';
+import { icicleAreaIcicles, type IcicleAreaDef } from '../src/gameplay/hazards/icicles/icicleInfo';
+import { validateHazards } from '../src/gameplay/hazards/hazards';
 import { ScarabSystem } from '../src/gameplay/hazards/scarabs/scarabs';
 
 const L = [
@@ -34,8 +35,6 @@ describe('paths', () => {
   });
 
   it('rounds every corner of a closed path', () => {
-    expect(roundedCorners(SQUARE, true, 1)).toBe(4);
-    expect(roundedCorners(L, false, 1)).toBe(1);
     expect(roundedPath(SQUARE, true, 1, 4)).toHaveLength(4 * 5);
   });
 

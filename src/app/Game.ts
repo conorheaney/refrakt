@@ -11,10 +11,11 @@ import { BackdropCache } from './backdrops';
 import { Renderer } from '../engine/render/Renderer';
 import { World } from '../gameplay/World';
 import type { LaunchOptions } from './launchOptions';
+import { workWhenIdle } from '../engine/lateWork';
 import { layoutStage } from '../engine/Stage';
 import { UI } from './UI';
 import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
-import { WispDebugPanel } from './WispDebugPanel';
+import { WispDebugPanel } from './debug/WispDebugPanel';
 import { PerfReadout } from './debug/PerfReadout';
 
 /** The longest the game waits for its shaders and callouts (prewarmCallouts) before starting anyway (see Game.ready). */
@@ -146,6 +147,7 @@ export class Game {
     this.running = true;
     this.lastTime = performance.now();
     requestAnimationFrame(this.frame);
+    workWhenIdle(this.view.lateWork);
   }
 
   /** GameView and its camera rig, as the flow sees them. */

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { LateWork } from '../../engine/lateWork';
 import type { FxKit } from '../fx/FxKit';
 import type { World } from '../World';
 import { IcicleVisual } from './icicles/IcicleVisual';
@@ -20,6 +21,8 @@ export interface HazardVisual {
    * @param simDt simulation time this frame (0 while paused), for effects that freeze with the game
    */
   update(alpha: number, simDt: number): void;
+  /** Its slow preparation (painting its skins), if any. It finishes this itself once a world with the hazard loads. */
+  readonly late?: LateWork;
 }
 
 /** Each kind of hazard's presentation, by the World field it shows. */

@@ -1,3 +1,5 @@
+import { button, el, input } from './dom';
+import { drainAfterInsert, drainAfterRemove } from './drainEdge';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { PADDLE } from '../../src/gameplay/config';
 import {
@@ -38,8 +40,6 @@ export const LAYERS = [
 const AREAS = ['ball', 'paddle'] as const;
 export type Mode = (typeof LAYERS)[number];
 const drawsArea = (mode: Mode): mode is 'ball' | 'paddle' => mode === 'ball' || mode === 'paddle';
-const input = (id: string): HTMLInputElement => document.getElementById(id) as HTMLInputElement;
-const button = (id: string): HTMLButtonElement => document.getElementById(id) as HTMLButtonElement;
 
 /** A play area as a path: its outline, and (ball area) which edge is the drain. */
 interface AreaPath extends EditPath {
@@ -127,7 +127,7 @@ export class AreaEditor {
   private drainPicking = false;
   private readonly edges = new SceneEdges();
   private readonly root = document.getElementById('areas') as unknown as SVGSVGElement;
-  private readonly layer = document.getElementById('area-lines')!;
+  private readonly layer = el('area-lines');
   private readonly tool: PathTool;
 
   constructor(
@@ -155,27 +155,12 @@ export class AreaEditor {
         ? {
             inserted: (path: EditPath, index: number) => {
               const area = path as AreaPath;
-              const drain = area.drainEdge;
-              if (drain === undefined) return;
-              if (index <= drain) area.drainEdge = drain + 1;
-              else if (index === drain + 1) {
-                // The drain itself was split: it stays on the longer piece (a floor lowered or bent by a point
-                // added into it stays the drain, not the short drop down to it).
-                const n = path.points.length;
-                const at = path.points[index];
-                const first = distance(path.points[drain], at);
-                const second = distance(at, path.points[(index + 1) % n]);
-                if (second > first) area.drainEdge = index;
-              }
+              if (area.drainEdge !== undefined) area.drainEdge = drainAfterInsert(path.points, area.drainEdge, index);
             },
             removed: (path: EditPath, index: number) => {
               const area = path as AreaPath;
-              if (area.drainEdge === undefined) return;
-              const last = path.points.length - 1;
-              // Removing the first point joins the closing edge and the first edge into the new last edge.
-              if (index === 0)
-                area.drainEdge = area.drainEdge === 0 || area.drainEdge > last ? last : area.drainEdge - 1;
-              else if (area.drainEdge >= index) area.drainEdge--;
+              if (area.drainEdge !== undefined)
+                area.drainEdge = drainAfterRemove(path.points.length, area.drainEdge, index);
             },
           }
         : {}),
@@ -260,10 +245,10 @@ export class AreaEditor {
     document.body.dataset.tool = drawsArea(mode) ? 'area' : mode;
     document.body.dataset.mode = mode;
     for (const entry of AREAS) button(`mode-${entry}`).setAttribute('aria-pressed', String(mode === entry));
-    document.getElementById('area-tools')!.hidden = !drawsArea(mode);
-    document.getElementById('area-title')!.textContent = mode === 'ball' ? 'Ball play area' : 'Paddle play area';
+    el('area-tools').hidden = !drawsArea(mode);
+    el('area-title').textContent = mode === 'ball' ? 'Ball play area' : 'Paddle play area';
     button('drain-tool').hidden = mode !== 'ball';
-    document.getElementById('drain-info')!.hidden = mode !== 'ball';
+    el('drain-info').hidden = mode !== 'ball';
     this.refresh();
     this.onModeChange();
   }
@@ -339,7 +324,7 @@ export class AreaEditor {
     const path = model.ball[0] as AreaPath;
     const ball = this.toArea('ball', path) as BallArea;
     const drain = areaSegments(ball, ball.drainEdge).find((segment) => segment.drain);
-    const info = document.getElementById('drain-info')!;
+    const info = el('drain-info');
     if (!drain) return;
     const a = project(drain.a);
     const b = project(drain.b);

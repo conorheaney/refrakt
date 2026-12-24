@@ -60,7 +60,13 @@ export class LossFx {
     if (!reducedMotion()) {
       for (let i = 0; i < 8; i++) {
         const axial = i % 2 === 0;
-        this.rays.add(x, y, (i / 8) * Math.PI * 2, 0.4, axial ? 3 : 1.6, 0.2, axial ? this.ice : this.white, 0.4, 0);
+        this.rays.add(x, y, (i / 8) * Math.PI * 2, {
+          spin: 0.4,
+          length: axial ? 3 : 1.6,
+          width: 0.2,
+          color: axial ? this.ice : this.white,
+          life: 0.4,
+        });
       }
     }
     this.fx.flashes.spawn(x, y, 3, 0.35, 2);

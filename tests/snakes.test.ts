@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import jungle from '../public/worlds/jungle-ruins.json';
-import { PADDLE, SIM, SNAKE } from '../src/gameplay/config';
-import { SNAKE_DEFAULTS } from '../src/gameplay/hazards/snakes/snakeInfo';
+import { SIM } from '../src/gameplay/config';
+import { SNAKE, SNAKE_DEFAULTS } from '../src/gameplay/hazards/snakes/snakeInfo';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { EventBus } from '../src/engine/core/EventBus';
 import { Random } from '../src/engine/core/Random';
@@ -11,27 +11,9 @@ import { SnakeSystem } from '../src/gameplay/hazards/snakes/snakes';
 import type { Paddle } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { CLASSIC, classicCampaign } from './support/worlds';
+import { testPaddle } from './support/paddle';
 
 const LEFT: HazardDef = { kind: 'snake', x: -14, y: -7.4, reach: 7 };
-
-function paddleAt(x: number): Paddle {
-  return {
-    x,
-    px: x,
-    y: PADDLE.y,
-    width: PADDLE.width,
-    vx: 0,
-    shove: 0,
-    tilt: 0,
-    slide: 0,
-    lean: 0,
-    held: false,
-    heldX: 0,
-    heldGive: 0,
-    steer: 0,
-    hitTime: -10,
-  };
-}
 
 /** A system with one snake that has just begun its warning, aimed at a paddle at `aimX`. */
 function warned(aimX: number): { sys: SnakeSystem; paddle: Paddle; bites: number[] } {
@@ -40,7 +22,7 @@ function warned(aimX: number): { sys: SnakeSystem; paddle: Paddle; bites: number
   events.on('paddleBitten', ({ x }) => bites.push(x));
   const sys = new SnakeSystem(new Random(7), events);
   sys.load([LEFT], 0);
-  const paddle = paddleAt(aimX);
+  const paddle = testPaddle(aimX);
   sys.items[0].timer = 0;
   sys.update(SIM.step, paddle, [], true);
   expect(sys.items[0].state).toBe('warn');
@@ -101,7 +83,7 @@ describe('wall snakes', () => {
     const sys = new SnakeSystem(new Random(1), new EventBus<GameEvents>());
     sys.load([LEFT], 0);
     const before = sys.items[0].timer;
-    run(sys, paddleAt(-9), 5, false);
+    run(sys, testPaddle(-9), 5, false);
     expect(sys.items[0].timer).toBe(before);
     expect(sys.items[0].state).toBe('idle');
   });
@@ -109,7 +91,7 @@ describe('wall snakes', () => {
   it('lets only one snake strike at a time', () => {
     const sys = new SnakeSystem(new Random(3), new EventBus<GameEvents>());
     sys.load([LEFT, { ...LEFT, x: 14 }], 1);
-    const paddle = paddleAt(0);
+    const paddle = testPaddle(0);
     for (let t = 0; t < 60; t += SIM.step) {
       sys.update(SIM.step, paddle, [], true);
       expect(sys.items.filter((h) => h.state !== 'idle').length).toBeLessThanOrEqual(1);
@@ -188,7 +170,7 @@ describe('snake settings', () => {
 
   it('warns for the set time, and bites with the set shove and volume', () => {
     const { sys, bites } = tuned({ warn: 1.5, shove: 2, volume: 0.4 });
-    const paddle = paddleAt(-9);
+    const paddle = testPaddle(-9);
     sys.items[0].timer = 0;
     sys.update(SIM.step, paddle, [], true);
     expect(sys.items[0].duration).toBeCloseTo(1.5, 9);
@@ -201,7 +183,7 @@ describe('snake settings', () => {
     const warnAt = (ramp: number, difficulty: number): number => {
       const { sys } = tuned({ ramp }, [], difficulty);
       sys.items[0].timer = 0;
-      sys.update(SIM.step, paddleAt(-9), [], true);
+      sys.update(SIM.step, testPaddle(-9), [], true);
       return sys.items[0].duration;
     };
     expect(warnAt(1, 0)).toBeCloseTo(SNAKE_DEFAULTS.warn, 9);
@@ -215,7 +197,7 @@ describe('snake settings', () => {
     const together = (on: boolean): number => {
       // Out of reach of both, so feint every time: each tries to strike as soon as it can.
       const { sys } = tuned({ together: on, feint: 1 }, [{ ...LEFT, x: 14 }]);
-      const paddle = paddleAt(0);
+      const paddle = testPaddle(0);
       for (const h of sys.items) h.timer = 0.01;
       run(sys, paddle, 0.1);
       return sys.items.filter((h) => h.state !== 'idle').length;
@@ -226,7 +208,7 @@ describe('snake settings', () => {
 
   it('never feints at feint chance 0', () => {
     const { sys } = tuned({ feint: 0 });
-    const paddle = paddleAt(14);
+    const paddle = testPaddle(14);
     for (let i = 0; i < 40; i++) {
       sys.items[0].timer = 0;
       sys.update(SIM.step, paddle, [], true);
@@ -262,10 +244,10 @@ describe('snakes on the ambience cycle', () => {
     let strikes = 0;
     events.on('snakeStrike', () => strikes++);
     const sys = new SnakeSystem(new Random(3), events);
-    sys.cues = { ...CUES };
+    sys.cues.load({ ...CUES });
     sys.load([LEFT], 0);
     // In reach, so every attempt is a strike.
-    return { sys, paddle: paddleAt(-11), strikes: () => strikes };
+    return { sys, paddle: testPaddle(-11), strikes: () => strikes };
   }
 
   it('starts a level out of sight and never strikes before it is cued', () => {

@@ -1,3 +1,5 @@
+import { clamp } from '../../../engine/core/math';
+import { NOISE_GLSL } from '../../../engine/render/noiseGlsl';
 import * as THREE from 'three';
 import { reducedMotion } from '../../../engine/reducedMotion';
 import type { World } from '../../World';
@@ -10,19 +12,6 @@ const VEIL_DEPTH = 0.35;
 const VEIL_SPEED = 5;
 /** Half the drawn square's width, in its radii: room for the swirl's outer dust. */
 const EXTENT = 2;
-
-const NOISE = /* glsl */ `
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}`;
 
 const MOUTH_VERTEX = /* glsl */ `
 varying vec2 vP;
@@ -44,7 +33,7 @@ uniform float uSeed;
 uniform vec3 uColor;
 uniform vec3 uRim;
 varying vec2 vP;
-${NOISE}
+${NOISE_GLSL}
 vec2 turn(vec2 p, float a) {
   float c = cos(a);
   float s = sin(a);
@@ -145,7 +134,7 @@ export class WormholeView {
     const w = world.wormholes;
     // Dark while the ball is gone; the exit opening brings the light back.
     const gone = w.carried !== null && !w.exit;
-    this.dark = Math.min(1, Math.max(0, this.dark + (gone ? 1 : -1) * VEIL_SPEED * simDt));
+    this.dark = clamp(this.dark + (gone ? 1 : -1) * VEIL_SPEED * simDt, 0, 1);
     this.veil.visible = this.dark > 0;
     this.veil.material.opacity = this.dark * VEIL_DEPTH;
     const out = w.phase !== 'hidden';

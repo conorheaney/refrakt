@@ -1,5 +1,5 @@
-import type { AudioEngine } from '../../engine/audio/AudioEngine';
-import { brass, semitone, type StepContext } from './trackKit';
+import type { AudioEngine } from '../../../engine/audio/AudioEngine';
+import { brass, semitone, type StepContext, type TrackDef } from './trackKit';
 
 // ------------------------------------------------------------------ Abyss: a boat song from the sea bed
 
@@ -151,7 +151,7 @@ function deepDrum(a: AudioEngine, t: number, vol: number, pan: number): void {
   a.noise({ dur: 0.07, vol: vol * 0.22, filter: 420, endFilter: 160, pan, when: t, bus: 'music' });
 }
 
-export function scheduleAbyss({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
+function scheduleAbyss({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
   const barSteps = ABYSS_HARP.length;
   const bar = stepDur * barSteps;
@@ -288,3 +288,41 @@ export function scheduleAbyss({ a, step, pos, t, stepDur, lvl, chord }: StepCont
     if (lvl > 0.72 && barAt >= 8) brass(a, t, semitone(220, note), stepDur * len * 1.05, 0.03, 800 + lvl * 700);
   }
 }
+
+export const ABYSS_TRACK: TrackDef = {
+  tempo: { menu: 88, game: 136 },
+  beat: 3,
+  progressions: {
+    // Am - F - Am - F - Dm - Am - Bb - E: adrift.
+    menu: [
+      [0, 3, 7],
+      [-4, 0, 3],
+      [0, 3, 7],
+      [-4, 0, 3],
+      [5, 8, 12],
+      [0, 3, 7],
+      [1, 5, 8],
+      [-5, -1, 2],
+    ],
+    // The song (ABYSS_SONG): sixteen bars, the second eight darker.
+    game: [
+      [0, 3, 7],
+      [-4, 0, 3],
+      [3, 7, 10],
+      [-2, 2, 5],
+      [5, 8, 12],
+      [0, 3, 7],
+      [-4, 0, 3],
+      [-5, -1, 2],
+      [-4, 0, 3],
+      [-2, 2, 5],
+      [0, 3, 7],
+      [3, 7, 10],
+      [5, 8, 12],
+      [1, 5, 8],
+      [-5, 0, 2],
+      [-5, -1, 2],
+    ],
+  },
+  schedule: scheduleAbyss,
+};

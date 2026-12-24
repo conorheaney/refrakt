@@ -8,7 +8,6 @@ import {
   missingAreas,
   playProblems,
   readLibrary,
-  saveWorld,
   unfinishedLevels,
   validateWorld,
 } from '../src/content/authoredWorlds';
@@ -21,14 +20,9 @@ import { World } from '../src/gameplay/World';
 import { CLASSIC_LEVELS as LEVELS } from './support/classicLevels';
 import { SHIPPED_WORLDS } from './support/worlds';
 
-function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
-  const values = new Map<string, string>();
-  return {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
-      values.set(key, value);
-    },
-  };
+/** Browser storage with `worlds` saved in it. */
+function saved(worlds: unknown[]): Pick<Storage, 'getItem'> {
+  return { getItem: (key) => (key === LIBRARY_KEY ? JSON.stringify(worlds) : null) };
 }
 
 describe('authored world files and persistence', () => {
@@ -46,39 +40,29 @@ describe('authored world files and persistence', () => {
   });
 
   it('round-trips backgrounds and all brick kinds without changing game definitions', () => {
-    const storage = memoryStorage();
     const data = createWorld('roundtrip');
     data.world = { ...data.world, name: 'My forest', music: 'forest' };
     data.levels = structuredClone(LEVELS.slice(10, 20));
     data.levels[0] = { name: 'All kinds', rows: ['123SXPGroygbi', 'v............'] };
     data.backgroundImage = 'data:image/jpeg;base64,YQ==';
     const builtin = JSON.stringify(LEVELS);
-    saveWorld(storage, data);
-    expect(readLibrary(storage).worlds).toEqual([data]);
-    data.world = { ...data.world, name: 'Renamed' };
-    saveWorld(storage, data);
-    expect(readLibrary(storage).worlds).toHaveLength(1);
-    expect(readLibrary(storage).worlds[0].world.name).toBe('Renamed');
+    expect(readLibrary(saved([data])).worlds).toEqual([data]);
     expect(JSON.stringify(LEVELS)).toBe(builtin);
   });
 
-  it('rejects invalid layout, area and image values before writing', () => {
-    const storage = memoryStorage();
+  it('rejects invalid layout, area and image values', () => {
     const data = createWorld('validation');
-    saveWorld(storage, data);
-    const saved = storage.getItem(LIBRARY_KEY);
     const badRows = ['?', '1'.repeat(GRID.cols + 1)];
     for (const row of badRows) {
       const bad = structuredClone(data);
       bad.levels[0] = { ...bad.levels[0], rows: [row] };
-      expect(() => saveWorld(storage, bad)).toThrow();
+      expect(() => validateWorld(bad)).toThrow();
     }
     expect(() => validateWorld({ ...data, levels: data.levels.slice(1) })).toThrow();
     expect(() =>
       validateWorld({ ...data, playAreas: { ...data.playAreas, paddle: { radius: 0, points: [] } } }),
     ).toThrow();
     expect(() => validateWorld({ ...data, backgroundImage: 'https://example.com/image.png' })).toThrow();
-    expect(storage.getItem(LIBRARY_KEY)).toBe(saved);
   });
 
   it('drops settings older world files carry for things the game no longer has', () => {
@@ -145,25 +129,11 @@ describe('authored world files and persistence', () => {
     }
   });
 
-  it('keeps good worlds readable and prevents silent loss of damaged entries', () => {
-    const storage = memoryStorage();
+  it('keeps good saved worlds readable beside damaged ones, and says so', () => {
     const data = createWorld('good');
-    const raw = JSON.stringify([data, { broken: true }]);
-    storage.setItem(LIBRARY_KEY, raw);
+    const storage = saved([data, { broken: true }]);
     expect(readLibrary(storage).worlds).toEqual([data]);
     expect(readLibrary(storage).warnings).toHaveLength(1);
-    expect(() => saveWorld(storage, data)).toThrow();
-    expect(storage.getItem(LIBRARY_KEY)).toBe(raw);
-  });
-
-  it('surfaces storage failures instead of claiming a save succeeded', () => {
-    const storage = {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error('Quota exceeded');
-      },
-    };
-    expect(() => saveWorld(storage, createWorld('quota'))).toThrow('Quota exceeded');
   });
 
   it('does not publish empty or steel-only drafts', () => {

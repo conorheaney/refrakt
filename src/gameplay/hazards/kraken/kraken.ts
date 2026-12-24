@@ -1,3 +1,4 @@
+import { inPlay } from '../../balls/inPlay';
 import { BALL, PADDLE } from '../../config';
 import type { EventBus } from '../../../engine/core/EventBus';
 import { clamp, lerp } from '../../../engine/core/math';
@@ -5,7 +6,8 @@ import type { Random } from '../../../engine/core/Random';
 import type { ArenaBounds } from '../../arena/boundary';
 import type { GameEvents } from '../../events';
 import type { Ball, Paddle } from '../../types';
-import type { CueResponses, HazardDef, HazardResponse, HazardSystem, KrakenDef, PaddleTint } from '../hazards';
+import { CueSet, type HazardResponse } from '../hazardCues';
+import type { HazardDef, HazardSystem, KrakenDef, PaddleTint } from '../hazards';
 import { KRAKEN, KRAKEN_DEFAULTS, type KrakenSettings } from './krakenInfo';
 
 /** calm: nowhere to be seen; stirring: it is coming; attacking: its tentacles come up one after another. */
@@ -49,7 +51,6 @@ const TOUCHABLE: ReadonlySet<TentacleState> = new Set(['rise', 'poise', 'slam', 
  * the shared hazard stream in a world without a kraken.
  */
 export class KrakenSystem implements HazardSystem {
-  readonly cueable = 'kraken' as const;
   phase: KrakenPhase = 'calm';
   /** A fixed pool: `active` while there is anything of it to see. */
   readonly tentacles: readonly Tentacle[] = Array.from({ length: KRAKEN.most }, () => ({
@@ -64,8 +65,8 @@ export class KrakenSystem implements HazardSystem {
   }));
   readonly settings: KrakenSettings = { ...KRAKEN_DEFAULTS };
 
-  private cueMap: CueResponses = {};
-  private cued: ReadonlySet<HazardResponse> = new Set();
+  /** What they do on the ambience cycle's cues (HazardTriggers). */
+  readonly cues = new CueSet('kraken');
   private def: KrakenDef | null = null;
   private difficulty = 0;
   private lane: readonly [number, number] = [0, 0];
@@ -87,16 +88,6 @@ export class KrakenSystem implements HazardSystem {
     private readonly rng: Random,
     private readonly events: EventBus<GameEvents>,
   ) {}
-
-  /** What it does on the ambience cycle's cues (HazardTriggers): 'stir', then 'attack', then 'withdraw'. */
-  get cues(): CueResponses {
-    return this.cueMap;
-  }
-
-  set cues(cues: CueResponses) {
-    this.cueMap = cues;
-    this.cued = new Set(Object.values(cues));
-  }
 
   get enabled(): boolean {
     return this.def !== null;
@@ -128,7 +119,7 @@ export class KrakenSystem implements HazardSystem {
   reset(): void {
     this.withdrawAll();
     this.mercy = 0;
-    if (this.enabled && !(this.cued.has('withdraw') && this.phase !== 'calm')) this.calm();
+    if (this.enabled && !(this.cues.awaits('withdraw') && this.phase !== 'calm')) this.calm();
   }
 
   respond(response: HazardResponse): void {
@@ -179,12 +170,12 @@ export class KrakenSystem implements HazardSystem {
   /** Its own timer, for whatever no cue does. */
   private keepTime(dt: number): void {
     if (this.phase === 'calm') {
-      if (this.cued.has('stir') || this.cued.has('attack')) return;
+      if (this.cues.awaits('stir') || this.cues.awaits('attack')) return;
       this.wait -= dt;
       if (this.wait <= 0) this.stir();
       return;
     }
-    if (this.cued.has(this.phase === 'stirring' ? 'attack' : 'withdraw')) return;
+    if (this.cues.awaits(this.phase === 'stirring' ? 'attack' : 'withdraw')) return;
     this.wait -= dt;
     if (this.wait > 0) return;
     if (this.phase === 'stirring') this.attack();
@@ -236,7 +227,7 @@ export class KrakenSystem implements HazardSystem {
   /** Where the lowest ball on its way down will reach the paddle, bouncing off the sides as it goes (null: none is). */
   private landing(paddle: Paddle, balls: readonly Ball[]): number | null {
     let low: Ball | null = null;
-    for (const b of balls) if (b.active && !b.stuck && !b.away && b.dy < 0 && (!low || b.y < low.y)) low = b;
+    for (const b of balls) if (inPlay(b) && b.dy < 0 && (!low || b.y < low.y)) low = b;
     if (!low) return null;
     const [a, b] = [this.lane[0] - KRAKEN.edge + BALL.radius, this.lane[1] + KRAKEN.edge - BALL.radius];
     const fall = Math.max(0, low.y - (paddle.y + PADDLE.halfH + BALL.radius));
@@ -364,7 +355,7 @@ export class KrakenSystem implements HazardSystem {
     const top = floor + (down ? KRAKEN.lying : KRAKEN.height * up);
     const reach = KRAKEN.reach + BALL.radius;
     return balls.some((b) => {
-      if (!b.active || b.stuck || b.away) return false;
+      if (!inPlay(b)) return false;
       const dx = b.x - t.x;
       const dy = Math.max(0, b.y - top);
       return dx * dx + dy * dy < reach * reach;

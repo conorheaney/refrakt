@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { LateWork } from '../../../engine/lateWork';
 import type { FxKit } from '../../fx/FxKit';
 import type { HazardVisual } from '../hazardVisuals';
 import type { World } from '../../World';
@@ -80,7 +81,14 @@ export class ScarabVisual implements HazardVisual {
       cloud(36, 1.1, 5, 0.6, 1.6, 0.35, 0.3);
       cloud(24, 0.6, 8, 1, 1.2, 0.25, 0.8);
       cloud(40, 0.18, 11, 3.5, 0.8, 0.15, 4);
-      fx.debris.spawn(x, y + 0.25, ScarabView.redDust, 8, 5, 0.35, 0.15, 0, 1, 0.35);
+      fx.debris.spawn(x, y + 0.25, ScarabView.redDust, {
+        count: 8,
+        speed: 5,
+        halfW: 0.35,
+        halfH: 0.15,
+        pushY: 1,
+        size: 0.35,
+      });
       fx.flashes.spawn(x, y + 0.3, 1.1, 0.18, 0.35);
       fx.impact(0.05);
     });
@@ -91,13 +99,13 @@ export class ScarabVisual implements HazardVisual {
     world.events.on('scarabSwatted', ({ x, y }) => {
       // Smacked out of the air by the ball.
       fx.flashes.spawn(x, y, 0.8, 0.15, 0.3);
-      fx.debris.spawn(x, y, ScarabView.sand, 3, 3, 0.25, 0.3, 0, 0, 0.3);
+      fx.debris.spawn(x, y, ScarabView.sand, { count: 3, speed: 3, halfW: 0.25, halfH: 0.3, size: 0.3 });
     });
     world.events.on('scarabLand', ({ x, y, fly }) => {
       sandPuff(x, y, fly ? 9 : 7, 1.3);
     });
     world.events.on('scarabScared', ({ x, y }) => {
-      fx.debris.spawn(x, y, ScarabView.sand, 5, 3.5, 0.3, 0.3, 0, -0.2, 0.3);
+      fx.debris.spawn(x, y, ScarabView.sand, { count: 5, speed: 3.5, halfW: 0.3, halfH: 0.3, pushY: -0.2, size: 0.3 });
       fx.flashes.spawn(x, y, 1.2, 0.25, 0.6);
       fx.impact(0.04);
       for (const nest of world.scarabs.nests) {
@@ -107,6 +115,10 @@ export class ScarabVisual implements HazardVisual {
         sandPuff(foot.x, foot.y, 18, 2.2);
       }
     });
+  }
+
+  get late(): LateWork {
+    return this.view.late;
   }
 
   update(alpha: number, simDt: number): void {

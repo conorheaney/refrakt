@@ -94,10 +94,10 @@ export class BallPhysics {
       const paddle = this.world.paddle;
       const x = src.away ? paddle.x : src.x;
       const y = src.away ? paddle.y + PADDLE.halfH + BALL.radius : src.y;
+      if (i === 0) this.world.events.emit('ballsSplit', { x, y });
       this.spawnRotated(x, y, dx, dy, 0.32);
       this.spawnRotated(x, y, dx, dy, -0.32);
     }
-    if (sources.length > 0) this.world.events.emit('ballsSplit', { x: sources[0].x, y: sources[0].y });
   }
 
   update(dt: number): void {

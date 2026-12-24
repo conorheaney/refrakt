@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { overlapCircleAabb, sweepCircleAabb, sweepCircleCircle, type SweepHit } from '../src/gameplay/arena/collision';
+import { overlapCircleAabb, sweepCircleAabb, type SweepHit } from '../src/gameplay/arena/collision';
 
 const hit = (): SweepHit => ({ t: 0, nx: 0, ny: 0 });
 
@@ -72,20 +72,6 @@ function sweptBruteForce(px: number, py: number, dx: number, dy: number): boolea
   }
   return false;
 }
-
-describe('sweepCircleCircle', () => {
-  it('finds first contact and an outward normal', () => {
-    const h = hit();
-    expect(sweepCircleCircle(0, 10, 0, -10, 1, 0, 0, 2, h)).toBe(true);
-    expect(h.t).toBeCloseTo(0.7, 6);
-    expect(h.nx).toBeCloseTo(0, 6);
-    expect(h.ny).toBeCloseTo(1, 6);
-  });
-
-  it('ignores circles that are already separating', () => {
-    expect(sweepCircleCircle(0, 4, 0, 5, 1, 0, 0, 2, hit())).toBe(false);
-  });
-});
 
 describe('overlapCircleAabb', () => {
   it('reports separation depth and normal', () => {

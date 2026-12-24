@@ -61,7 +61,7 @@ export class Environment {
   private backdropAspect = 16 / 9;
   /**
    * How the backdrop's painting is cropped to cover the stage (as its texture's repeat and offset), and its shape:
-   * shared, so what is drawn over the painting (BackdropAccents) stays on it.
+   * shared, so what is drawn over the painting (BackdropAccentsView) stays on it.
    */
   readonly backdropFit = { repeat: new THREE.Vector2(1, 1), offset: new THREE.Vector2(0, 0), imageAspect: 16 / 9 };
   private readonly background = new THREE.Color(0x05070d);

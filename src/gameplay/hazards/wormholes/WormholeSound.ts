@@ -1,3 +1,4 @@
+import { inPlay } from '../../balls/inPlay';
 import type { EventBus } from '../../../engine/core/EventBus';
 import type { GameEvents } from '../../events';
 import type { World } from '../../World';
@@ -86,7 +87,7 @@ export class WormholeSound implements HazardSound {
     if (w.phase === 'open' && !w.exit) {
       let near = 0;
       for (const b of world.balls.items)
-        if (b.active && !b.stuck && !b.away) near = Math.max(near, 1 - Math.hypot(b.x - w.x, b.y - w.y) / NEAR);
+        if (inPlay(b)) near = Math.max(near, 1 - Math.hypot(b.x - w.x, b.y - w.y) / NEAR);
       level += w.aperture * near * HUM_NEAR;
     }
     if (w.carried) level = Math.max(level, HUM_INSIDE);

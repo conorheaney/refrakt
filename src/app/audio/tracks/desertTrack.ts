@@ -1,5 +1,5 @@
-import type { AudioEngine } from '../../engine/audio/AudioEngine';
-import { semitone, type StepContext } from './trackKit';
+import type { AudioEngine } from '../../../engine/audio/AudioEngine';
+import { semitone, type StepContext, type TrackDef } from './trackKit';
 
 // ------------------------------------------------------------------ Desert: Egyptian adventure, oud and frame drums
 
@@ -114,7 +114,7 @@ function reed(a: AudioEngine, t: number, freq: number, dur: number, vol: number,
   a.tone({ freq, type: 'sine', dur: dur * 1.2, attack: 0.08, vol: vol * 0.5, when: t + 0.05, bus: 'echo' });
 }
 
-export function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
+function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord }: StepContext): void {
   const root = chord[0];
   const fillBar = step >= 48;
   const bar = stepDur * 16;
@@ -225,3 +225,24 @@ export function scheduleDesert({ a, step, pos, t, stepDur, lvl, chord }: StepCon
   if (lvl > 0.55 && phrase)
     reed(a, t, semitone(440, phrase.note), stepDur * phrase.len * 0.95, 0.028, 1700 + lvl * 1100);
 }
+
+export const DESERT_TRACK: TrackDef = {
+  tempo: { menu: 92, game: 124 },
+  progressions: {
+    // Am - Dm - Bb - E: mysterious, the flattened second hanging over the menu.
+    menu: [
+      [0, 3, 7],
+      [5, 8, 12],
+      [1, 5, 8],
+      [-5, -1, 2],
+    ],
+    // Am - Bb - Dm - E: the half-step lift and the pull home through E.
+    game: [
+      [0, 3, 7],
+      [1, 5, 8],
+      [5, 8, 12],
+      [-5, -1, 2],
+    ],
+  },
+  schedule: scheduleDesert,
+};

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadFirst } from '../../../engine/render/uploads';
 import { clamp, lerp, smooth01, smoothstep } from '../../../engine/core/math';
 import type { Tentacle, TentacleState } from './kraken';
 import { suckerGeometry, type TentacleSkin } from './tentacleSkin';
@@ -6,6 +7,10 @@ import { suckerGeometry, type TentacleSkin } from './tentacleSkin';
 /** Rings along a tentacle, and vertices round each. */
 const SEG = 72;
 const RAD = 20;
+/** Round the skin: the cosine and sine of each of its vertices. */
+const ROUND = Array.from({ length: RAD + 1 }, (_, k) => (k / RAD) * Math.PI * 2);
+const COS = ROUND.map(Math.cos);
+const SIN = ROUND.map(Math.sin);
 /** Its length, and its radius at the root. */
 const LENGTH = 9;
 const ROOT = 0.72;
@@ -169,10 +174,7 @@ export class TentacleMesh {
     this.group.visible = false;
   }
 
-  paint(skin: TentacleSkin, glow: THREE.Color): void {
-    this.material.map = skin.map;
-    this.material.emissiveMap = skin.glow;
-    this.material.bumpMap = skin.bump;
+  tint(glow: THREE.Color): void {
     this.material.emissive.copy(glow);
   }
 
@@ -380,17 +382,23 @@ export class TentacleMesh {
       r *= 1 + 0.035 * Math.sin(along * 34 - time * 6) + (state === 'grip' ? 0.05 * Math.sin(time * 9 + along * 8) : 0);
       r *= 1 + 0.16 * this.squeeze * Math.sin(along * Math.PI);
       this.radii[s] = r;
+      const { x: bx, y: by, z: bz } = b;
+      const { x: nx, y: ny, z: nz } = n;
       for (let k = 0; k <= RAD; k++) {
-        const angle = (k / RAD) * Math.PI * 2;
-        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        const cos = COS[k];
+        const sin = SIN[k];
         // A little flat underneath.
         const reach = r * (sin > 0 ? 1 - 0.16 * sin * sin : 1);
         const v = s * (RAD + 1) + k;
-        for (let i = 0; i < 3; i++) {
-          const d = b.getComponent(i) * cos + n.getComponent(i) * sin;
-          positions[v * 3 + i] = spine[s * 3 + i] + d * reach;
-          normals[v * 3 + i] = d;
-        }
+        const dx = bx * cos + nx * sin;
+        const dy = by * cos + ny * sin;
+        const dz = bz * cos + nz * sin;
+        normals[v * 3] = dx;
+        normals[v * 3 + 1] = dy;
+        normals[v * 3 + 2] = dz;
+        positions[v * 3] = spine[s * 3] + dx * reach;
+        positions[v * 3 + 1] = spine[s * 3 + 1] + dy * reach;
+        positions[v * 3 + 2] = spine[s * 3 + 2] + dz * reach;
         uvs[v * 2] = k / RAD;
         uvs[v * 2 + 1] = along;
       }
@@ -425,6 +433,6 @@ export class TentacleMesh {
       }
     });
     this.suckers.count = count;
-    this.suckers.instanceMatrix.needsUpdate = true;
+    uploadFirst(this.suckers.instanceMatrix, count);
   }
 }

@@ -30,18 +30,6 @@ export function cornerTrim(prev: PathPoint, p: PathPoint, next: PathPoint, radiu
   return Math.max(0, Math.min(radius, gap(prev, p) * 0.4, gap(p, next) * 0.4));
 }
 
-/** How many of a path's corners `radius` rounds (the ends of an open path are not corners). */
-export function roundedCorners(points: readonly PathPoint[], closed: boolean, radius: number): number {
-  if (radius <= 0) return 0;
-  const n = points.length;
-  let count = 0;
-  for (let i = 0; i < n; i++) {
-    if (!closed && (i === 0 || i === n - 1)) continue;
-    if (cornerTrim(points[(i + n - 1) % n], points[i], points[(i + 1) % n], radius) > 1e-6) count++;
-  }
-  return count;
-}
-
 /**
  * The path as drawn and used: its points with each corner rounded off by `radius` (`steps` samples a corner).
  * A closed path's last point joins back to its first (not repeated).
