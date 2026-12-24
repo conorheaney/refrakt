@@ -3,12 +3,31 @@ import { GLASS_COLOURS, GRID } from '../gameplay/config';
 
 export interface LevelDef {
   readonly name: string;
+  /** Seconds to clear it in, whole (isTimeLimit). Absent: the default for its place in the world (defaultTimeLimit). */
+  readonly timeLimit?: number;
   /**
    * One string per brick row, top first, exactly GRID.cols characters:
    * `.` empty, `1` glass (coloured by row), `r` `o` `y` `g` `b` `i` `v` glass in that colour of the rainbow
    * (GLASS_COLOURS), `2` ceramic, `3` armoured, `S` steel, `X` explosive, `P` prism, `G` phase.
    */
   readonly rows: readonly string[];
+}
+
+/** The shortest and longest time goals a level may have, in seconds (the longest shows as 59:59). */
+export const TIME_LIMITS = { min: 5, max: 3599 } as const;
+
+export function isTimeLimit(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= TIME_LIMITS.min && (value as number) <= TIME_LIMITS.max;
+}
+
+/** The time goal of a level that sets none, by its place in its world (`stage`, 0-9): 1:00 for the first five, then 2:00. */
+export function defaultTimeLimit(stage: number): number {
+  return stage < 5 ? 60 : 120;
+}
+
+/** The seconds a level must be cleared in; `stage` is its place in its world (0-9). */
+export function timeLimitOf(level: LevelDef, stage: number): number {
+  return level.timeLimit ?? defaultTimeLimit(stage);
 }
 
 export interface LevelCell {

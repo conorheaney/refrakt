@@ -1,4 +1,4 @@
-import { COMBO, lossTime, PLAYER } from '../gameplay/config';
+import { COMBO, lossTime, PLAYER, TIME_LIMIT } from '../gameplay/config';
 import { COMBO_LOSS, COMBO_PAYOUT, LIFE_LOST } from '../gameplay/moments';
 import { iconSvg } from '../gameplay/powerups/icons';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
@@ -19,8 +19,9 @@ import type { Settings } from './Storage';
 import { collectRefs, placeAt, type Ref } from './uiRefs';
 import { TEMPLATE } from './uiTemplate';
 
-export type ScreenId = 'menu' | 'howto' | 'settings' | 'pause' | 'gameover' | 'victory' | 'loadout' | 'rewards';
-export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue';
+export type ScreenId =
+  'menu' | 'howto' | 'settings' | 'pause' | 'timeup' | 'gameover' | 'victory' | 'loadout' | 'rewards';
+export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue' | 'restartLevel' | 'buyTime';
 
 export interface UiCallbacks {
   onAction(action: UiAction): void;
@@ -148,6 +149,16 @@ export class UI {
     this.loadout.focusFirst();
   }
 
+  /** The level's time ran out: restart it, or trade a life for `extra` seconds while there is one to spare. */
+  showTimeUp({ lives, extra, canBuy }: { lives: number; extra: number; canBuy: boolean }): void {
+    this.ref<HTMLButtonElement>('buyTime').disabled = !canBuy;
+    this.ref('buyTime').textContent = `+${extra}s for 1 life`;
+    this.ref('timeUpLives').textContent = canBuy
+      ? `You have ${lives} lives. Trade one to carry on from here, or start the level again.`
+      : 'You are on your last life, so there is none to trade for more time.';
+    this.showScreen('timeup');
+  }
+
   /** Opens the rewards screen on a cleared level's summary, every row hidden until the count reaches it. */
   showRewards(summary: RewardSummary): void {
     this.rewards.open(summary);
@@ -231,6 +242,7 @@ export class UI {
   resetRun(): void {
     this.combo.clear();
     this.rolled = 0;
+    this.shown.comboLit = -1; // its slots start over without playing the last count's ending
     this.shown.score = -1; // no bump for the new run's first points: they are not landing on the last run's
   }
 
@@ -352,10 +364,12 @@ export class UI {
       }
       this.ref('lives').innerHTML = html;
     }
-    const seconds = Math.floor(world.levelTime);
+    // Rounded up, so it reads 0:00 only once the time is up.
+    const seconds = Math.ceil(world.timeLeft - 1e-6);
     if (seconds !== s.seconds) {
       s.seconds = seconds;
       this.ref('levelTime').textContent = clock(seconds);
+      this.ref('timeReadout').classList.toggle('low', seconds <= TIME_LIMIT.warning);
     }
     // The combo's slots: one lights with each brick towards starting it, all lit while it runs (its label glowing
     // too). They clear when it ends, flashing gold as it pays or red as the count is lost, and count up again.

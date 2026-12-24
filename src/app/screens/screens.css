@@ -83,6 +83,11 @@
 .screen h2.bad {
   text-shadow: 0 0 34px rgba(255, 107, 94, 0.7);
 }
+.time-up-lives {
+  margin: 0;
+  font-size: 21px;
+  color: rgba(236, 241, 248, 0.86);
+}
 .screen h2.good {
   text-shadow: 0 0 40px rgba(255, 190, 120, 0.7);
 }

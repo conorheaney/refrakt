@@ -1,6 +1,6 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { WorldLighting } from '../../src/content/worldLighting';
-import type { LevelDef } from '../../src/content/levels';
+import { defaultTimeLimit, timeLimitOf, type LevelDef } from '../../src/content/levels';
 import type { MusicTrackId } from '../../src/content/musicTracks';
 import type { WorldTier } from '../../src/content/worlds';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
@@ -54,6 +54,11 @@ export class EditorModel {
 
   get level(): LevelDef {
     return this.data.levels[this.selected];
+  }
+
+  /** The seconds the selected level must be cleared in. */
+  get timeLimit(): number {
+    return timeLimitOf(this.level, this.selected);
   }
 
   /** Records an undo step for the edit about to be made (dropping the redo steps), and marks the world changed. */
@@ -115,6 +120,14 @@ export class EditorModel {
   setLevelName(name: string): void {
     this.snapshot();
     this.changeLevel({ name });
+  }
+
+  /** The selected level's time goal in seconds. The default for its place is not stored, so it follows later tuning. */
+  setTimeLimit(seconds: number): void {
+    this.snapshot();
+    const { timeLimit: _old, ...level } = this.level;
+    this.data.levels[this.selected] =
+      seconds === defaultTimeLimit(this.selected) ? level : { ...level, timeLimit: seconds };
   }
 
   setMusic(music: MusicTrackId): void {

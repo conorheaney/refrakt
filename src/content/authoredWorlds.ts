@@ -20,7 +20,7 @@ import {
   type WorldHazard,
 } from '../gameplay/hazards/hazards';
 import { validateHazardCues, type HazardCues } from '../gameplay/hazards/hazardCues';
-import { parseLevel, type LevelDef } from './levels';
+import { isTimeLimit, parseLevel, TIME_LIMITS, type LevelDef } from './levels';
 import { isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
 import {
@@ -152,6 +152,8 @@ export function validateWorld(value: unknown): AuthoredWorld {
     name(level.name);
     if (!Array.isArray(level.rows) || !level.rows.every((row) => typeof row === 'string'))
       throw new Error(`Level ${i + 1}: invalid rows.`);
+    if (level.timeLimit !== undefined && !isTimeLimit(level.timeLimit))
+      throw new Error(`Level ${i + 1}: the time goal must be ${TIME_LIMITS.min}–${TIME_LIMITS.max} whole seconds.`);
     parseLevel(level as unknown as LevelDef, i);
   });
   // Only the world's own hazard can be cued.
@@ -172,7 +174,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
     key: data.key,
     world: inOrder<WorldDef>(world, { name: world.name, music: world.music, tier: world.tier }),
     levels: (data.levels as Record<string, unknown>[]).map((level) =>
-      inOrder<LevelDef>(level, { name: level.name, rows: [...(level.rows as string[])] }),
+      inOrder<LevelDef>(level, { name: level.name, timeLimit: level.timeLimit, rows: [...(level.rows as string[])] }),
     ),
     backgroundImage: data.backgroundImage,
     playAreas,

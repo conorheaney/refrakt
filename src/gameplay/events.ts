@@ -53,6 +53,8 @@ export interface GameEvents {
   lifeLost: { lives: number; missedCombo: number };
   /** After a life was lost, a new ball appeared on the paddle at (x, y). */
   ballRespawned: { x: number; y: number };
+  /** The level's time goal ran out: the simulation holds still until the level restarts or a life buys more time. */
+  timeUp: { index: number };
   gameOver: { score: number };
   /**
    * Every brick is gone. `bonus` is the clear bonus, made of `parts` (gameplay/scoring.ts); `time` is the game

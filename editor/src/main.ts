@@ -6,6 +6,8 @@ import {
   unfinishedLevels,
   validateWorld,
 } from '../../src/content/authoredWorlds';
+import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
+import { clock, parseClock } from '../../src/app/clock';
 import { fitBackground } from './backgroundImage';
 import { BrickGrid } from './BrickGrid';
 import { download, el } from './dom';
@@ -187,6 +189,7 @@ function render(): void {
   el<HTMLSelectElement>('tier').value = String(data.world.tier ?? DEFAULT_TIER);
   music.follow();
   el<HTMLInputElement>('level-name').value = model.level.name;
+  el<HTMLInputElement>('level-time').value = clock(model.timeLimit);
   el('remove-background').hidden = !data.backgroundImage;
   el('background-info').textContent = data.backgroundImage
     ? 'Included in saves and exports.'
@@ -215,6 +218,16 @@ el('world-name').addEventListener('change', () => {
 });
 el('level-name').addEventListener('change', () => {
   model.setLevelName(el<HTMLInputElement>('level-name').value);
+  render();
+});
+el('level-time').addEventListener('change', () => {
+  const seconds = parseClock(el<HTMLInputElement>('level-time').value);
+  if (!isTimeLimit(seconds)) {
+    el<HTMLInputElement>('level-time').value = clock(model.timeLimit);
+    status(`Type the time goal as m:ss, from ${clock(TIME_LIMITS.min)} to ${clock(TIME_LIMITS.max)}.`, true);
+    return;
+  }
+  if (seconds !== model.timeLimit) model.setTimeLimit(seconds);
   render();
 });
 for (const { tier, label } of WORLD_TIERS) el<HTMLSelectElement>('tier').add(new Option(label, String(tier)));

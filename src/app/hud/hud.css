@@ -247,6 +247,16 @@
     transform: scale(1);
   }
 }
+/* The level's last seconds (TIME_LIMIT.warning): red, a still change rather than a pulse, so it never pulls the eye off the ball. */
+.readout.time.low label {
+  color: rgba(255, 150, 140, 0.85);
+}
+.readout.time.low b {
+  color: #ff8a7d;
+  text-shadow:
+    0 0 16px rgba(255, 107, 94, 0.65),
+    0 1px 2px rgba(0, 0, 0, 0.6);
+}
 /* Lives as glowing capsules; empty slots are faint outlines, so the most a player can hold is plain to see. */
 .pips {
   display: flex;

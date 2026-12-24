@@ -49,6 +49,7 @@ it('can clear every Frozen Sanctuary formation at its actual campaign speed', ()
       world.newGame(seed, first + level);
       // Extra lives test formation accessibility independently of the simple bot's skill.
       world.lives = 100;
+      world.timeLimit = Infinity;
       for (let step = 0; step < 120 * 600 && world.phase !== 'cleared'; step++) {
         const ball = world.balls.items.filter((b) => b.active).sort((a, b) => a.y - b.y)[0];
         world.step(SIM.step, {

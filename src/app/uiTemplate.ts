@@ -1,4 +1,4 @@
-import { COMBO, LOADOUT_SIZE } from '../gameplay/config';
+import { COMBO, LOADOUT_SIZE, TIME_LIMIT } from '../gameplay/config';
 
 /** The overlay's markup: the HUD, the combo's callouts, the banner, the popups' layer and every screen. Elements the
  * code reaches for are named by `data-ref` (see uiRefs.ts), screens by `data-screen`. */
@@ -57,13 +57,13 @@ export const TEMPLATE = /* html */ `
       <i class="divider"></i>
       <div class="readout level"><label>Level</label><b data-ref="levelNum">1</b></div>
       <i class="divider"></i>
-      <div class="readout time"><label>Time</label><b data-ref="levelTime">0:00</b></div>
+      <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
     </div>
     <div class="readout score"><label>Score</label><b data-ref="score">0</b></div>
     <div class="bay right">
       <div class="readout combo" data-ref="combo"><label>Combo</label><span class="pips combo-pips" data-ref="comboPips"></span></div>
       <i class="divider"></i>
-      <div class="readout lives"><label>Lives</label><span class="pips" data-ref="lives"></span></div>
+      <div class="readout time" data-ref="timeReadout"><label>Time</label><b data-ref="levelTime">0:00</b></div>
       <i class="divider"></i>
       <button class="pause-btn" data-action="pause" aria-label="Pause"><i></i><i></i></button>
     </div>
@@ -112,6 +112,8 @@ export const TEMPLATE = /* html */ `
       </ul>
       <h3>Scoring</h3>
       <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose the last ball early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second under two minutes, and with no ball lost.</p>
+      <h3>Time</h3>
+      <p>Clear each level before its clock runs out. At 0:00, restart the level or trade a spare life for ${TIME_LIMIT.extra} more seconds.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -170,7 +172,17 @@ export const TEMPLATE = /* html */ `
   </nav>
 </section>
 
-<section class="screen rewards" data-screen="rewards" aria-labelledby="rewardsTitle">
+<section class="screen panel" data-screen="timeup" aria-labelledby="timeUpTitle">
+  <h2 class="bad" id="timeUpTitle">Time's up</h2>
+  <p class="time-up-lives" data-ref="timeUpLives"></p>
+  <nav>
+    <button class="btn primary" data-action="restartLevel">Restart level</button>
+    <button class="btn" data-action="buyTime" data-ref="buyTime"></button>
+    <button class="btn" data-action="menu">Quit to menu</button>
+  </nav>
+</section>
+
+<section class="screen rewards" data-screen="rewards" aria-label="Level clear">
   <!--
     A console panel in the HUD's language: chamfered smoked glass with a lit cyan edge (its bloom, and a glint that
     runs along it), and a raised bay at the foot where the total sits, as the score does in the top bar.
@@ -179,7 +191,6 @@ export const TEMPLATE = /* html */ `
     <div class="rw-glass" data-ref="rwGlass" aria-hidden="true">
     </div>
     <svg class="rw-art" data-ref="rwArt" aria-hidden="true"></svg>
-    <h2 class="rw-title" id="rewardsTitle">Level clear</h2>
     <ol class="rw-rows" data-ref="rwRows"></ol>
     <div class="rw-total" data-ref="rwTotalBox">
       <i class="rw-burst" aria-hidden="true"></i>

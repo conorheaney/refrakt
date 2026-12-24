@@ -146,6 +146,14 @@ export const SCORING = {
   perfectPerBrick: 60,
 } as const;
 
+/** A level's time goal (content/levels.ts: timeLimitOf) as it runs out. */
+export const TIME_LIMIT = {
+  /** Seconds a spare life buys once the time is up (World.buyTime). */
+  extra: 30,
+  /** The HUD's clock turns red for the last this many seconds. */
+  warning: 10,
+} as const;
+
 export const LASER = {
   speed: 28,
   cooldown: 0.3,

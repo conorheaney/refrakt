@@ -100,7 +100,11 @@ try {
     await click('[data-ref="loadoutStart"]');
     await showing(null);
     assert.equal((await ref('worldName')).toLowerCase(), name.toLowerCase(), 'HUD world name');
-    await until(async () => (await seconds()) >= 2, `${name}: level clock running`, 60000);
+    // The level's own time shows once the HUD has drawn a frame of it.
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
+    const goal = await seconds();
+    assert.ok(goal > 0, `${name}: time goal on the clock`);
+    await until(async () => (await seconds()) <= goal - 2, `${name}: level clock counting down`, 60000);
     await press('Space', ' ');
     await screenshot(path.join(artifacts, `world-${i + 1}.png`));
 
@@ -112,7 +116,7 @@ try {
     assert.equal(await seconds(), paused, `${name}: clock stopped while paused`);
     await click('[data-action="resume"]');
     await showing(null);
-    await until(async () => (await seconds()) > paused, `${name}: clock running after resume`, 60000);
+    await until(async () => (await seconds()) < paused, `${name}: clock running after resume`, 60000);
     await press('Escape');
     await showing('pause');
     await click('[data-action="menu"]');

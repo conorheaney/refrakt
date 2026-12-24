@@ -93,6 +93,20 @@ describe('editor model', () => {
     expect(model.data.levels[3].rows[1][1]).toBe('.');
   });
 
+  it("sets a level's time goal, storing it only when it is not the default", () => {
+    const model = opened();
+    expect(model.timeLimit).toBe(60);
+    model.setTimeLimit(90);
+    expect(model.timeLimit).toBe(90);
+    expect(model.data.levels[1].timeLimit).toBeUndefined();
+    model.setTimeLimit(60);
+    expect('timeLimit' in model.level).toBe(false);
+    model.history(true);
+    expect(model.timeLimit).toBe(90);
+    model.selectLevel(5);
+    expect(model.timeLimit).toBe(120);
+  });
+
   it('undoes a background upload and its removal', () => {
     const model = opened();
     model.setBackground('data:image/jpeg;base64,AAAA');

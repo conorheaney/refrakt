@@ -34,6 +34,8 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
 
+**Time goal** is how long the player has to clear the level, as m:ss (0:05 to 59:59; plain seconds work too). Unless changed, levels 1–5 have 1:00 and levels 6–10 have 2:00. At 0:00 the player restarts the level or trades a spare life for 30 more seconds. **Test level** runs the clock too.
+
 ### Arena
 
 - **Ball area** is the polygon the ball bounces inside, and the only thing that bounds it. One of its edges is the drain, where the ball is lost: drawn in bold amber dashes labelled **DRAIN**, and picked with **Choose drain edge**. The panel says how long it is, and warns when it isn't the bottom edge or is much shorter than the floor.

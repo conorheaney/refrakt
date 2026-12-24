@@ -5,7 +5,7 @@ import type { BallArea, PolygonArea } from '../gameplay/arena/playAreas';
 import type { HazardCues } from '../gameplay/hazards/hazardCues';
 import type { HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
-import { parseLevel, type LevelCell, type LevelDef } from './levels';
+import { parseLevel, timeLimitOf, type LevelCell, type LevelDef } from './levels';
 import { levelNumber, STAGES_PER_WORLD, type WorldDef } from './worlds';
 
 /** A playable world's drawn areas: the walls the ball bounces off and the lane the paddle runs in. */
@@ -112,6 +112,11 @@ export class Campaign {
 
   levelCells(levelIndex: number): readonly LevelCell[] {
     return this.worldAt(levelIndex).cells[levelIndex % STAGES_PER_WORLD];
+  }
+
+  /** The seconds a level must be cleared in. */
+  timeLimit(levelIndex: number): number {
+    return timeLimitOf(this.level(levelIndex), levelIndex % STAGES_PER_WORLD);
   }
 
   /** The soundtrack for the world a level belongs to. */

@@ -23,7 +23,7 @@
 .rw-card {
   position: relative;
   width: 720px;
-  padding: 40px 50px 42px;
+  padding: 43px 50px 42px;
   cursor: default;
   opacity: 0;
 }
@@ -96,37 +96,6 @@
   }
 }
 
-/* --- title */
-/* Always one line: its entrance closes in from wide letter-spacing, which must not wrap it and resize the panel. */
-.screen h2.rw-title {
-  margin: 0 0 24px;
-  white-space: nowrap;
-  font-size: 54px;
-  line-height: 1.05;
-  letter-spacing: 0.18em;
-  padding-left: 0.18em;
-  color: #fff;
-  text-shadow:
-    0 0 26px rgba(130, 215, 255, 0.55),
-    0 0 50px rgba(255, 190, 130, 0.3),
-    0 4px 3px rgba(0, 0, 0, 0.55);
-}
-.rw-card.open .rw-title {
-  animation: rw-title-in 0.6s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-@keyframes rw-title-in {
-  0% {
-    opacity: 0;
-    letter-spacing: 0.6em;
-    filter: blur(6px);
-  }
-  100% {
-    opacity: 1;
-    letter-spacing: 0.18em;
-    filter: none;
-  }
-}
-
 /* --- rows: instrument readouts, each in its colour of the rainbow (red to indigo; the total is violet) */
 
 .rw-rows {
@@ -147,7 +116,7 @@
   align-items: center;
   gap: 14px;
   box-sizing: border-box;
-  height: 60px;
+  height: 73px;
   padding: 0 16px 0 10px;
   text-align: left;
 }
@@ -168,7 +137,7 @@
     box-shadow 0.25s;
 }
 .rw-label {
-  font-size: 23px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: 0.34em;
   text-transform: uppercase;
@@ -178,7 +147,7 @@
 .rw-value {
   font-family: var(--mono);
   /* Larger than the label in px: mono digits sit visibly smaller than spaced-out bold capitals at the same size. */
-  font-size: 29px;
+  font-size: 33px;
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -424,7 +393,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rw-card.open,
-  .rw-card.open .rw-title,
   .rw-total.on b,
   .rw-stamp.on,
   .rw-row.done .rw-value,

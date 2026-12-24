@@ -26,6 +26,17 @@ function saved(worlds: unknown[]): Pick<Storage, 'getItem'> {
 }
 
 describe('authored world files and persistence', () => {
+  it("keeps a level's time goal, and refuses one out of range", () => {
+    const data = createWorld('test');
+    const timed = (timeLimit: unknown) => ({
+      ...data,
+      levels: data.levels.map((level, i) => (i === 2 ? { ...level, timeLimit } : level)),
+    });
+    expect(validateWorld(timed(75)).levels.map((level) => level.timeLimit)[2]).toBe(75);
+    for (const bad of [0, 4, 3600, 60.5, '60', null])
+      expect(() => validateWorld(timed(bad))).toThrow('Level 3: the time goal');
+  });
+
   it('creates ten independent blank levels in the existing row format', () => {
     const data = createWorld('test');
     expect(data.levels).toHaveLength(10);

@@ -164,6 +164,7 @@ describe('the combo', () => {
 
   it('pays the bricks one times more for each combo already done on the level, with no limit', () => {
     const world = playing();
+    world.timeLimit = Infinity;
     const seen = record(world);
     for (let i = 0; i < 7; i++) {
       breaks(world, 5);

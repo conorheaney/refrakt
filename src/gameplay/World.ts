@@ -1,5 +1,17 @@
 import { ICICLE } from './hazards/icicles/icicleInfo';
-import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, HELD, type GridDef, PADDLE, PLAYER } from './config';
+import {
+  BALL,
+  BITE,
+  COMBO,
+  FIELD,
+  type FieldDef,
+  GRID,
+  HELD,
+  type GridDef,
+  PADDLE,
+  PLAYER,
+  TIME_LIMIT,
+} from './config';
 import type { Campaign } from '../content/campaign';
 import { speedSteps, STAGES_PER_WORLD, type WorldDef } from '../content/worlds';
 import { clearBonus, emptyTally, type LevelTally } from './scoring';
@@ -185,8 +197,14 @@ export class World implements WorldContext {
   readonly tally: LevelTally = emptyTally();
   levelIndex = 0;
   time = 0;
-  /** Game seconds spent on the current level (shown in the HUD); stops once it is cleared or the game is over. */
+  /** Game seconds spent on the current level; stops once it is cleared or the game is over. */
   levelTime = 0;
+  /** Game seconds the current level may take: its time goal, and any time bought since (buyTime). */
+  timeLimit = 0;
+  /** The time is up: nothing moves until restartLevel or buyTime. */
+  timedOut = false;
+  /** What the run had as the current level began, for restartLevel. */
+  private levelStart = { score: 0, lives: 0, combosCompleted: 0 };
   phase: WorldPhase = 'serve';
   /** Attract mode: infinite lives, auto-launch, no score bonuses. */
   demo = false;
@@ -250,6 +268,11 @@ export class World implements WorldContext {
     return this.campaignValue.levelCount;
   }
 
+  /** Game seconds left to clear the level in (shown in the HUD). */
+  get timeLeft(): number {
+    return Math.max(0, this.timeLimit - this.levelTime);
+  }
+
   get bricksRemaining(): number {
     return this.brickField.remaining;
   }
@@ -302,6 +325,9 @@ export class World implements WorldContext {
     const entry = campaign.worldAt(levelIndex);
     this.levelIndex = levelIndex;
     this.levelTime = 0;
+    this.timeLimit = campaign.timeLimit(levelIndex);
+    this.timedOut = false;
+    this.levelStart = { score: this.score, lives: this.lives, combosCompleted: this.combosCompleted };
     this.ballLostThisLevel = false;
     Object.assign(this.tally, emptyTally());
     this.combosDone = 0;
@@ -335,10 +361,36 @@ export class World implements WorldContext {
     this.events.emit('levelLoaded', { index: levelIndex, name: def.name });
   }
 
+  /**
+   * Starts the current level again, with the score it began with. Lives lost on it stay lost and any won on it go, so
+   * running the clock out never pays.
+   */
+  restartLevel(): void {
+    const { score, lives, combosCompleted } = this.levelStart;
+    this.score = score;
+    this.lives = Math.min(this.lives, lives);
+    this.combosCompleted = combosCompleted;
+    this.loadLevel(this.levelIndex);
+  }
+
+  /** The time is up and there is a life to spend on more: any but the last, which is the one in play. */
+  get canBuyTime(): boolean {
+    return this.timedOut && this.lives > 1;
+  }
+
+  /** Spends a life on TIME_LIMIT.extra more seconds, and play carries on as it stood. False if it can't. */
+  buyTime(): boolean {
+    if (!this.canBuyTime) return false;
+    this.lives--;
+    this.timeLimit = this.levelTime + TIME_LIMIT.extra;
+    this.timedOut = false;
+    return true;
+  }
+
   // --------------------------------------------------------------------- step
 
   step(dt: number, input: StepInput): void {
-    if (this.phase === 'over') return;
+    if (this.phase === 'over' || this.timedOut) return;
     this.time += dt;
     if (this.phase !== 'cleared') this.levelTime += dt;
     this.updateRefrakt(dt);
@@ -367,6 +419,7 @@ export class World implements WorldContext {
       system.update(dt, this.paddle, this.balls.items, live);
     }
     this.checkCleared();
+    this.checkTime();
   }
 
   private updateRefrakt(dt: number): void {
@@ -578,6 +631,13 @@ export class World implements WorldContext {
   }
 
   // ------------------------------------------------------------------ outcome
+
+  /** Ends the attempt when the time runs out (the last brick going in the same step counts; the demo has no limit). */
+  private checkTime(): void {
+    if (this.demo || this.timedOut || this.phase === 'cleared' || this.phase === 'over' || this.timeLeft > 0) return;
+    this.timedOut = true;
+    this.events.emit('timeUp', { index: this.levelIndex });
+  }
 
   private checkCleared(): void {
     if (this.phase === 'cleared' || this.phase === 'over') return;

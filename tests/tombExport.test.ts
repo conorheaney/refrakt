@@ -44,6 +44,7 @@ it('can clear every exported formation in the real simulation', () => {
       world.newGame(seed, first + level);
       // Extra lives isolate layout accessibility from the simple bot's catching ability.
       world.lives = 100;
+      world.timeLimit = Infinity;
       for (let step = 0; step < 120 * 600 && world.phase !== 'cleared'; step++) {
         const ball = world.balls.items.filter((b) => b.active).sort((a, b) => a.y - b.y)[0];
         world.step(SIM.step, {

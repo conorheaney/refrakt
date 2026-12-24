@@ -4,7 +4,7 @@ import { parseLaunchOptions, type LaunchOptions } from '../src/app/launchOptions
 import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
-import { COMBO, REFRAKT } from '../src/gameplay/config';
+import { COMBO, REFRAKT, TIME_LIMIT } from '../src/gameplay/config';
 import { PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { CLASSIC } from './support/worlds';
@@ -69,6 +69,11 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     },
     popup(text: string) {
       this.popups.push(text);
+    },
+    timeUps: [] as { lives: number; extra: number; canBuy: boolean }[],
+    showTimeUp(offer: { lives: number; extra: number; canBuy: boolean }) {
+      this.timeUps.push(offer);
+      this.screen = 'timeup';
     },
     rewards: [] as RewardSummary[],
     rewardViews: [] as RewardView[],
@@ -374,6 +379,58 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('paused');
     flow.togglePause();
     expect(flow.state).toBe('transition');
+  });
+
+  it('holds the scene when the time runs out, and carries on where it stood for a life', () => {
+    const { flow, world, ui, audio, run, play } = harness();
+    flow.start();
+    play();
+    run(1);
+    world.levelTime = world.timeLimit - 0.5;
+    run(1);
+    expect(flow.state).toBe('timeup');
+    expect(ui.timeUps).toEqual([{ lives: 3, extra: TIME_LIMIT.extra, canBuy: true }]);
+    expect(audio.paused).toBe(true);
+    const { time } = world;
+    run(2);
+    flow.togglePause();
+    flow.autoPause();
+    expect(flow.state).toBe('timeup');
+    expect(world.time).toBe(time);
+    flow.onUiAction('buyTime');
+    expect(flow.state).toBe('playing');
+    expect(audio.paused).toBe(false);
+    expect(world.lives).toBe(2);
+    run(1);
+    expect(world.timeLeft).toBeCloseTo(TIME_LIMIT.extra - 1, 1);
+    flow.onUiAction('buyTime'); // nothing to buy while playing
+    flow.onUiAction('restartLevel');
+    expect(world.lives).toBe(2);
+    expect(flow.state).toBe('playing');
+  });
+
+  it('restarts only the level, from its power-up picker, when the time runs out', () => {
+    const { flow, world, ui, run, play, clearLevel, skipRewards } = harness();
+    flow.start();
+    play();
+    clearLevel();
+    run(2);
+    skipRewards();
+    flow.confirmLoadout(PICKS);
+    const { score } = world;
+    world.brickBroken(500, 0, 5);
+    world.lives = 1;
+    world.levelTime = world.timeLimit;
+    run(0.1);
+    expect(ui.timeUps[0].canBuy).toBe(false);
+    flow.onUiAction('buyTime');
+    expect(flow.state).toBe('timeup');
+    flow.onUiAction('restartLevel');
+    expect(flow.state).toBe('loadout');
+    expect([world.levelIndex, world.score, world.lives, world.levelTime]).toEqual([1, score, 1, 0]);
+    flow.confirmLoadout(PICKS);
+    run(1);
+    expect(flow.state).toBe('playing');
   });
 
   it('auto-pauses only a level in play', () => {

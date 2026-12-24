@@ -1,4 +1,4 @@
-import { REFRAKT, SIM } from '../gameplay/config';
+import { REFRAKT, SIM, TIME_LIMIT } from '../gameplay/config';
 import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START, WORMHOLE_STRIKE } from '../gameplay/moments';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { PowerUpKind } from '../gameplay/types';
@@ -15,7 +15,8 @@ import type { PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
 import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';
 import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
 
-export type GameState = 'menu' | 'loadout' | 'playing' | 'paused' | 'transition' | 'rewards' | 'gameover' | 'victory';
+export type GameState =
+  'menu' | 'loadout' | 'playing' | 'paused' | 'timeup' | 'transition' | 'rewards' | 'gameover' | 'victory';
 
 /** What the flow needs from the 3D view (Game adapts GameView and its camera rig to this). */
 export interface FlowView {
@@ -51,6 +52,8 @@ export interface FlowUi {
   comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
   lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
+  /** The level's time ran out: offers a restart, or `extra` more seconds for one of the player's `lives` (canBuy). */
+  showTimeUp(offer: { lives: number; extra: number; canBuy: boolean }): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
   renderRewards(view: RewardView): void;
@@ -102,8 +105,8 @@ export interface FlowPorts {
 const TRANSITION_TIME = 1.5;
 /** The combo's gold, as its slots and callouts have it. */
 const COMBO_GOLD = 0xffd25a;
-/** Seconds the autopilot leaves a finished rewards count up before moving on. */
-const AUTOPILOT_REWARDS_WAIT = 1.2;
+/** Seconds the autopilot leaves a finished rewards count, or the time-up choice, up before moving on. */
+const AUTOPILOT_WAIT = 1.2;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
 function startLevelFromOptions(options: LaunchOptions, campaign: Campaign): number | null {
@@ -153,6 +156,8 @@ export class GameFlow {
   private rewardTimeline: RewardTimeline | null = null;
   /** Seconds the finished count has waited (the autopilot moves on by itself). */
   private rewardsWait = 0;
+  /** Seconds the time-up choice has waited (the autopilot chooses by itself). */
+  private timeUpWait = 0;
   private demoTimer = 0;
   private demoLevel = 0;
   /** World selected on the main menu. */
@@ -229,6 +234,12 @@ export class GameFlow {
         break;
       case 'pause':
         this.togglePause();
+        break;
+      case 'restartLevel':
+        this.restartLevel();
+        break;
+      case 'buyTime':
+        this.buyTime();
         break;
       case 'menu':
         this.fsm.transition('menu');
@@ -385,6 +396,25 @@ export class GameFlow {
       update: (dt) => view.update(frameTime(dt, 0), this.alpha),
     });
 
+    // The level's time ran out. The scene holds still behind the choice: restart the level, or trade a life for time.
+    fsm.register('timeup', {
+      enter: () => {
+        this.timeUpWait = 0;
+        ui.showTimeUp({ lives: world.lives, extra: TIME_LIMIT.extra, canBuy: world.canBuyTime });
+        audio.setMusicIntensity(0.1);
+        audio.setPaused(true);
+      },
+      exit: () => audio.setPaused(false),
+      update: (dt) => {
+        view.update(frameTime(dt, 0), this.alpha);
+        this.updateHud(dt);
+        this.timeUpWait += dt;
+        if (!this.options.autopilot || this.timeUpWait <= AUTOPILOT_WAIT) return;
+        if (world.canBuyTime) this.buyTime();
+        else this.restartLevel();
+      },
+    });
+
     fsm.register('transition', {
       enter: (previous) => {
         if (previous === 'paused') {
@@ -431,7 +461,7 @@ export class GameFlow {
         for (const cue of timeline.advance(dt)) audio.rewardCue(cue);
         ui.renderRewards(timeline.view());
         if (timeline.finished) this.rewardsWait += dt;
-        if (pressed || (this.options.autopilot && this.rewardsWait > AUTOPILOT_REWARDS_WAIT)) this.continueRewards();
+        if (pressed || (this.options.autopilot && this.rewardsWait > AUTOPILOT_WAIT)) this.continueRewards();
       },
     });
 
@@ -482,6 +512,25 @@ export class GameFlow {
     world.newGame(this.seed(), start);
     this.ui.resetRun();
     this.beginLevel();
+  }
+
+  /** After the time ran out: the same level again from its power-up picker, the run otherwise as it was. */
+  private restartLevel(): void {
+    if (!this.fsm.is('timeup')) return;
+    this.timeFx.reset();
+    this.stepper.reset();
+    this.input.consumeAction();
+    this.paddle.reset();
+    this.world.restartLevel();
+    this.ui.resetRun();
+    this.beginLevel();
+  }
+
+  /** After the time ran out: a life for more of it, and play carries on. */
+  private buyTime(): void {
+    if (!this.fsm.is('timeup') || !this.world.buyTime()) return;
+    this.input.consumeAction();
+    this.fsm.transition('playing');
   }
 
   /** A level has just been loaded: open the power-up picker (the QA autopilot skips it and allows every kind). */
@@ -562,6 +611,8 @@ export class GameFlow {
       ui.banner(final ? 'VICTORY' : 'LEVEL CLEAR', this.campaign.level(index).name, TRANSITION_TIME);
       this.requestState('transition');
     });
+
+    ev.on('timeUp', () => this.requestState('timeup'));
 
     ev.on('gameOver', () => {
       if (!world.demo) this.requestState('gameover');
