@@ -83,10 +83,57 @@
 .screen h2.bad {
   text-shadow: 0 0 34px rgba(255, 107, 94, 0.7);
 }
-.time-up-lives {
-  margin: 0;
-  font-size: 21px;
-  color: rgba(236, 241, 248, 0.86);
+/* The game has already gone dark behind it (LossFx): only a soft shade under the words, so bricks don't show through them. */
+.screen.life-lost {
+  background: radial-gradient(ellipse 46% 52% at 50% 50%, rgba(6, 8, 14, 0.86) 35%, rgba(6, 8, 14, 0));
+}
+/* The lives left, as the HUD shows them but larger; the one just lost flickers, then falls away behind the buttons. */
+.lives-left {
+  gap: 16px;
+  margin: 6px 0 16px;
+}
+.lives-left i {
+  position: relative;
+  width: 66px;
+  height: 26px;
+  border-radius: 13px;
+}
+.lives-left i.dead::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid #ff8d82;
+  background: #ff5a4c;
+  box-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
+  animation:
+    pip-flicker 0.3s linear 2,
+    pip-fall 1.4s 0.6s both;
+}
+/* Pointing at Continue shows the life it would take. */
+.life-lost:has([data-action='nextBall']:enabled:hover) .lives-left i.full:has(+ i:not(.full)) {
+  border-color: #ff8d82;
+  background: #ff5a4c;
+  box-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
+}
+.life-lost nav {
+  position: relative; /* in front of the falling pip */
+}
+.btn.quiet:not(:hover, :focus-visible) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* The time that continuing brings, on its button. */
+.extra-time {
+  margin-left: 0.6em;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.extra-time[hidden] {
+  display: none;
 }
 .screen h2.good {
   text-shadow: 0 0 40px rgba(255, 190, 120, 0.7);
@@ -157,6 +204,9 @@ nav {
     inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
+.btn[hidden] {
+  display: none;
+}
 .btn:disabled,
 .btn:disabled:hover {
   cursor: not-allowed;

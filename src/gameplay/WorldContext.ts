@@ -9,7 +9,7 @@ import type { FieldDef, GridDef } from './config';
 import type { GameEvents } from './events';
 import type { HazardSystem } from './hazards/hazards';
 import type { PowerUpSystem } from './powerups/PowerUpSystem';
-import type { Ball, Paddle, WorldPhase } from './types';
+import type { Ball, LossCause, Paddle, WorldPhase } from './types';
 
 /**
  * The part of World its systems (BallPhysics, BrickField, PowerUpSystem) work through: the
@@ -38,8 +38,8 @@ export interface WorldContext {
   addPickupPoints(points: number): void;
   /** A return without brick damage resets progress towards the next combo. */
   paddleReturn(): void;
-  /** Ends the current life (every ball is gone). */
-  loseLife(): void;
+  /** Ends the current life: every ball is gone, unless `cause` says the time ran out. */
+  loseLife(cause?: LossCause): void;
 
   // Arena
   readonly worldDef: WorldDef;

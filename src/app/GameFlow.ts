@@ -1,7 +1,7 @@
-import { REFRAKT, SIM, TIME_LIMIT } from '../gameplay/config';
+import { REFRAKT, SIM } from '../gameplay/config';
 import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START, WORMHOLE_STRIKE } from '../gameplay/moments';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
-import type { PowerUpKind } from '../gameplay/types';
+import type { LossCause, PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
 import type { MusicTrackId } from '../content/musicTracks';
 import { StateMachine } from '../engine/core/StateMachine';
@@ -15,7 +15,7 @@ import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from
 import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
 
 export type GameState =
-  'menu' | 'loadout' | 'playing' | 'paused' | 'timeup' | 'transition' | 'rewards' | 'gameover' | 'victory';
+  'menu' | 'loadout' | 'playing' | 'paused' | 'lifelost' | 'transition' | 'rewards' | 'gameover' | 'victory';
 
 /** What the flow needs from the 3D view (Game adapts GameView and its camera rig to this). */
 export interface FlowView {
@@ -51,8 +51,8 @@ export interface FlowUi {
   comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
   lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
-  /** The level's time ran out: offers a restart, or `extra` more seconds for one of the player's `lives` (canBuy). */
-  showTimeUp(offer: { lives: number; extra: number; canBuy: boolean }): void;
+  /** The game holds on a lost life: shows its cause, the `lives` left, and whether the level can carry on or only be retried. */
+  showLifeLost(cause: LossCause, lives: number, canContinue: boolean): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
   renderRewards(view: RewardView): void;
@@ -104,7 +104,7 @@ export interface FlowPorts {
 const TRANSITION_TIME = 1.5;
 /** The combo's gold, as its slots and callouts have it. */
 const COMBO_GOLD = 0xffd25a;
-/** Seconds the autopilot leaves a finished rewards count, or the time-up choice, up before moving on. */
+/** Seconds the autopilot leaves a finished rewards count, or the life-lost screen, up before moving on. */
 const AUTOPILOT_WAIT = 1.2;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
@@ -155,8 +155,11 @@ export class GameFlow {
   private rewardTimeline: RewardTimeline | null = null;
   /** Seconds the finished count has waited (the autopilot moves on by itself). */
   private rewardsWait = 0;
-  /** Seconds the time-up choice has waited (the autopilot chooses by itself). */
-  private timeUpWait = 0;
+  /** What took the last life lost. */
+  private lossCause: LossCause = 'ball';
+  /** Seconds until the life-lost screen may show (a missed combo falls away first); below 0, how long it has shown. */
+  private lossDelay = 0;
+  private lossShown = false;
   private demoTimer = 0;
   private demoLevel = 0;
   /** World selected on the main menu. */
@@ -237,8 +240,8 @@ export class GameFlow {
       case 'restartLevel':
         this.restartLevel();
         break;
-      case 'buyTime':
-        this.buyTime();
+      case 'nextBall':
+        this.nextBall();
         break;
       case 'menu':
         this.fsm.transition('menu');
@@ -395,21 +398,31 @@ export class GameFlow {
       update: (dt) => view.update(frameTime(dt, 0), this.alpha),
     });
 
-    // The level's time ran out. The scene holds still behind the choice: restart the level, or trade a life for time.
-    fsm.register('timeup', {
+    // A life was lost with more to spare. The loss plays out until the screen is dark, then the game holds there on
+    // the reason until the player goes on; the light and the next ball come back once they do.
+    fsm.register('lifelost', {
       enter: () => {
-        this.timeUpWait = 0;
-        ui.showTimeUp({ lives: world.lives, extra: TIME_LIMIT.extra, canBuy: world.canBuyTime });
+        this.lossShown = false;
         audio.setMusicIntensity(0.1);
-        audio.setPaused(true);
       },
       exit: () => audio.setPaused(false),
       update: (dt) => {
-        view.update(frameTime(dt, 0), this.alpha);
+        const held = world.respawnRemaining <= LIFE_LOST.hold;
+        // Held, only the effects run on, so the last sparks settle.
+        if (held) view.update(frameTime(dt, 0, true), this.alpha);
+        else this.simulate(dt);
         this.updateHud(dt);
-        this.timeUpWait += dt;
-        if (!this.options.autopilot || this.timeUpWait <= AUTOPILOT_WAIT) return;
-        if (world.canBuyTime) this.buyTime();
+        this.lossDelay -= dt;
+        // The last brick can still go (a burning fuse) while the loss plays out: the level is cleared instead.
+        if (!held || world.phase !== 'respawn' || this.lossDelay > 0) return;
+        if (!this.lossShown) {
+          this.lossShown = true;
+          this.lossDelay = 0;
+          ui.showLifeLost(this.lossCause, world.lives, world.canContinue);
+          audio.setPaused(true);
+        }
+        if (!this.options.autopilot || this.lossDelay >= -AUTOPILOT_WAIT) return;
+        if (world.canContinue) this.nextBall();
         else this.restartLevel();
       },
     });
@@ -479,6 +492,7 @@ export class GameFlow {
           newBest,
           level: world.levelIndex + 1,
           combos: world.combosCompleted,
+          cause: screen === 'gameover' ? this.lossCause : null,
         });
         if (this.resultDelay <= 0) showResult(screen);
         audio.setMusicMode('menu');
@@ -513,9 +527,9 @@ export class GameFlow {
     this.beginLevel();
   }
 
-  /** After the time ran out: the same level again from its power-up picker, the run otherwise as it was. */
+  /** After a lost life: the same level again from its power-up picker, the run otherwise as it was. */
   private restartLevel(): void {
-    if (!this.fsm.is('timeup')) return;
+    if (!this.holdingLoss) return;
     this.timeFx.reset();
     this.stepper.reset();
     this.input.consumeAction();
@@ -525,9 +539,14 @@ export class GameFlow {
     this.beginLevel();
   }
 
-  /** After the time ran out: a life for more of it, and play carries on. */
-  private buyTime(): void {
-    if (!this.fsm.is('timeup') || !this.world.buyTime()) return;
+  /** The life-lost screen is up, waiting for the player. */
+  private get holdingLoss(): boolean {
+    return this.fsm.is('lifelost') && this.lossShown;
+  }
+
+  /** Spends another life to carry on after losing one: the light returns with the next ball, and play carries on. */
+  private nextBall(): void {
+    if (!this.holdingLoss || !this.world.continueLevel()) return;
     this.input.consumeAction();
     this.fsm.transition('playing');
   }
@@ -611,8 +630,6 @@ export class GameFlow {
       this.requestState('transition');
     });
 
-    ev.on('timeUp', () => this.requestState('timeup'));
-
     ev.on('gameOver', () => {
       if (!world.demo) this.requestState('gameover');
     });
@@ -647,10 +664,16 @@ export class GameFlow {
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, at.x, at.y);
     });
-    ev.on('lifeLost', ({ lives, missedCombo }) => {
+    ev.on('lifeLost', ({ cause, lives, missedCombo }) => {
       if (world.demo) return;
       this.timeFx.slowMo(LIFE_LOST.slowMo.scale, LIFE_LOST.slowMo.seconds);
-      if (lives === 0 && missedCombo > 0) this.resultDelay = COMBO_LOSS.drop;
+      const delay = missedCombo > 0 ? COMBO_LOSS.drop : 0;
+      this.lossCause = cause;
+      if (lives === 0) this.resultDelay = delay;
+      else {
+        this.lossDelay = delay;
+        this.requestState('lifelost');
+      }
       ui.lifeLost(missedCombo);
     });
 

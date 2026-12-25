@@ -397,14 +397,29 @@ describe('the combo', () => {
 });
 
 describe('the clear bonus (design review 001, L1 and L2)', () => {
-  it('pays for the clear, each second under the two-minute baseline and a level without a ball lost', () => {
-    expect(SCORING.timeBaseline).toBe(120);
-    expect(SCORING.perSecondUnder).toBe(50);
+  it('pays for the clear, each second left on the clock and a level without a life lost', () => {
+    expect(SCORING.perSecondLeft).toBe(50);
     const clear = 30 * SCORING.clearPerBrick;
     const perfect = 30 * SCORING.perfectPerBrick;
-    // Cleared in 1:39.6: 20 whole seconds under 2:00.
-    expect(clearBonus(30, 99.6, false)).toEqual({ clear, time: 20 * 50, perfect, total: clear + 1000 + perfect });
-    expect(clearBonus(30, 150, true)).toEqual({ clear, time: 0, perfect: 0, total: clear });
+    expect(clearBonus(30, 20, false)).toEqual({ clear, time: 20 * 50, perfect, total: clear + 1000 + perfect });
+    expect(clearBonus(30, 0, true)).toEqual({ clear, time: 0, perfect: 0, total: clear });
+  });
+
+  it('pays for the seconds the clock shows, extra time included', () => {
+    for (const [used, left] of [
+      [0, 60],
+      [35.5, 25],
+      [59.5, 1],
+    ]) {
+      const world = playing();
+      world.levelTime = used;
+      let time = 0;
+      world.events.on('levelCleared', (e) => (time = e.parts.time));
+      world.brickField.remaining = 0;
+      world.step(1 / 120, { targetX: null, axis: 0, action: false });
+      expect(world.secondsLeft).toBe(left);
+      expect(time).toBe(left * SCORING.perSecondLeft);
+    }
   });
 
   it('pays by the level, not by where its world sits in the list', () => {

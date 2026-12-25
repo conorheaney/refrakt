@@ -1,4 +1,4 @@
-import type { Brick, DamageCause, PowerUpKind } from './types';
+import type { Brick, DamageCause, LossCause, PowerUpKind } from './types';
 import type { AmbienceKind } from './ambience/ambiences';
 import type { ClearBonus, LevelTally } from './scoring';
 
@@ -36,7 +36,7 @@ export interface GameEvents {
   comboCountdown: { left: number };
   /** The combo's clock ran out (or the level was cleared): it paid `bonus`: COMBO.bonus, plus `multiplier` times its `bricks`' points. */
   comboCompleted: { bonus: number; multiplier: number; bricks: number };
-  /** The last ball went out at x, forfeiting the entire pending combo payout. */
+  /** The last ball went at x (out, or as the time ran out), forfeiting the entire pending combo payout. */
   comboEnded: { lost: number; bricks: number; x: number };
   powerUpCollected: { kind: PowerUpKind; x: number; y: number };
   /** A timed power ran out; x is the paddle's position. */
@@ -47,14 +47,14 @@ export interface GameEvents {
   laserFired: { x: number; y: number };
   laserHit: { x: number; y: number };
   /**
-   * A life was lost; `lives` are left. `missedCombo`: the payout of the combo that went with it (comboEnded's `lost`),
+   * A life was lost to `cause`; `lives` are left. `missedCombo`: the payout of the combo that went with it (comboEnded's `lost`),
    * 0 if none was running.
    */
-  lifeLost: { lives: number; missedCombo: number };
+  lifeLost: { cause: LossCause; lives: number; missedCombo: number };
   /** After a life was lost, a new ball appeared on the paddle at (x, y). */
   ballRespawned: { x: number; y: number };
-  /** The level's time goal ran out: the simulation holds still until the level restarts or a life buys more time. */
-  timeUp: { index: number };
+  /** The level's time ran out with a ball at (x, y), about to be taken: lifeLost follows. */
+  timeUp: { x: number; y: number };
   gameOver: { score: number };
   /**
    * Every brick is gone. `bonus` is the clear bonus, made of `parts` (gameplay/scoring.ts); `time` is the game

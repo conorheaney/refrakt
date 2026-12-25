@@ -5,7 +5,7 @@ import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 function input(overrides: Partial<RewardInput> = {}): RewardInput {
   return {
     tally: { ...emptyTally(), bricks: 41, brickPoints: 2650, comboPoints: 4100 },
-    parts: clearBonus(41, 50, false),
+    parts: clearBonus(41, 70, false),
     newBestTime: false,
     final: false,
     ...overrides,
@@ -30,7 +30,7 @@ describe('the rewards summary', () => {
 
   it('lists every source, those that earned nothing at 0', () => {
     const summary = buildRewards(
-      input({ tally: { ...emptyTally(), brickPoints: 900, pickups: 300 }, parts: clearBonus(41, 150, true) }),
+      input({ tally: { ...emptyTally(), brickPoints: 900, pickups: 300 }, parts: clearBonus(41, 0, true) }),
     );
     expect(summary.rows.map((r) => [r.source, r.points > 0])).toEqual([
       ['bricks', true],
@@ -95,7 +95,7 @@ describe('the rewards count', () => {
     expect(timeline.finished).toBe(true);
     expect(timeline.view().total).toBe(timeline.summary.total);
     expect(timeline.skip()).toEqual([]);
-    const late = new RewardTimeline(buildRewards(input({ parts: clearBonus(41, 150, true) })));
+    const late = new RewardTimeline(buildRewards(input({ parts: clearBonus(41, 0, true) })));
     for (let i = 0; i < 2000; i++) {
       late.advance(1 / 60);
       if (late.view().totalShown) break;

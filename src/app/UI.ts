@@ -2,7 +2,7 @@ import { COMBO, lossTime, PLAYER, TIME_LIMIT } from '../gameplay/config';
 import { COMBO_LOSS, COMBO_PAYOUT, LIFE_LOST } from '../gameplay/moments';
 import { iconSvg } from '../gameplay/powerups/icons';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
-import { POWERUP_KIND_COUNT, PowerUpKind } from '../gameplay/types';
+import { POWERUP_KIND_COUNT, PowerUpKind, type LossCause } from '../gameplay/types';
 import type { World } from '../gameplay/World';
 import type { Campaign } from '../content/campaign';
 import { reducedMotion } from '../engine/reducedMotion';
@@ -19,8 +19,8 @@ import { collectRefs, placeAt, type Ref } from './uiRefs';
 import { TEMPLATE } from './uiTemplate';
 
 export type ScreenId =
-  'menu' | 'howto' | 'settings' | 'pause' | 'timeup' | 'gameover' | 'victory' | 'loadout' | 'rewards';
-export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue' | 'restartLevel' | 'buyTime';
+  'menu' | 'howto' | 'settings' | 'pause' | 'lifelost' | 'gameover' | 'victory' | 'loadout' | 'rewards';
+export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue' | 'restartLevel' | 'nextBall';
 
 export interface UiCallbacks {
   onAction(action: UiAction): void;
@@ -44,7 +44,11 @@ export interface ResultSummary {
   level: number;
   /** Combos completed this game. */
   combos: number;
+  /** What took the last life, or null for a win. */
+  cause: LossCause | null;
 }
+
+const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: "Time's up" };
 
 /** Enough for a blast's worth of combo points without cutting a power-up's name short. */
 const POPUP_COUNT = 24;
@@ -71,6 +75,8 @@ export class UI {
 
   // Last rendered HUD values, to avoid redundant DOM writes.
   private shown = { score: -1, best: -1, lives: -1, slots: -1, seconds: -1, comboLit: -1, combosPaid: -1 };
+  /** The next life to go was lost in play, not spent on carrying on: its pip flickers until the loss's screen is up. */
+  private pipDying = false;
   /** The score as the HUD shows it, rolling up to the real one (never down: a new game snaps it back). */
   private rolled = 0;
 
@@ -138,6 +144,8 @@ export class UI {
   showScreen(id: ScreenId | null): void {
     if (this.current === 'rewards' && id !== 'rewards') this.rewards.hide();
     this.current = id;
+    // A lost life's pip flickers in the HUD while the loss plays out; its screen takes over from there.
+    this.ref('lives').querySelector('.dying')?.classList.remove('dying');
     this.screens.forEach((el, key) => el.classList.toggle('visible', key === id));
   }
 
@@ -148,14 +156,31 @@ export class UI {
     this.loadout.focusFirst();
   }
 
-  /** The level's time ran out: restart it, or trade a life for `extra` seconds while there is one to spare. */
-  showTimeUp({ lives, extra, canBuy }: { lives: number; extra: number; canBuy: boolean }): void {
-    this.ref<HTMLButtonElement>('buyTime').disabled = !canBuy;
-    this.ref('buyTime').textContent = `+${extra}s for 1 life`;
-    this.ref('timeUpLives').textContent = canBuy
-      ? `You have ${lives} lives. Trade one to carry on from here, or start the level again.`
-      : 'You are on your last life, so there is none to trade for more time.';
-    this.showScreen('timeup');
+  /**
+   * A life was lost: why, the `lives` left (the lost one falling out of the row), and the ways on. The level can always
+   * be retried; carrying on, for another life, may not be possible (`canContinue`).
+   */
+  showLifeLost(cause: LossCause, lives: number, canContinue: boolean): void {
+    const timeUp = cause === 'time';
+    const next = this.ref<HTMLButtonElement>('nextBall');
+    this.ref('lossReason').textContent = LOSS_REASON[cause];
+    const row = this.ref('livesLeft');
+    row.setAttribute('aria-label', `Lives left: ${lives}`);
+    row.innerHTML = Array.from(
+      { length: PLAYER.maxLives },
+      (_, i) => `<i class="${i < lives ? 'full' : i === lives ? 'dead' : ''}"></i>`,
+    ).join('');
+    next.disabled = !canContinue;
+    next.classList.toggle('primary', canContinue);
+    next.setAttribute(
+      'aria-label',
+      timeUp ? `Continue with ${TIME_LIMIT.extra} more seconds for 1 life` : 'Continue for 1 life',
+    );
+    this.ref('extraTime').hidden = !timeUp;
+    this.ref('lossRetry').classList.toggle('primary', !canContinue);
+    this.showScreen('lifelost');
+    // Space or Enter retries when that is the only way on. With a choice, neither is one stray key away.
+    if (!canContinue) this.ref('lossRetry').focus({ preventScroll: true });
   }
 
   /** Opens the rewards screen on a cleared level's summary, every row hidden until the count reaches it. */
@@ -176,6 +201,7 @@ export class UI {
   setResult(screen: 'gameover' | 'victory', r: ResultSummary): void {
     const el = this.ref(screen === 'gameover' ? 'resultOver' : 'resultWin');
     el.innerHTML = `
+      ${r.cause ? `<div class="sub">${LOSS_REASON[r.cause]}</div>` : ''}
       <div class="big">${fmt.format(r.score)}</div>
       ${r.newBest ? '<div class="newbest">New best score</div>' : `<div class="sub">Best ${fmt.format(r.best)}</div>`}
       <div class="sub" data-result-stage></div>`;
@@ -311,6 +337,7 @@ export class UI {
   /** A life was lost: the whole payout a lost combo missed shows in place of its countdown. */
   lifeLost(missedPoints: number): void {
     this.combo.lifeLost(missedPoints);
+    this.pipDying = true;
     this.hideBanner();
     this.ref('score').classList.remove('bump');
   }
@@ -351,20 +378,22 @@ export class UI {
     // Always every slot a player could fill, the empty ones outlined, so the most lives is plain to see.
     const slots = Math.max(PLAYER.maxLives, world.lives);
     if (world.lives !== s.lives || slots !== s.slots) {
-      // The slot that just changed plays its moment: a life lost drains with a flash, a life gained fills in.
+      // The slot that just changed plays its moment: a life gained fills in, a life lost flickers until
+      // its screen is up or, the last one, drains with a flash as the HUD goes. A life spent on carrying on flickers briefly.
+      const loss = world.lives === 0 ? ' drained' : this.pipDying ? ' dying' : ' spent';
+      this.pipDying = false;
       const before = s.lives;
       s.lives = world.lives;
       s.slots = slots;
       let html = '';
       for (let i = 0; i < slots; i++) {
         const full = i < world.lives;
-        const moment = before < 0 ? '' : full && i >= before ? ' gained' : !full && i < before ? ' drained' : '';
+        const moment = before < 0 ? '' : full && i >= before ? ' gained' : !full && i < before ? loss : '';
         html += `<i class="${full ? 'full' : 'lost'}${moment}"></i>`;
       }
       this.ref('lives').innerHTML = html;
     }
-    // Rounded up, so it reads 0:00 only once the time is up.
-    const seconds = Math.ceil(world.timeLeft - 1e-6);
+    const seconds = world.secondsLeft;
     if (seconds !== s.seconds) {
       s.seconds = seconds;
       this.ref('levelTime').textContent = clock(seconds);

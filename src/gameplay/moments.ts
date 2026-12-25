@@ -82,6 +82,8 @@ export const LIFE_LOST = {
   slowMo: { scale: 0.3, seconds: lossTime(0.55) },
   /** The screen dims and drains of colour over this long... */
   dimIn: lossTime(0.42),
+  /** ...stays dark, held for the player to continue with this long still to go before the next ball... */
+  hold: lossTime(0.52),
   /** ...and relights over this long, ending as the next ball is ready... */
   relight: lossTime(0.46),
   /** ...or, at game over, ends this long after the ball went. */

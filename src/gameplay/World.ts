@@ -43,7 +43,7 @@ import { BrickField } from './bricks/BrickField';
 import { PowerUpSystem } from './powerups/PowerUpSystem';
 import type { GameEvents } from './events';
 import type { WorldContext } from './WorldContext';
-import type { Ball, Brick, Drop, Laser, Paddle, PowerUpKind, WorldPhase } from './types';
+import type { Ball, Brick, Drop, Laser, LossCause, Paddle, PowerUpKind, WorldPhase } from './types';
 
 /** Per-step player intent. Sampled by the game loop, consumed by the simulation. */
 export interface StepInput {
@@ -191,18 +191,16 @@ export class World implements WorldContext {
   private forfeited = 0;
   /** Best result since the last paddle return or serve, shared by all balls. */
   private returnResult: 'empty' | 'damaged' | 'broken' = 'empty';
-  /** A ball was lost on this level: no perfect bonus for it. */
-  private ballLostThisLevel = false;
+  /** A life was lost on this level: no perfect bonus for it. */
+  private lifeLostThisLevel = false;
   /** Where the current level's points came from so far (the rewards screen shows it once it is cleared). */
   readonly tally: LevelTally = emptyTally();
   levelIndex = 0;
   time = 0;
-  /** Game seconds spent on the current level; stops once it is cleared or the game is over. */
+  /** Game seconds spent on the current level; waits between a lost life and the next ball, and stops once it is cleared. */
   levelTime = 0;
-  /** Game seconds the current level may take: its time goal, and any time bought since (buyTime). */
+  /** Game seconds the current level may take: its time goal, and any time bought since (continueLevel). */
   timeLimit = 0;
-  /** The time is up: nothing moves until restartLevel or buyTime. */
-  timedOut = false;
   /** What the run had as the current level began, for restartLevel. */
   private levelStart = { score: 0, lives: 0, combosCompleted: 0 };
   phase: WorldPhase = 'serve';
@@ -268,9 +266,14 @@ export class World implements WorldContext {
     return this.campaignValue.levelCount;
   }
 
-  /** Game seconds left to clear the level in (shown in the HUD). */
+  /** Game seconds left to clear the level in. */
   get timeLeft(): number {
     return Math.max(0, this.timeLimit - this.levelTime);
+  }
+
+  /** The seconds the clock shows, and the time bonus pays for: rounded up, so it reads 0 only once the time is up. */
+  get secondsLeft(): number {
+    return Math.max(0, Math.ceil(this.timeLeft - 1e-6));
   }
 
   get bricksRemaining(): number {
@@ -326,9 +329,8 @@ export class World implements WorldContext {
     this.levelIndex = levelIndex;
     this.levelTime = 0;
     this.timeLimit = campaign.timeLimit(levelIndex);
-    this.timedOut = false;
     this.levelStart = { score: this.score, lives: this.lives, combosCompleted: this.combosCompleted };
-    this.ballLostThisLevel = false;
+    this.lifeLostThisLevel = false;
     Object.assign(this.tally, emptyTally());
     this.combosDone = 0;
     this.worldDefValue = entry.def;
@@ -374,26 +376,28 @@ export class World implements WorldContext {
     this.loadLevel(this.levelIndex);
   }
 
-  /** The time is up and there is a life to spend on more: any but the last, which is the one in play. */
-  get canBuyTime(): boolean {
-    return this.timedOut && this.lives > 1;
+  /** After a lost life, there is another to spend on carrying on (continueLevel): any but the last, the one to play on with. */
+  get canContinue(): boolean {
+    return this.phase === 'respawn' && this.lives > 1;
   }
 
-  /** Spends a life on TIME_LIMIT.extra more seconds, and play carries on as it stood. False if it can't. */
-  buyTime(): boolean {
-    if (!this.canBuyTime) return false;
+  /**
+   * After a lost life: spends another to carry on with the level as it stands, with TIME_LIMIT.extra more seconds if the
+   * time had run out. False if it can't. (The way on without it is restartLevel.)
+   */
+  continueLevel(): boolean {
+    if (!this.canContinue) return false;
     this.lives--;
-    this.timeLimit = this.levelTime + TIME_LIMIT.extra;
-    this.timedOut = false;
+    if (this.timeLeft === 0) this.timeLimit = this.levelTime + TIME_LIMIT.extra;
     return true;
   }
 
   // --------------------------------------------------------------------- step
 
   step(dt: number, input: StepInput): void {
-    if (this.phase === 'over' || this.timedOut) return;
+    if (this.phase === 'over') return;
     this.time += dt;
-    if (this.phase !== 'cleared') this.levelTime += dt;
+    if (this.phase === 'serve' || this.phase === 'live') this.levelTime += dt;
     this.updateRefrakt(dt);
     this.updateCombo(dt);
     this.powerUps.updateEffects(dt);
@@ -490,16 +494,16 @@ export class World implements WorldContext {
 
   // ------------------------------------------------------------ lives, score
 
-  loseLife(): void {
+  loseLife(cause: LossCause = 'ball'): void {
     // What the combo was worth: forfeited a moment ago with the last ball, or still running if the life went another way.
     const missedCombo = this.comboActive ? this.comboValue : this.forfeited;
     this.forfeited = 0;
     this.resetCombo();
-    this.ballLostThisLevel = true;
+    this.lifeLostThisLevel = true;
     this.clearTransient();
     this.ambience.reset();
     if (!this.demo) this.lives--;
-    this.events.emit('lifeLost', { lives: this.lives, missedCombo: this.demo ? 0 : missedCombo });
+    this.events.emit('lifeLost', { cause, lives: this.lives, missedCombo: this.demo ? 0 : missedCombo });
     if (this.lives <= 0) {
       this.phase = 'over';
       this.events.emit('gameOver', { score: this.score });
@@ -553,7 +557,7 @@ export class World implements WorldContext {
     return COMBO.bonus + this.comboMultiplier * this.comboPot;
   }
 
-  /** Losing the last ball forfeits the whole pending payout. Ordinary brick points were already scored. */
+  /** Losing the last ball, or running out of time, forfeits the whole pending payout. Ordinary brick points were already scored. */
   private loseCombo(x: number): void {
     const bricks = this.comboBricks;
     const lost = this.comboValue;
@@ -633,11 +637,13 @@ export class World implements WorldContext {
 
   // ------------------------------------------------------------------ outcome
 
-  /** Ends the attempt when the time runs out (the last brick going in the same step counts; the demo has no limit). */
+  /** Running out of time costs a life (the last brick going in the same step counts; the demo has no limit). */
   private checkTime(): void {
-    if (this.demo || this.timedOut || this.phase === 'cleared' || this.phase === 'over' || this.timeLeft > 0) return;
-    this.timedOut = true;
-    this.events.emit('timeUp', { index: this.levelIndex });
+    if (this.demo || (this.phase !== 'serve' && this.phase !== 'live') || this.timeLeft > 0) return;
+    const { x, y } = this.balls.items.find((ball) => ball.active) ?? this.paddle;
+    this.events.emit('timeUp', { x, y });
+    this.loseCombo(x);
+    this.loseLife('time');
   }
 
   private checkCleared(): void {
@@ -646,7 +652,7 @@ export class World implements WorldContext {
     // Clearing the level is the running combo's end too: it pays before the clear bonus.
     if (this.comboActive) this.completeCombo();
     this.phase = 'cleared';
-    const parts = clearBonus(this.brickField.total, this.levelTime, this.ballLostThisLevel);
+    const parts = clearBonus(this.brickField.total, this.secondsLeft, this.lifeLostThisLevel);
     const bonus = this.demo ? 0 : parts.total;
     this.score += bonus;
     this.events.emit('levelCleared', {

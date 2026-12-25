@@ -29,6 +29,9 @@ export const POWERUP_KIND_COUNT = POWERUP_KINDS.length;
 
 export type DamageCause = 'ball' | 'laser' | 'explosion';
 
+/** Why a life was lost: the last ball went out, or the level's time ran out. */
+export type LossCause = 'ball' | 'time';
+
 /** `serve`: ball waiting on paddle. `respawn`: short delay after losing a life. */
 export type WorldPhase = 'serve' | 'live' | 'respawn' | 'cleared' | 'over';
 

@@ -152,6 +152,7 @@ export class AudioDirector {
       const spare = remaining > 0;
       if (this.gate(spare ? 'spare' : 'lastBall', 0.08)) ballLostCue(audio, spare, x);
     });
+    on('timeUp', ({ x }) => ballLostCue(audio, false, x));
     on('lifeLost', ({ lives }) => lifeLostCue(audio, music, lives));
     on('ballRespawned', ({ x }) => respawnCue(audio, x));
     on('gameOver', () => gameOverCue(audio, music));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clock, parseClock } from '../src/app/clock';
-import { PLAYER, SIM, TIME_LIMIT } from '../src/gameplay/config';
+import { COMBO, PLAYER, SIM, TIME_LIMIT } from '../src/gameplay/config';
 import { POWERUPS } from '../src/gameplay/powerups/powerUps';
 import { PowerUpKind } from '../src/gameplay/types';
 import { timeLimitOf } from '../src/content/levels';
@@ -48,19 +48,19 @@ describe('time goal', () => {
     expect(timeLimitOf({ name: 'A', rows: [], timeLimit: 45 }, 7)).toBe(45);
   });
 
-  it('stops everything once at 0, except in the demo or once the level is cleared', () => {
+  it('takes one life at 0, except in the demo or once the level is cleared', () => {
     for (const exempt of ['none', 'demo', 'cleared']) {
       const world = new World(CLASSIC);
       world.demo = exempt === 'demo';
       world.newGame(1);
-      let ups = 0;
-      world.events.on('timeUp', () => ups++);
+      const lost: string[] = [];
+      world.events.on('timeUp', () => lost.push('up'));
+      world.events.on('lifeLost', ({ cause, lives }) => lost.push(`${cause} ${lives}`));
       world.levelTime = 59.5;
       if (exempt === 'cleared') world.phase = 'cleared';
-      const { time } = world;
-      step(world, 2);
-      expect(ups).toBe(exempt === 'none' ? 1 : 0);
-      expect(world.time - time).toBeCloseTo(exempt === 'none' ? 0.5 : 2, 1);
+      step(world, 1);
+      expect(lost).toEqual(exempt === 'none' ? ['up', 'time 2'] : []);
+      expect(world.phase === 'respawn').toBe(exempt === 'none');
     }
   });
 
@@ -70,24 +70,58 @@ describe('time goal', () => {
     world.levelTime = 60;
     world.brickField.remaining = 0;
     step(world, 0.1);
-    expect([world.phase, world.timedOut]).toEqual(['cleared', false]);
+    expect([world.phase, world.lives]).toEqual(['cleared', PLAYER.lives]);
   });
 
-  it('sells time for any life but the last', () => {
-    const world = new World(CLASSIC);
-    world.newGame(1);
-    expect(world.buyTime()).toBe(false);
-    for (const lives of [2, 1]) {
+  it('sells more time for another life, but never the last, and only once it has run out', () => {
+    for (const [lives, given] of [
+      [3, true],
+      [2, false],
+    ] as const) {
+      const world = new World(CLASSIC);
+      world.newGame(1);
+      world.lives = lives;
+      expect(world.continueLevel()).toBe(false);
       world.levelTime = world.timeLimit;
       step(world, 0.1);
-      expect(world.buyTime()).toBe(true);
-      expect(world.lives).toBe(lives);
-      expect(world.timeLeft).toBeCloseTo(TIME_LIMIT.extra);
+      expect([world.phase, world.lives, world.secondsLeft]).toEqual(['respawn', lives - 1, 0]);
+      expect(world.continueLevel()).toBe(given);
+      expect(world.continueLevel()).toBe(false);
+      expect([world.lives, world.secondsLeft]).toEqual([1, given ? TIME_LIMIT.extra : 0]);
     }
+  });
+
+  it('waits while a lost ball is replaced, adding nothing', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    world.levelTime = 59;
+    world.loseLife();
+    step(world, PLAYER.respawnDelay - 0.1);
+    expect(world.levelTime).toBe(59);
+    step(world, 0.2);
+    expect(world.timeLeft).toBeLessThan(1);
+    expect(world.lives).toBe(PLAYER.lives - 1);
+  });
+
+  it('ends the game when it takes the last life', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    world.lives = 1;
     world.levelTime = world.timeLimit;
     step(world, 0.1);
-    expect(world.buyTime()).toBe(false);
-    expect([world.lives, world.timedOut]).toEqual([1, true]);
+    expect([world.phase, world.lives]).toEqual(['over', 0]);
+  });
+
+  it('forfeits a running combo like a lost ball', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    for (let i = 0; i < COMBO.start + 1; i++) world.brickBroken(50, 0, 5);
+    const lost: number[] = [];
+    world.events.on('comboEnded', (e) => lost.push(e.lost));
+    world.events.on('lifeLost', (e) => lost.push(e.missedCombo));
+    world.levelTime = world.timeLimit;
+    step(world, 0.1);
+    expect(lost).toEqual([COMBO.bonus + 50, COMBO.bonus + 50]);
   });
 
   it('restarts with the score the level began with, and never more lives', () => {

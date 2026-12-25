@@ -105,10 +105,8 @@ try {
     const goal = await seconds();
     assert.ok(goal > 0, `${name}: time goal on the clock`);
     await until(async () => (await seconds()) <= goal - 2, `${name}: level clock counting down`, 60000);
-    await press('Space', ' ');
-    await screenshot(path.join(artifacts, `world-${i + 1}.png`));
 
-    // Pause stops the clock; Resume carries on; quit from the pause screen goes back to the menu.
+    // Pause stops the clock and Resume carries on.
     await press('KeyP', 'p');
     await showing('pause');
     const paused = await seconds();
@@ -117,8 +115,12 @@ try {
     await click('[data-action="resume"]');
     await showing(null);
     await until(async () => (await seconds()) < paused, `${name}: clock running after resume`, 60000);
+
+    // Launch, then quit to the menu: from the pause screen, or the life-lost one if a slow machine lost the ball first.
+    await press('Space', ' ');
+    await screenshot(path.join(artifacts, `world-${i + 1}.png`));
     await press('Escape');
-    await showing('pause');
+    await until(async () => ['pause', 'lifelost'].includes(await screen()), `${name}: a screen to quit from`);
     await click('[data-action="menu"]');
     await showing('menu');
   }

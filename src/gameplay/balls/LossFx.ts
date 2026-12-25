@@ -44,7 +44,7 @@ export class LossFx {
     this.fx.particles.sparks(x, y, 0, 1, this.cool, 9, 5);
   }
 
-  /** The last ball went out at (x, y), on the floor of the field: a life is lost. */
+  /** The last ball went at (x, y), on the floor of the field or where the time ran out: a life is lost. */
   lost(x: number, y: number): void {
     // One brief impact in the same coral as a life going dark on the HUD.
     this.fx.flashes.spawn(x, y, 3.8, lossTime(0.16), 1.3);

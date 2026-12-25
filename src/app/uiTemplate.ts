@@ -111,9 +111,9 @@ export const TEMPLATE = /* html */ `
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
       </ul>
       <h3>Scoring</h3>
-      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose the last ball early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second under two minutes, and with no ball lost.</p>
+      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose a life early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second left on the clock, and with no life lost.</p>
       <h3>Time</h3>
-      <p>Clear each level before its clock runs out. At 0:00, restart the level or trade a spare life for ${TIME_LIMIT.extra} more seconds.</p>
+      <p>Clear each level before its clock runs out. At 0:00 you lose a life, as you do when you lose the last ball. Then retry the level from the start, or spend another life to continue where you were, with ${TIME_LIMIT.extra} more seconds if time ran out. On your last life you can only retry.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -172,13 +172,13 @@ export const TEMPLATE = /* html */ `
   </nav>
 </section>
 
-<section class="screen panel" data-screen="timeup" aria-labelledby="timeUpTitle">
-  <h2 class="bad" id="timeUpTitle">Time's up</h2>
-  <p class="time-up-lives" data-ref="timeUpLives"></p>
+<section class="screen life-lost" data-screen="lifelost" aria-labelledby="lossReason">
+  <h2 class="bad" id="lossReason" data-ref="lossReason"></h2>
+  <div class="pips lives-left" data-ref="livesLeft" role="img"></div>
   <nav>
-    <button class="btn primary" data-action="restartLevel">Restart level</button>
-    <button class="btn" data-action="buyTime" data-ref="buyTime"></button>
-    <button class="btn" data-action="menu">Quit to menu</button>
+    <button class="btn primary" data-action="nextBall" data-ref="nextBall">Continue<span class="extra-time" data-ref="extraTime">+${TIME_LIMIT.extra}s</span></button>
+    <button class="btn" data-action="restartLevel" data-ref="lossRetry">Retry</button>
+    <button class="btn quiet" data-action="menu">Quit</button>
   </nav>
 </section>
 

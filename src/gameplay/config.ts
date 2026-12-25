@@ -134,21 +134,19 @@ export const COMBO = {
 
 /**
  * What clearing a level pays (gameplay/scoring.ts): per breakable brick, so it keeps pace with what they score, plus
- * a time bonus for every second under a flat baseline. The same in every world.
+ * a time bonus for every second left on the level's clock. The same in every world.
  */
 export const SCORING = {
   clearPerBrick: 125,
-  /** Seconds every level's time bonus counts down from: a clear in this long or more earns none. */
-  timeBaseline: 120,
-  /** For each whole second a level is cleared under timeBaseline. */
-  perSecondUnder: 50,
-  /** For clearing a level without losing a ball, per brick. */
+  /** For each second the clock still shows as the level is cleared (World.secondsLeft). */
+  perSecondLeft: 50,
+  /** For clearing a level without losing a life, per brick. */
   perfectPerBrick: 60,
 } as const;
 
 /** A level's time goal (content/levels.ts: timeLimitOf) as it runs out. */
 export const TIME_LIMIT = {
-  /** Seconds a spare life buys once the time is up (World.buyTime). */
+  /** Seconds that carrying on for another life adds once the time has run out (World.continueLevel). */
   extra: 30,
   /** The HUD's clock turns red for the last this many seconds. */
   warning: 10,

@@ -5,7 +5,8 @@ import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { COMBO, REFRAKT, TIME_LIMIT } from '../src/gameplay/config';
-import { PowerUpKind } from '../src/gameplay/types';
+import { LIFE_LOST } from '../src/gameplay/moments';
+import { PowerUpKind, type LossCause } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
@@ -70,10 +71,10 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     popup(text: string) {
       this.popups.push(text);
     },
-    timeUps: [] as { lives: number; extra: number; canBuy: boolean }[],
-    showTimeUp(offer: { lives: number; extra: number; canBuy: boolean }) {
-      this.timeUps.push(offer);
-      this.screen = 'timeup';
+    lossScreens: [] as { cause: LossCause; lives: number; canContinue: boolean }[],
+    showLifeLost(cause: LossCause, lives: number, canContinue: boolean) {
+      this.lossScreens.push({ cause, lives, canContinue });
+      this.screen = 'lifelost';
     },
     rewards: [] as RewardSummary[],
     rewardViews: [] as RewardView[],
@@ -210,15 +211,18 @@ describe('GameFlow', () => {
     expect(ui.popups).toEqual(['COMBO x2', 'LOST 410']);
   });
 
-  it('leaves room for the falling shards and relights the ball around 1.67 seconds after a loss', () => {
-    const { flow, play, world, run } = harness();
+  it('lets a missed combo fall away before the life-lost screen covers it', () => {
+    const { flow, play, world, ui, run } = harness();
     flow.start();
     play();
+    for (let i = 0; i < COMBO.start; i++) world.brickBroken(50, 0, 5);
+    world.events.emit('ballLost', { x: 1, remaining: 0 });
     world.loseLife();
-    run(1.6);
-    expect(world.phase).toBe('respawn');
-    run(0.1);
-    expect(world.phase).toBe('serve');
+    flow.update(FRAME);
+    run(1.4);
+    expect(ui.lossScreens).toEqual([]);
+    run(0.2);
+    expect(ui.lossScreens).toHaveLength(1);
   });
 
   it('records the final result immediately but lets a missed combo fall before showing it', () => {
@@ -381,36 +385,47 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('transition');
   });
 
-  it('holds the scene when the time runs out, and carries on where it stood for a life', () => {
+  it('holds in the dark after a lost ball until the player goes on', () => {
     const { flow, world, ui, audio, run, play } = harness();
     flow.start();
     play();
-    run(1);
-    world.levelTime = world.timeLimit - 0.5;
-    run(1);
-    expect(flow.state).toBe('timeup');
-    expect(ui.timeUps).toEqual([{ lives: 3, extra: TIME_LIMIT.extra, canBuy: true }]);
+    world.loseLife();
+    flow.update(FRAME);
+    expect(flow.state).toBe('lifelost');
+    flow.onUiAction('nextBall'); // not before the screen is up
+    expect(flow.state).toBe('lifelost');
+    expect(ui.lossScreens).toEqual([]);
+    run(5);
+    expect(ui.lossScreens).toEqual([{ cause: 'ball', lives: 2, canContinue: true }]);
     expect(audio.paused).toBe(true);
-    const { time } = world;
-    run(2);
+    expect(world.phase).toBe('respawn');
+    // Fully dark, with the relight still to come.
+    expect(world.respawnRemaining).toBeGreaterThan(LIFE_LOST.relight);
     flow.togglePause();
     flow.autoPause();
-    expect(flow.state).toBe('timeup');
-    expect(world.time).toBe(time);
-    flow.onUiAction('buyTime');
+    expect(flow.state).toBe('lifelost');
+    flow.onUiAction('nextBall');
     expect(flow.state).toBe('playing');
     expect(audio.paused).toBe(false);
-    expect(world.lives).toBe(2);
-    run(1);
-    expect(world.timeLeft).toBeCloseTo(TIME_LIMIT.extra - 1, 1);
-    flow.onUiAction('buyTime'); // nothing to buy while playing
-    flow.onUiAction('restartLevel');
-    expect(world.lives).toBe(2);
-    expect(flow.state).toBe('playing');
+    run(0.8);
+    expect(world.phase).toBe('serve');
   });
 
-  it('restarts only the level, from its power-up picker, when the time runs out', () => {
-    const { flow, world, ui, run, play, clearLevel, skipRewards } = harness();
+  it('takes a life when the time runs out, and another to carry on with extra time', () => {
+    const { flow, world, ui, run, play } = harness();
+    flow.start();
+    play();
+    world.levelTime = world.timeLimit;
+    run(3);
+    expect(ui.losses).toBe(1);
+    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true }]);
+    flow.onUiAction('nextBall');
+    run(0.8);
+    expect([world.phase, world.lives, world.secondsLeft]).toEqual(['serve', 1, TIME_LIMIT.extra]);
+  });
+
+  it('can restart only the level, from its power-up picker, when the time ran out', () => {
+    const { flow, world, run, play, clearLevel, skipRewards } = harness();
     flow.start();
     play();
     clearLevel();
@@ -419,18 +434,81 @@ describe('GameFlow', () => {
     flow.confirmLoadout(PICKS);
     const { score } = world;
     world.brickBroken(500, 0, 5);
-    world.lives = 1;
     world.levelTime = world.timeLimit;
-    run(0.1);
-    expect(ui.timeUps[0].canBuy).toBe(false);
-    flow.onUiAction('buyTime');
-    expect(flow.state).toBe('timeup');
+    run(3);
     flow.onUiAction('restartLevel');
     expect(flow.state).toBe('loadout');
-    expect([world.levelIndex, world.score, world.lives, world.levelTime]).toEqual([1, score, 1, 0]);
+    expect([world.levelIndex, world.score, world.lives, world.levelTime]).toEqual([1, score, 2, 0]);
     flow.confirmLoadout(PICKS);
     run(1);
     expect(flow.state).toBe('playing');
+  });
+
+  it('sells a way on after a lost ball too, the level and its clock as they were', () => {
+    const { flow, world, run, play } = harness();
+    flow.start();
+    play();
+    world.brickBroken(500, 0, 5);
+    const { score, levelTime, timeLimit } = world;
+    world.loseLife();
+    run(3);
+    flow.onUiAction('nextBall');
+    expect([flow.state, world.lives, world.score]).toEqual(['playing', 1, score]);
+    expect([world.levelTime, world.timeLimit]).toEqual([levelTime, timeLimit]);
+  });
+
+  it.each(['time', 'ball'] as const)('leaves only a retry when the %s takes all but the last life', (cause) => {
+    const { flow, world, ui, run, play } = harness();
+    flow.start();
+    play();
+    world.lives = 2;
+    if (cause === 'time') world.levelTime = world.timeLimit;
+    else world.loseLife();
+    run(3);
+    expect(ui.lossScreens).toEqual([{ cause, lives: 1, canContinue: false }]);
+    flow.onUiAction('nextBall');
+    expect([flow.state, world.lives]).toEqual(['lifelost', 1]);
+    flow.onUiAction('restartLevel');
+    expect([flow.state, world.lives, world.levelTime]).toEqual(['loadout', 1, 0]);
+  });
+
+  it('goes straight to game over, with the reason, when the last life goes', () => {
+    const { flow, world, ui, run, play } = harness();
+    flow.start();
+    play();
+    world.lives = 1;
+    world.levelTime = world.timeLimit;
+    run(3);
+    expect(ui.lossScreens).toEqual([]);
+    expect(ui.results).toMatchObject([{ screen: 'gameover', cause: 'time' }]);
+  });
+
+  it('clears the level if a burning fuse takes the last brick after the ball is lost', () => {
+    const { flow, world, ui, run, play, clearLevel } = harness();
+    flow.start();
+    play();
+    world.loseLife();
+    run(0.2);
+    clearLevel();
+    run(0.1);
+    expect(flow.state).toBe('transition');
+    run(2);
+    expect(ui.screen).toBe('rewards');
+    expect(ui.lossScreens).toEqual([]);
+  });
+
+  it('has the autopilot carry on by itself', () => {
+    const { flow, world, run } = harness({ autopilot: true });
+    flow.start();
+    flow.onUiAction('play');
+    world.loseLife();
+    run(4);
+    expect([flow.state, world.lives]).toEqual(['playing', 1]); // spent one to continue
+    world.lives = 2;
+    world.levelTime = world.timeLimit;
+    run(4); // down to the last life: it retries
+    expect([flow.state, world.lives]).toEqual(['playing', 1]);
+    expect(world.timeLeft).toBeGreaterThan(TIME_LIMIT.extra);
   });
 
   it('auto-pauses only a level in play', () => {

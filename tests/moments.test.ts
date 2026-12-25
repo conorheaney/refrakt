@@ -55,6 +55,12 @@ describe('a life lost', () => {
     expect(LIFE_LOST.formBall).toBeLessThan(PLAYER.respawnDelay);
   });
 
+  it('is fully dark, with the relight still to come, where it holds for the player', () => {
+    expect(LIFE_LOST.dimIn).toBeLessThanOrEqual(PLAYER.respawnDelay - LIFE_LOST.hold);
+    expect(LIFE_LOST.hold).toBeGreaterThan(LIFE_LOST.relight);
+    expect(LIFE_LOST.hold).toBeGreaterThan(LIFE_LOST.formBall);
+  });
+
   it('has slowed play only while the ball goes', () => {
     expect(LIFE_LOST.slowMo.seconds).toBeLessThan(PLAYER.respawnDelay);
   });

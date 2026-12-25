@@ -3,18 +3,18 @@ import { SCORING } from './config';
 /** What clearing a level pays: the same in every world, so a score depends on play, not on which world it is. */
 export interface ClearBonus {
   readonly clear: number;
-  /** For each whole second under SCORING.timeBaseline. */
+  /** For each second left on the clock. */
   readonly time: number;
-  /** For clearing it without losing a ball. */
+  /** For clearing it without losing a life. */
   readonly perfect: number;
   readonly total: number;
 }
 
-/** The bonus for clearing a level of `bricks` breakable bricks in `seconds`. */
-export function clearBonus(bricks: number, seconds: number, ballLost: boolean): ClearBonus {
+/** The bonus for clearing a level of `bricks` breakable bricks with `secondsLeft` on its clock. */
+export function clearBonus(bricks: number, secondsLeft: number, lifeLost: boolean): ClearBonus {
   const clear = SCORING.clearPerBrick * bricks;
-  const time = Math.max(0, Math.floor(SCORING.timeBaseline - seconds)) * SCORING.perSecondUnder;
-  const perfect = ballLost ? 0 : SCORING.perfectPerBrick * bricks;
+  const time = secondsLeft * SCORING.perSecondLeft;
+  const perfect = lifeLost ? 0 : SCORING.perfectPerBrick * bricks;
   return { clear, time, perfect, total: clear + time + perfect };
 }
 

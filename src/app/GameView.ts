@@ -72,7 +72,9 @@ export class GameView {
   private readonly brickFx: BrickFx;
   private readonly loss: LossFx;
   /** Where along the floor the last ball to go out went (its life's loss goes off there). */
+  /** Where the last ball went, for the lost life's impact. */
   private lastLostX = 0;
+  private lastLostY = 0;
   private readonly particles = new ParticleSystem(5000);
   /** Coloured dust blended over the scene (a crushed scarab's red puff). */
   private readonly dustPuffs = new ParticleSystem(400, 'dust');
@@ -390,11 +392,17 @@ export class GameView {
 
     ev.on('ballLost', ({ x, remaining }) => {
       this.lastLostX = x;
-      if (remaining > 0) this.loss.spare(x, world.shieldY + 0.2);
+      this.lastLostY = world.shieldY + 0.2;
+      if (remaining > 0) this.loss.spare(x, this.lastLostY);
+    });
+    // Out of time, the ball goes from where it is.
+    ev.on('timeUp', ({ x, y }) => {
+      this.lastLostX = x;
+      this.lastLostY = y;
     });
 
     ev.on('lifeLost', () => {
-      if (!world.demo) this.loss.lost(this.lastLostX, world.shieldY + 0.2);
+      if (!world.demo) this.loss.lost(this.lastLostX, this.lastLostY);
     });
     ev.on('ballRespawned', ({ x, y }) => {
       if (!world.demo) this.loss.respawned(x, y);
