@@ -34,7 +34,7 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
 
-**Time goal** is how long the player has to clear the level. Enter m:ss from 0:05 to 59:59 or use plain seconds. New worlds default to 1:00 for levels 1–5, 1:30 for levels 6–10 and 2:00 for levels 11–15. Ten-level worlds keep 2:00 for levels 6–10. At 0:00 the player loses a life, then retries the level or, unless on the last life, spends another life on 30 more seconds. Each second left when the level is cleared adds to the score. **Test level** runs the clock too.
+**Time goal** is how long the player has to clear the level. Enter m:ss from 0:05 to 59:59 or use plain seconds. New worlds default to 1:00 for levels 1–5, 1:30 for levels 6–10 and 2:00 for levels 11–15. Ten-level worlds keep 2:00 for levels 6–10. At 0:00 the player loses a life, then retries the level or, unless on the last life, spends another life on more time: 10 seconds on levels 1–5, 20 on levels 6–10 and 30 on levels 11–15. The clock only runs while a ball is in play. Each second left when the level is cleared adds to the score. **Test level** runs the clock too.
 
 ### Arena
 

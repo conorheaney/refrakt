@@ -146,8 +146,6 @@ export const SCORING = {
 
 /** A level's time goal (content/levels.ts: timeLimitOf) as it runs out. */
 export const TIME_LIMIT = {
-  /** Seconds that carrying on for another life adds once the time has run out (World.continueLevel). */
-  extra: 30,
   /** The HUD's clock turns red for the last this many seconds. */
   warning: 10,
 } as const;

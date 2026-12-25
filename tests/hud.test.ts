@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { clock, parseClock } from '../src/app/clock';
-import { COMBO, PLAYER, SIM, TIME_LIMIT } from '../src/gameplay/config';
+import { COMBO, PLAYER, SIM } from '../src/gameplay/config';
 import { POWERUPS } from '../src/gameplay/powerups/powerUps';
 import { PowerUpKind } from '../src/gameplay/types';
-import { timeLimitOf } from '../src/content/levels';
+import { extraTimeOf, timeLimitOf } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
 import { CLASSIC } from './support/worlds';
 
@@ -22,9 +22,12 @@ describe('HUD level timer', () => {
     expect(['', '1:75', '1:5', '-3', '1.5', 'abc'].map(parseClock)).toEqual([null, null, null, null, null, null]);
   });
 
-  it('counts game time on the level, starts again on the next, and stops once the level is cleared', () => {
+  it('counts game time with a ball in play, starts again on the next, and stops once the level is cleared', () => {
     const world = new World(CLASSIC);
     world.newGame(1);
+    for (let t = 0; t < 1; t += SIM.step) world.step(SIM.step, IDLE);
+    expect(world.levelTime).toBe(0); // the ball is still on the paddle
+    world.phase = 'live';
     for (let t = 0; t < 2; t += SIM.step) world.step(SIM.step, IDLE);
     expect(world.levelTime).toBeCloseTo(2, 1);
     world.phase = 'cleared';
@@ -48,6 +51,10 @@ describe('time goal', () => {
     expect(timeLimitOf({ name: 'A', rows: [], timeLimit: 45 }, 7)).toBe(45);
   });
 
+  it('sells 10 more seconds on levels 1-5, 20 on 6-10 and 30 on 11-15', () => {
+    expect([0, 4, 5, 9, 10, 14].map(extraTimeOf)).toEqual([10, 10, 20, 20, 30, 30]);
+  });
+
   it('takes one life at 0, except in the demo or once the level is cleared', () => {
     for (const exempt of ['none', 'demo', 'cleared']) {
       const world = new World(CLASSIC);
@@ -57,6 +64,7 @@ describe('time goal', () => {
       world.events.on('timeUp', () => lost.push('up'));
       world.events.on('lifeLost', ({ cause, lives }) => lost.push(`${cause} ${lives}`));
       world.levelTime = 59.5;
+      world.step(SIM.step, { ...IDLE, action: true });
       if (exempt === 'cleared') world.phase = 'cleared';
       step(world, 1);
       expect(lost).toEqual(exempt === 'none' ? ['up', 'time 2'] : []);
@@ -87,18 +95,19 @@ describe('time goal', () => {
       expect([world.phase, world.lives, world.secondsLeft]).toEqual(['respawn', lives - 1, 0]);
       expect(world.continueLevel()).toBe(given);
       expect(world.continueLevel()).toBe(false);
-      expect([world.lives, world.secondsLeft]).toEqual([1, given ? TIME_LIMIT.extra : 0]);
+      expect([world.lives, world.secondsLeft]).toEqual([1, given ? 10 : 0]);
     }
   });
 
-  it('waits while a lost ball is replaced, adding nothing', () => {
+  it('waits after a lost ball until the next is launched, adding nothing', () => {
     const world = new World(CLASSIC);
     world.newGame(1);
     world.levelTime = 59;
     world.loseLife();
-    step(world, PLAYER.respawnDelay - 0.1);
-    expect(world.levelTime).toBe(59);
-    step(world, 0.2);
+    step(world, PLAYER.respawnDelay + 1);
+    expect([world.phase, world.levelTime]).toEqual(['serve', 59]);
+    world.step(SIM.step, { ...IDLE, action: true });
+    step(world, 0.1);
     expect(world.timeLeft).toBeLessThan(1);
     expect(world.lives).toBe(PLAYER.lives - 1);
   });

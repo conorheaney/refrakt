@@ -4,9 +4,10 @@ import { parseLaunchOptions, type LaunchOptions } from '../src/app/launchOptions
 import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
-import { COMBO, REFRAKT, TIME_LIMIT } from '../src/gameplay/config';
+import { COMBO, REFRAKT } from '../src/gameplay/config';
 import { LIFE_LOST } from '../src/gameplay/moments';
-import { PowerUpKind, type LossCause } from '../src/gameplay/types';
+import { PowerUpKind } from '../src/gameplay/types';
+import type { LossSummary } from '../src/app/UI';
 import { World } from '../src/gameplay/World';
 import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
@@ -71,9 +72,9 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     popup(text: string) {
       this.popups.push(text);
     },
-    lossScreens: [] as { cause: LossCause; lives: number; canContinue: boolean }[],
-    showLifeLost(cause: LossCause, lives: number, canContinue: boolean) {
-      this.lossScreens.push({ cause, lives, canContinue });
+    lossScreens: [] as LossSummary[],
+    showLifeLost(loss: LossSummary) {
+      this.lossScreens.push(loss);
       this.screen = 'lifelost';
     },
     rewards: [] as RewardSummary[],
@@ -396,7 +397,7 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('lifelost');
     expect(ui.lossScreens).toEqual([]);
     run(5);
-    expect(ui.lossScreens).toEqual([{ cause: 'ball', lives: 2, canContinue: true }]);
+    expect(ui.lossScreens).toEqual([{ cause: 'ball', lives: 2, canContinue: true, extraTime: 0 }]);
     expect(audio.paused).toBe(true);
     expect(world.phase).toBe('respawn');
     // Fully dark, with the relight still to come.
@@ -418,10 +419,10 @@ describe('GameFlow', () => {
     world.levelTime = world.timeLimit;
     run(3);
     expect(ui.losses).toBe(1);
-    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true }]);
+    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10 }]);
     flow.onUiAction('nextBall');
     run(0.8);
-    expect([world.phase, world.lives, world.secondsLeft]).toEqual(['serve', 1, TIME_LIMIT.extra]);
+    expect([world.phase, world.lives, world.secondsLeft]).toEqual(['serve', 1, 10]);
   });
 
   it('can restart only the level, from its power-up picker, when the time ran out', () => {
@@ -465,7 +466,7 @@ describe('GameFlow', () => {
     if (cause === 'time') world.levelTime = world.timeLimit;
     else world.loseLife();
     run(3);
-    expect(ui.lossScreens).toEqual([{ cause, lives: 1, canContinue: false }]);
+    expect(ui.lossScreens).toEqual([{ cause, lives: 1, canContinue: false, extraTime: cause === 'time' ? 10 : 0 }]);
     flow.onUiAction('nextBall');
     expect([flow.state, world.lives]).toEqual(['lifelost', 1]);
     flow.onUiAction('restartLevel');
@@ -508,7 +509,7 @@ describe('GameFlow', () => {
     world.levelTime = world.timeLimit;
     run(4); // down to the last life: it retries
     expect([flow.state, world.lives]).toEqual(['playing', 1]);
-    expect(world.timeLeft).toBeGreaterThan(TIME_LIMIT.extra);
+    expect(world.timeLeft).toBeGreaterThan(world.extraTime);
   });
 
   it('auto-pauses only a level in play', () => {

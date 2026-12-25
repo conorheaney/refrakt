@@ -48,6 +48,17 @@ export interface ResultSummary {
   cause: LossCause | null;
 }
 
+/** A lost life with more to spare, as its screen shows it. */
+export interface LossSummary {
+  cause: LossCause;
+  /** Lives left. */
+  lives: number;
+  /** There is another life to spend on carrying on; if not, the level can only be retried. */
+  canContinue: boolean;
+  /** Seconds that carrying on adds, or 0 for none. */
+  extraTime: number;
+}
+
 const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: "Time's up" };
 
 /** Enough for a blast's worth of combo points without cutting a power-up's name short. */
@@ -156,12 +167,8 @@ export class UI {
     this.loadout.focusFirst();
   }
 
-  /**
-   * A life was lost: why, the `lives` left (the lost one falling out of the row), and the ways on. The level can always
-   * be retried; carrying on, for another life, may not be possible (`canContinue`).
-   */
-  showLifeLost(cause: LossCause, lives: number, canContinue: boolean): void {
-    const timeUp = cause === 'time';
+  /** A life was lost: why, the lives left (the lost one falling out of the row), and the ways on. */
+  showLifeLost({ cause, lives, canContinue, extraTime }: LossSummary): void {
     const next = this.ref<HTMLButtonElement>('nextBall');
     this.ref('lossReason').textContent = LOSS_REASON[cause];
     const row = this.ref('livesLeft');
@@ -174,9 +181,10 @@ export class UI {
     next.classList.toggle('primary', canContinue);
     next.setAttribute(
       'aria-label',
-      timeUp ? `Continue with ${TIME_LIMIT.extra} more seconds for 1 life` : 'Continue for 1 life',
+      extraTime ? `Continue with ${extraTime} more seconds for 1 life` : 'Continue for 1 life',
     );
-    this.ref('extraTime').hidden = !timeUp;
+    this.ref('extraTime').textContent = `+${extraTime}s`;
+    this.ref('extraTime').hidden = !extraTime;
     this.ref('lossRetry').classList.toggle('primary', !canContinue);
     this.showScreen('lifelost');
     // Space or Enter retries when that is the only way on. With a choice, neither is one stray key away.

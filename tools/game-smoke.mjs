@@ -39,6 +39,9 @@ const booted = async () => {
 const noNewShaders = async (since, during) =>
   assert.equal((await links()) - since, 0, `shaders built after the game started, during ${during}`);
 const ref = (name) => evaluate(`document.querySelector('[data-ref="${name}"]').textContent`);
+/** Waits until the game has run a frame. */
+const frames = () =>
+  evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
 const seconds = async () => {
   const [m, s] = (await ref('levelTime')).split(':').map(Number);
   return m * 60 + s;
@@ -101,23 +104,25 @@ try {
     await showing(null);
     assert.equal((await ref('worldName')).toLowerCase(), name.toLowerCase(), 'HUD world name');
     // The level's own time shows once the HUD has drawn a frame of it.
-    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
+    await frames();
     const goal = await seconds();
     assert.ok(goal > 0, `${name}: time goal on the clock`);
-    await until(async () => (await seconds()) <= goal - 2, `${name}: level clock counting down`, 60000);
+    // The clock waits for the ball.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(await seconds(), goal, `${name}: clock waiting for the launch`);
 
-    // Pause stops the clock and Resume carries on.
+    // Launched, Pause stops the clock and Resume carries on. (Paused soon: nobody is steering, so the ball is soon lost.)
+    await press('Space', ' ');
+    await frames(); // for the ball to leave
     await press('KeyP', 'p');
     await showing('pause');
-    const paused = await seconds();
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    assert.equal(await seconds(), paused, `${name}: clock stopped while paused`);
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    assert.equal(await seconds(), goal, `${name}: clock stopped while paused`);
     await click('[data-action="resume"]');
     await showing(null);
-    await until(async () => (await seconds()) < paused, `${name}: clock running after resume`, 60000);
+    await until(async () => (await seconds()) < goal, `${name}: clock running once launched`, 60000);
 
-    // Launch, then quit to the menu: from the pause screen, or the life-lost one if a slow machine lost the ball first.
-    await press('Space', ' ');
+    // Quit to the menu: from the pause screen, or the life-lost one.
     await screenshot(path.join(artifacts, `world-${i + 1}.png`));
     await press('Escape');
     await until(async () => ['pause', 'lifelost'].includes(await screen()), `${name}: a screen to quit from`);

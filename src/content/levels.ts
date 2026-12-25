@@ -34,6 +34,12 @@ export function timeLimitOf(level: LevelDef, stage: number, count = STAGES_PER_W
   return level.timeLimit ?? defaultTimeLimit(stage, count);
 }
 
+/** The seconds another life adds once a level's time has run out: more in each five-stage band. */
+export function extraTimeOf(stage: number): number {
+  if (stage < 5) return 10;
+  return stage < 10 ? 20 : 30;
+}
+
 export interface LevelCell {
   readonly col: number;
   readonly row: number;

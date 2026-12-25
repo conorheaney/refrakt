@@ -1,18 +1,7 @@
 import { ICICLE } from './hazards/icicles/icicleInfo';
-import {
-  BALL,
-  BITE,
-  COMBO,
-  FIELD,
-  type FieldDef,
-  GRID,
-  HELD,
-  type GridDef,
-  PADDLE,
-  PLAYER,
-  TIME_LIMIT,
-} from './config';
+import { BALL, BITE, COMBO, FIELD, type FieldDef, GRID, HELD, type GridDef, PADDLE, PLAYER } from './config';
 import type { Campaign } from '../content/campaign';
+import { extraTimeOf } from '../content/levels';
 import { speedSteps, type WorldDef } from '../content/worlds';
 import { clearBonus, emptyTally, type LevelTally } from './scoring';
 import type { HazardSystem } from './hazards/hazards';
@@ -197,7 +186,7 @@ export class World implements WorldContext {
   readonly tally: LevelTally = emptyTally();
   levelIndex = 0;
   time = 0;
-  /** Game seconds spent on the current level; waits between a lost life and the next ball, and stops once it is cleared. */
+  /** Game seconds spent on the current level with a ball in play: waits for each launch, and stops once it is cleared. */
   levelTime = 0;
   /** Game seconds the current level may take: its time goal, and any time bought since (continueLevel). */
   timeLimit = 0;
@@ -269,6 +258,11 @@ export class World implements WorldContext {
   /** Game seconds left to clear the level in. */
   get timeLeft(): number {
     return Math.max(0, this.timeLimit - this.levelTime);
+  }
+
+  /** The seconds that carrying on adds on this level once its time has run out (continueLevel). */
+  get extraTime(): number {
+    return extraTimeOf(this.campaignValue.stageOf(this.levelIndex));
   }
 
   /** The seconds the clock shows, and the time bonus pays for: rounded up, so it reads 0 only once the time is up. */
@@ -382,13 +376,13 @@ export class World implements WorldContext {
   }
 
   /**
-   * After a lost life: spends another to carry on with the level as it stands, with TIME_LIMIT.extra more seconds if the
-   * time had run out. False if it can't. (The way on without it is restartLevel.)
+   * After a lost life: spends another to carry on with the level as it stands, with extraTime more seconds if the time had
+   * run out. False if it can't. (The way on without it is restartLevel.)
    */
   continueLevel(): boolean {
     if (!this.canContinue) return false;
     this.lives--;
-    if (this.timeLeft === 0) this.timeLimit = this.levelTime + TIME_LIMIT.extra;
+    if (this.timeLeft === 0) this.timeLimit = this.levelTime + this.extraTime;
     return true;
   }
 
@@ -397,7 +391,7 @@ export class World implements WorldContext {
   step(dt: number, input: StepInput): void {
     if (this.phase === 'over') return;
     this.time += dt;
-    if (this.phase === 'serve' || this.phase === 'live') this.levelTime += dt;
+    if (this.phase === 'live') this.levelTime += dt;
     this.updateRefrakt(dt);
     this.updateCombo(dt);
     this.powerUps.updateEffects(dt);

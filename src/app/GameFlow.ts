@@ -10,7 +10,7 @@ import type { World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
 import type { MusicMode } from './audio/tracks/trackKit';
 import type { LaunchOptions } from './launchOptions';
-import type { PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
+import type { LossSummary, PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
 import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';
 import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
 
@@ -51,8 +51,8 @@ export interface FlowUi {
   comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
   lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
-  /** The game holds on a lost life: shows its cause, the `lives` left, and whether the level can carry on or only be retried. */
-  showLifeLost(cause: LossCause, lives: number, canContinue: boolean): void;
+  /** The game holds on a lost life: shows why, and the ways to go on. */
+  showLifeLost(loss: LossSummary): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
   renderRewards(view: RewardView): void;
@@ -418,7 +418,12 @@ export class GameFlow {
         if (!this.lossShown) {
           this.lossShown = true;
           this.lossDelay = 0;
-          ui.showLifeLost(this.lossCause, world.lives, world.canContinue);
+          ui.showLifeLost({
+            cause: this.lossCause,
+            lives: world.lives,
+            canContinue: world.canContinue,
+            extraTime: this.lossCause === 'time' ? world.extraTime : 0,
+          });
           audio.setPaused(true);
         }
         if (!this.options.autopilot || this.lossDelay >= -AUTOPILOT_WAIT) return;
