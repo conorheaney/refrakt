@@ -297,12 +297,11 @@ export class UI {
     this.ref('levelNum').textContent = String(this.campaign.stageOf(index) + 1);
   }
 
-  banner(title: string, subtitle = '', seconds = 1.8): void {
+  banner(title: string, subtitle = '', seconds = 1.8, centred = false): void {
     this.ref('bannerTitle').textContent = title;
     this.ref('bannerSub').textContent = subtitle;
     const el = this.ref('banner');
-    // Clearing the last brick can pay the combo and announce the clear in the very same frame.
-    el.classList.toggle('below-combo', this.combo.paying);
+    el.classList.toggle('centred', centred);
     this.replayer.replay(el);
     this.bannerTimer = seconds;
   }

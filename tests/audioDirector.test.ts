@@ -6,7 +6,6 @@ import { EventBus } from '../src/engine/core/EventBus';
 import type { GameEvents } from '../src/gameplay/events';
 import { lossTime } from '../src/gameplay/config';
 import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START } from '../src/gameplay/moments';
-import { clearBonus, emptyTally } from '../src/gameplay/scoring';
 import { BrickKind, PowerUpKind, type Brick } from '../src/gameplay/types';
 import { FakeAudio } from './support/fakeAudio';
 
@@ -49,17 +48,6 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['the last ball dropping', (e) => e.emit('ballLost', { x: -4, remaining: 0 })],
   ['a respawn', (e) => e.emit('ballRespawned', { x: 3, y: -8 })],
   ['game over', (e) => e.emit('gameOver', { score: 100 })],
-  [
-    'a cleared level',
-    (e) =>
-      e.emit('levelCleared', {
-        index: 0,
-        bonus: 1000,
-        parts: clearBonus(20, 30, false),
-        time: 30,
-        tally: emptyTally(),
-      }),
-  ],
   ['a power-up running out', (e) => e.emit('powerUpWarning', { kind: PowerUpKind.Expand, left: 2, x: 0 })],
   ['a power-up ending', (e) => e.emit('powerUpExpired', { kind: PowerUpKind.Expand, x: 0 })],
   ['the barrier saving a ball', (e) => e.emit('shieldHit', { x: 0, charges: 1 })],
@@ -75,9 +63,15 @@ describe('AudioDirector', () => {
     });
   }
 
+  it('plays the clear when told to', () => {
+    const { director, soundsFrom } = harness();
+    expect(soundsFrom(() => director.levelClear())).toBeGreaterThan(0);
+  });
+
   it("stays silent in the menu's attract mode (disabled)", () => {
     const { events, director, soundsFrom } = harness();
     director.enabled = false;
+    expect(soundsFrom(() => director.levelClear())).toBe(0);
     for (const [name, emit] of MOMENTS)
       expect(
         soundsFrom(() => emit(events)),

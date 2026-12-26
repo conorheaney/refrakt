@@ -29,6 +29,8 @@ export interface FlowView {
   project(x: number, y: number): { x: number; y: number };
   /** Where in the field the combo's callouts sit. */
   readonly comboCalloutAt: { readonly x: number; readonly y: number };
+  /** The clear's confetti over the scene. */
+  celebrate(): void;
 }
 
 /** What the flow needs from the HUD and menus (UI fits this as it is). */
@@ -39,7 +41,8 @@ export interface FlowUi {
   resetRun(): void;
   setMenuBest(best: number): void;
   openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
-  banner(title: string, subtitle?: string, seconds?: number): void;
+  /** A title over the scene, up among the bricks, or `centred` in the middle of the screen. */
+  banner(title: string, subtitle?: string, seconds?: number, centred?: boolean): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
   comboHeld(): void;
   /**
@@ -68,6 +71,8 @@ export interface FlowAudio {
   setMusicTrack(track: MusicTrackId): void;
   setMusicMode(mode: MusicMode): void;
   setMusicIntensity(intensity: number): void;
+  /** The clear's fanfare. */
+  levelClear(): void;
   /** A moment in the rewards count (a row landing, the total slamming in). */
   rewardCue(cue: RewardCue): void;
 }
@@ -147,6 +152,10 @@ export class GameFlow {
   private alpha = 0;
   /** Nearby brick awards in the same frame share a popup so blasts stay legible. */
   private readonly comboHits: { x: number; y: number; points: number }[] = [];
+  /** Seconds (on the HUD's clock) until the combo payout showing has been read and has landed on the score. */
+  private payoutLeft = 0;
+  /** The clear is announced (once any payout is done), and the seconds left before the rewards open. */
+  private clearShown = false;
   private transitionTimer = 0;
   /** Let the final missed combo leave the screen before covering it with the result. */
   private resultDelay = 0;
@@ -447,7 +456,8 @@ export class GameFlow {
           audio.setMusicIntensity(0.3);
           return;
         }
-        this.transitionTimer = TRANSITION_TIME;
+        this.clearShown = false;
+        if (this.payoutLeft <= 0) this.showClear();
         // (No slow motion here: it ran the whole sim, paddle included, at 30% speed, so the paddle felt
         // stuck after every clear.)
         audio.setMusicIntensity(0.3);
@@ -455,6 +465,11 @@ export class GameFlow {
       update: (dt) => {
         this.simulate(dt);
         this.updateHud(dt);
+        if (!this.clearShown) {
+          // The last brick's combo has the screen to itself until its bonus lands.
+          if (this.payoutLeft <= 0) this.showClear();
+          return;
+        }
         this.transitionTimer -= dt;
         if (this.transitionTimer > 0) return;
         if (this.rewards) fsm.transition('rewards');
@@ -580,6 +595,17 @@ export class GameFlow {
     this.ui.banner(this.campaign.stageLabel(index).toUpperCase(), def.name, 1.9);
   }
 
+  /** The clear's moment: its banner, fanfare and confetti. The rewards screen follows. */
+  private showClear(): void {
+    const index = this.world.levelIndex;
+    const title = index + 1 >= this.runEnd ? 'VICTORY' : 'LEVEL CLEAR';
+    this.clearShown = true;
+    this.transitionTimer = TRANSITION_TIME;
+    this.ui.banner(title, this.campaign.level(index).name, TRANSITION_TIME, true);
+    this.audio.levelClear();
+    this.view.celebrate();
+  }
+
   /** Skips the rewards count, or once it has finished, goes on to the next level (or the victory screen). */
   private continueRewards(): void {
     const timeline = this.rewardTimeline;
@@ -614,6 +640,7 @@ export class GameFlow {
     const ev = world.events;
     ev.on('levelLoaded', ({ index }) => {
       this.resultDelay = 0;
+      this.payoutLeft = 0;
       if (world.demo) return;
       ui.setLevel(index);
       this.audio.setMusicTrack(this.campaign.musicTrackOf(index));
@@ -621,9 +648,12 @@ export class GameFlow {
       // The level banner is shown once the power-up picker is confirmed (see showLevelBanner).
     });
 
-    // The clear's moment is a banner over the scene; then the rewards screen counts up where its points came from.
+    // The clear is announced over the scene (showClear); then the rewards screen counts up where its points came from.
     ev.on('levelCleared', ({ index, parts, time, tally }) => {
-      if (world.demo) return;
+      if (world.demo) {
+        this.view.celebrate();
+        return;
+      }
       const name = this.campaign.worldDefAt(index).name;
       const key = levelKey(name, this.campaign.stageOf(index) + 1);
       const before = bestTime(this.records, key);
@@ -631,14 +661,12 @@ export class GameFlow {
       // A new best is what withTime keeps, so the flag and the stored (rounded) time always agree.
       const newBestTime = this.recording && before !== null && records !== this.records;
       if (this.recording) this.saveRecords(records);
-      const final = index + 1 >= this.runEnd;
       this.rewards = buildRewards({
         tally,
         parts,
         newBestTime,
-        final,
+        final: index + 1 >= this.runEnd,
       });
-      ui.banner(final ? 'VICTORY' : 'LEVEL CLEAR', this.campaign.level(index).name, TRANSITION_TIME);
       this.requestState('transition');
     });
 
@@ -673,11 +701,13 @@ export class GameFlow {
     ev.on('comboCompleted', ({ bonus }) => {
       if (world.demo) return;
       this.timeFx.hitStop(COMBO_PAYOUT.impact, COMBO_PAYOUT.countUp);
+      this.payoutLeft = COMBO_PAYOUT.read + COMBO_PAYOUT.flight;
       const at = this.comboCalloutAt();
       ui.comboCompleted(bonus, at.x, at.y);
     });
     ev.on('lifeLost', ({ cause, lives, missedCombo }) => {
       if (world.demo) return;
+      this.payoutLeft = 0; // the loss takes its callout off the screen
       this.timeFx.slowMo(LIFE_LOST.slowMo.scale, LIFE_LOST.slowMo.seconds);
       const delay = missedCombo > 0 ? COMBO_LOSS.drop : 0;
       this.lossCause = cause;
@@ -726,6 +756,7 @@ export class GameFlow {
   // ------------------------------------------------------------------ helpers
 
   private updateHud(dt: number): void {
+    this.payoutLeft = Math.max(0, this.payoutLeft - dt);
     this.ui.update(dt, this.world, Math.max(this.bestIn(this.world.levelIndex), this.world.score));
   }
 

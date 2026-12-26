@@ -170,6 +170,7 @@ export class Game {
       get comboCalloutAt() {
         return view.comboCalloutAt;
       },
+      celebrate: () => view.celebrate(),
     };
   }
 
@@ -188,6 +189,7 @@ export class Game {
         music.mode = mode;
       },
       setMusicIntensity: (intensity) => music.setIntensity(intensity),
+      levelClear: () => director.levelClear(),
       rewardCue: (cue) => director.rewardCue(cue),
     };
   }

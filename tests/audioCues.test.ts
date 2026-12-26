@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { comboPayoutCue, comboStartCue } from '../src/app/audio/cues/combo';
+import { comboStartCue } from '../src/app/audio/cues/combo';
 import { glass, majorNote, panOf } from '../src/app/audio/cues/kit';
 import { refraktBurstCue } from '../src/app/audio/cues/refrakt';
 import type { AudioEngine } from '../src/engine/audio/AudioEngine';
 import { FIELD } from '../src/gameplay/config';
-import { COMBO_PAYOUT } from '../src/gameplay/moments';
 import { FakeAudio } from './support/fakeAudio';
 
 const engine = (audio: FakeAudio) => audio as unknown as AudioEngine;
@@ -18,12 +17,6 @@ describe('sound cues, on their own', () => {
     expect(count('noise')).toBe(1);
     expect(count('swell')).toBe(12);
     expect(count('tone')).toBe(1 + 3 * 2); // the drop, then each glass note with its partial
-  });
-
-  it('lands the payout as its number lands, and says when it has rung out', () => {
-    const audio = new FakeAudio();
-    audio.context.currentTime = 3;
-    expect(comboPayoutCue(engine(audio), 6)).toBeCloseTo(3 + COMBO_PAYOUT.countUp + 0.24);
   });
 
   it("climbs Refrakt's chimes a step with each brick, and holds at the top", () => {

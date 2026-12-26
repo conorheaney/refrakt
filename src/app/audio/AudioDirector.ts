@@ -67,8 +67,6 @@ export class AudioDirector {
   private hushed = false;
   /** When (audio time) the announcer will have finished speaking. */
   private voiceFreeAt = 0;
-  /** Hold a simultaneous level-clear fanfare until the payout chord has landed. */
-  private payoutFreeAt = 0;
   /** Bricks shattered in this Refrakt so far: each chimes one step higher. */
   private refraktStreak = 0;
   private readonly lastPlayed = new Map<string, number>();
@@ -122,7 +120,6 @@ export class AudioDirector {
     on('powerUpWarning', ({ left, x }) => powerWarningCue(audio, left, x));
     on('powerUpExpired', ({ x }) => powerExpiredCue(audio, x));
     on('shieldHit', ({ x, charges }) => shieldCue(audio, x, charges));
-    on('levelCleared', () => levelClearedCue(audio, Math.max(now(audio), this.payoutFreeAt)));
 
     gated('comboHeld', 'comboHeld', 0.12, ({ x }) => comboHeldCue(audio, x));
     on('comboStarted', ({ x }) => {
@@ -131,9 +128,7 @@ export class AudioDirector {
     });
     gated('comboHit', 'comboHit', 0.075, ({ bricks, x }) => comboHitCue(audio, bricks, x));
     on('comboCountdown', ({ left }) => comboCountdownCue(audio, left));
-    on('comboCompleted', ({ bricks }) => {
-      this.payoutFreeAt = comboPayoutCue(audio, bricks);
-    });
+    on('comboCompleted', ({ bricks }) => comboPayoutCue(audio, bricks));
     on('comboEnded', ({ x }) => comboBreakCue(audio, music, x));
 
     on('refraktStarted', ({ x }) => {
@@ -188,6 +183,11 @@ export class AudioDirector {
   /** A combo's bonus taking off for the HUD's score, and landing on it (cues/rewards.ts: scoreFlightCue). */
   scoreFlight(moment: 'launch' | 'land'): void {
     if (this.on) scoreFlightCue(this.audio, moment);
+  }
+
+  /** The level clear is announced (after any combo payout: GameFlow says when). */
+  levelClear(): void {
+    if (this.on) levelClearedCue(this.audio);
   }
 
   /** A moment in the rewards screen's count (cues/rewards.ts: rewardCue); its coins at most every 20 ms. */

@@ -92,7 +92,7 @@ export class GameView {
   private readonly spark = new THREE.Color(1, 0.62, 0.25);
   private readonly ballLightFire = new THREE.Color(0xff7a2a);
   private clock = 0;
-  private celebrate = 0;
+  private celebrateLeft = 0;
   private celebrateTimer = 0;
 
   constructor(
@@ -335,7 +335,7 @@ export class GameView {
         );
         this.scene.add(this.backdropOutline);
       }
-      this.celebrate = 0;
+      this.celebrateLeft = 0;
     });
 
     ev.on('ballWall', ({ x, y, nx, ny }) => {
@@ -441,10 +441,12 @@ export class GameView {
     ev.on('warningPulse', ({ warning }) => this.ambience?.warning(warning));
     ev.on('actionPulse', ({ action }) => this.ambience?.action(action));
     ev.on('exitPulse', () => this.ambience?.exit());
-    ev.on('levelCleared', () => {
-      this.celebrate = 1.6;
-      this.celebrateTimer = 0;
-    });
+  }
+
+  /** The level-clear confetti: a few puffs, from now (GameFlow says when). */
+  celebrate(): void {
+    this.celebrateLeft = 1.6;
+    this.celebrateTimer = 0;
   }
 
   /**
@@ -472,8 +474,8 @@ export class GameView {
     this.combo.update(time);
 
     // Level-clear: a few slow, soft confetti puffs (no flashes).
-    if (this.celebrate > 0) {
-      this.celebrate -= realDt;
+    if (this.celebrateLeft > 0) {
+      this.celebrateLeft -= realDt;
       this.celebrateTimer -= realDt;
       if (this.celebrateTimer <= 0) {
         this.celebrateTimer = 0.45;

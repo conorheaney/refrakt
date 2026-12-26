@@ -63,9 +63,9 @@ export function comboCountdownCue(audio: AudioEngine, left: number): void {
 
 /**
  * The combo pays out: the count accelerates into an A major landing as the number lands (COMBO_PAYOUT.countUp),
- * the biggest roll kept for long runs. Returns when the landing has rung out, before which no fanfare should start.
+ * the biggest roll kept for long runs.
  */
-export function comboPayoutCue(audio: AudioEngine, bricks: number): number {
+export function comboPayoutCue(audio: AudioEngine, bricks: number): void {
   const t = now(audio);
   const land = t + COMBO_PAYOUT.countUp;
   const size = 0.6 + 0.4 * Math.min(1, bricks / 12);
@@ -99,7 +99,6 @@ export function comboPayoutCue(audio: AudioEngine, bricks: number): number {
       when: land,
     }),
   );
-  return land + 0.24;
 }
 
 /** A broken combo doubles the loss tune's first two notes in glass, an octave up, and its number shatters. */

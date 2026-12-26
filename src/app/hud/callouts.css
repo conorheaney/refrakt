@@ -12,8 +12,10 @@
 .banner.show {
   animation: banner-in 0.7s ease-out forwards;
 }
-.banner.below-combo {
-  top: 66%;
+/* The level clear, in the middle of the screen. (Its own property: banner-in animates transform.) */
+.banner.centred {
+  top: 50%;
+  translate: 0 -50%;
 }
 .banner h2 {
   margin: 0;

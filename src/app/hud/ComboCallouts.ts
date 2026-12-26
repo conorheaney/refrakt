@@ -96,11 +96,6 @@ export class ComboCallouts {
     return this.scoreHit > 0;
   }
 
-  /** A payout is on screen (a banner shown at the same time goes below it). */
-  get paying(): boolean {
-    return this.call?.pay === true;
-  }
-
   /** The combo started: COMBO and the multiplier it will pay at (x1, x2, ...) slam in at (ndcX, ndcY). */
   started(multiplier: number, ndcX: number, ndcY: number): void {
     // Right away, as play pauses for it, even over the last payout: what that still had to fly joins the score now.

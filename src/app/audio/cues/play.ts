@@ -118,8 +118,9 @@ export function laserCue(audio: AudioEngine, x: number): void {
   audio.tone({ freq: 1500, endFreq: 280, dur: 0.09, vol: 0.08, type: 'sawtooth', filter: 4000, pan: panOf(x) });
 }
 
-/** A level cleared: a fanfare up two octaves, from `at` (after any payout has landed). */
-export function levelClearedCue(audio: AudioEngine, at: number): void {
+/** A level cleared: a fanfare up two octaves. */
+export function levelClearedCue(audio: AudioEngine): void {
+  const t = now(audio);
   [0, 4, 7, 12, 16, 19, 24].forEach((s, i) =>
     audio.tone({
       freq: 330 * Math.pow(2, s / 12),
@@ -127,7 +128,7 @@ export function levelClearedCue(audio: AudioEngine, at: number): void {
       vol: 0.16,
       type: 'square',
       filter: 3500,
-      when: at + i * 0.085,
+      when: t + i * 0.085,
     }),
   );
 }

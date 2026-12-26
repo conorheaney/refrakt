@@ -5,7 +5,7 @@ import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { COMBO, REFRAKT } from '../src/gameplay/config';
-import { COMBO_LOSS, LIFE_LOST } from '../src/gameplay/moments';
+import { COMBO_LOSS, COMBO_PAYOUT, LIFE_LOST } from '../src/gameplay/moments';
 import { PowerUpKind } from '../src/gameplay/types';
 import type { LossSummary } from '../src/app/UI';
 import { World } from '../src/gameplay/World';
@@ -24,6 +24,10 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     pointerToFieldX: (x: number) => x,
     project: (x: number, y: number) => ({ x, y }),
     comboCalloutAt: { x: 0, y: 0 },
+    celebrations: 0,
+    celebrate() {
+      this.celebrations++;
+    },
   };
   const ui = {
     screen: null as ScreenId | null,
@@ -43,7 +47,9 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.loadouts.push(levelIndex);
     },
     subtitles: [] as string[],
-    banner(title: string, subtitle = '') {
+    centred: [] as string[],
+    banner(title: string, subtitle = '', _seconds = 0, centred = false) {
+      if (centred) this.centred.push(title);
       this.banners.push(title);
       this.subtitles.push(subtitle);
     },
@@ -107,6 +113,10 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.mode = mode;
     },
     setMusicIntensity() {},
+    fanfares: 0,
+    levelClear() {
+      this.fanfares++;
+    },
     cues: [] as RewardCue[],
     rewardCue(cue: RewardCue) {
       this.cues.push(cue);
@@ -373,6 +383,32 @@ describe('GameFlow', () => {
     skipRewards();
     expect(flow.state).toBe('loadout');
     expect(world.levelIndex).toBe(1);
+  });
+
+  it("lets the last brick's combo pay out before announcing the clear, a pause included", () => {
+    const { flow, world, view, ui, audio, run, clearLevel, play } = harness();
+    const payout = COMBO_PAYOUT.read + COMBO_PAYOUT.flight;
+    flow.start();
+    play();
+    for (let i = 0; i < COMBO.start + 1; i++) world.brickBroken(50, 0, 5);
+    clearLevel();
+    // The combo's opening hold comes first; the clear is noticed after it.
+    for (let i = 0; i < 120 && flow.state !== 'transition'; i++) flow.update(FRAME);
+    expect(flow.state).toBe('transition');
+    run(payout / 2);
+    flow.togglePause();
+    run(5);
+    flow.onUiAction('resume');
+    run(payout / 2 - 0.1);
+    expect(ui.banners).not.toContain('LEVEL CLEAR');
+    expect([audio.fanfares, view.celebrations]).toEqual([0, 0]);
+    run(0.2);
+    expect(ui.centred).toEqual(['LEVEL CLEAR']);
+    expect([audio.fanfares, view.celebrations]).toEqual([1, 1]);
+    run(1.2); // the banner still gets its full time
+    expect(flow.state).toBe('transition');
+    run(0.4);
+    expect(flow.state).toBe('rewards');
   });
 
   it('auto-pauses the level transition too (lost focus, hidden tab, lost graphics)', () => {
