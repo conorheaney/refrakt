@@ -87,7 +87,7 @@
 .screen.life-lost {
   background: radial-gradient(ellipse 46% 52% at 50% 50%, rgba(6, 8, 14, 0.86) 35%, rgba(6, 8, 14, 0));
 }
-/* The lives left, as the HUD shows them but larger; the one just lost flickers, then falls away behind the buttons. */
+/* The lives left, as the HUD shows them but larger; the one just lost flashes red five times, then falls away behind the buttons. */
 .lives-left {
   gap: 16px;
   margin: 6px 0 16px;
@@ -107,8 +107,8 @@
   background: #ff5a4c;
   box-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
   animation:
-    pip-flicker 0.3s linear 2,
-    pip-fall 1.4s 0.6s both;
+    pip-flash 0.3s step-end 5,
+    pip-fall 1.4s 1.5s both;
 }
 /* Pointing at Continue shows the life it would take. */
 .life-lost:has([data-action='nextBall']:enabled:hover) .lives-left i.full:has(+ i:not(.full)) {
@@ -119,6 +119,9 @@
 .life-lost nav {
   position: relative; /* in front of the falling pip */
 }
+.life-lost nav[hidden] {
+  display: none; /* a lost ball needs no choice */
+}
 .btn.quiet:not(:hover, :focus-visible) {
   border-color: transparent;
   background: none;
@@ -126,13 +129,17 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-/* The time that continuing brings, on its button. */
-.extra-time {
+/* What each way on brings or costs, on its button: the time that continuing adds, the points that retrying loses. */
+.extra-time,
+.retry-cost {
   margin-left: 0.6em;
   letter-spacing: 0.06em;
   text-transform: none;
 }
-.extra-time[hidden] {
+.btn:not(.primary) .retry-cost {
+  color: #ff8d82;
+}
+.retry-cost[hidden] {
   display: none;
 }
 .screen h2.good {

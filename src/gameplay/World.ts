@@ -370,19 +370,24 @@ export class World implements WorldContext {
     this.loadLevel(this.levelIndex);
   }
 
-  /** After a lost life, there is another to spend on carrying on (continueLevel): any but the last, the one to play on with. */
+  /** Points scored on this level so far: what restartLevel takes back. */
+  get levelPoints(): number {
+    return this.score - this.levelStart.score;
+  }
+
+  /** The time ran out, and there is another life to spend on carrying on (continueLevel): any but the last. */
   get canContinue(): boolean {
-    return this.phase === 'respawn' && this.lives > 1;
+    return this.phase === 'respawn' && this.timeLeft === 0 && this.lives > 1;
   }
 
   /**
-   * After a lost life: spends another to carry on with the level as it stands, with extraTime more seconds if the time had
-   * run out. False if it can't. (The way on without it is restartLevel.)
+   * After the time ran out: spends another life to carry on with the level as it stands, with extraTime more seconds.
+   * False if it can't. (The way on without it is restartLevel.)
    */
   continueLevel(): boolean {
     if (!this.canContinue) return false;
     this.lives--;
-    if (this.timeLeft === 0) this.timeLimit = this.levelTime + this.extraTime;
+    this.timeLimit = this.levelTime + this.extraTime;
     return true;
   }
 
@@ -488,7 +493,8 @@ export class World implements WorldContext {
 
   // ------------------------------------------------------------ lives, score
 
-  loseLife(cause: LossCause = 'ball'): void {
+  /** (A ball lost in the very step the time runs out counts as the time: only one life goes.) */
+  loseLife(cause: LossCause = this.timeLeft > 0 ? 'ball' : 'time'): void {
     // What the combo was worth: forfeited a moment ago with the last ball, or still running if the life went another way.
     const missedCombo = this.comboActive ? this.comboValue : this.forfeited;
     this.forfeited = 0;

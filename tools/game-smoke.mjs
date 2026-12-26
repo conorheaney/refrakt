@@ -122,10 +122,13 @@ try {
     await showing(null);
     await until(async () => (await seconds()) < goal, `${name}: clock running once launched`, 60000);
 
-    // Quit to the menu: from the pause screen, or the life-lost one.
+    // Quit to the menu: from the pause screen. (There is no pausing while a lost ball plays out: ask again.)
     await screenshot(path.join(artifacts, `world-${i + 1}.png`));
-    await press('Escape');
-    await until(async () => ['pause', 'lifelost'].includes(await screen()), `${name}: a screen to quit from`);
+    await until(async () => {
+      if ((await screen()) === 'pause') return true;
+      await press('Escape');
+      return false;
+    }, `${name}: the pause screen to quit from`);
     await click('[data-action="menu"]');
     await showing('menu');
   }

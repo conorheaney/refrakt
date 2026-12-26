@@ -335,6 +335,20 @@
     transform: translate(18px, 1100px) rotate(320deg);
   }
 }
+/* Off, then on, so the last flash is still red as it falls. */
+@keyframes pip-flash {
+  0% {
+    border-color: rgba(255, 107, 94, 0.5);
+    background: rgba(255, 90, 76, 0.1);
+    box-shadow: none;
+  }
+  50%,
+  100% {
+    border-color: #ff8d82;
+    background: #ff5a4c;
+    box-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
+  }
+}
 @keyframes pip-flicker {
   0%,
   45%,

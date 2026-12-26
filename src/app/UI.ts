@@ -48,15 +48,17 @@ export interface ResultSummary {
   cause: LossCause | null;
 }
 
-/** A lost life with more to spare, as its screen shows it. */
+/** A lost life with more to spare, as its screen shows it. All but the first two are for the time running out. */
 export interface LossSummary {
   cause: LossCause;
   /** Lives left. */
   lives: number;
   /** There is another life to spend on carrying on; if not, the level can only be retried. */
   canContinue: boolean;
-  /** Seconds that carrying on adds, or 0 for none. */
+  /** Seconds that carrying on adds. */
   extraTime: number;
+  /** Points scored on this level, which retrying it loses. */
+  levelPoints: number;
 }
 
 const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: "Time's up" };
@@ -167,10 +169,11 @@ export class UI {
     this.loadout.focusFirst();
   }
 
-  /** A life was lost: why, the lives left (the lost one falling out of the row), and the ways on. */
-  showLifeLost({ cause, lives, canContinue, extraTime }: LossSummary): void {
+  /** A life was lost: why, the lives left (the lost one falling out of the row) and, if the time ran out, the ways on. */
+  showLifeLost({ cause, lives, canContinue, extraTime, levelPoints }: LossSummary): void {
     const next = this.ref<HTMLButtonElement>('nextBall');
     this.ref('lossReason').textContent = LOSS_REASON[cause];
+    this.ref('lossChoices').hidden = cause === 'ball';
     const row = this.ref('livesLeft');
     row.setAttribute('aria-label', `Lives left: ${lives}`);
     row.innerHTML = Array.from(
@@ -179,16 +182,17 @@ export class UI {
     ).join('');
     next.disabled = !canContinue;
     next.classList.toggle('primary', canContinue);
-    next.setAttribute(
-      'aria-label',
-      extraTime ? `Continue with ${extraTime} more seconds for 1 life` : 'Continue for 1 life',
-    );
-    this.ref('extraTime').textContent = `+${extraTime}s`;
-    this.ref('extraTime').hidden = !extraTime;
-    this.ref('lossRetry').classList.toggle('primary', !canContinue);
+    next.setAttribute('aria-label', `Continue with ${extraTime} more seconds for 1 life`);
+    this.ref('extraTime').textContent = `+${extraTime} seconds`;
+    const retry = this.ref('lossRetry');
+    const points = fmt.format(levelPoints);
+    retry.classList.toggle('primary', !canContinue);
+    retry.setAttribute('aria-label', levelPoints ? `Retry the level and lose ${points} points` : 'Retry the level');
+    this.ref('retryCost').textContent = `−${points} points`;
+    this.ref('retryCost').hidden = !levelPoints;
     this.showScreen('lifelost');
     // Space or Enter retries when that is the only way on. With a choice, neither is one stray key away.
-    if (!canContinue) this.ref('lossRetry').focus({ preventScroll: true });
+    if (cause === 'time' && !canContinue) retry.focus({ preventScroll: true });
   }
 
   /** Opens the rewards screen on a cleared level's summary, every row hidden until the count reaches it. */

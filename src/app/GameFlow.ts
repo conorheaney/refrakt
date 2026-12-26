@@ -51,7 +51,7 @@ export interface FlowUi {
   comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
   lifeLost(missedPoints: number): void;
   setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
-  /** The game holds on a lost life: shows why, and the ways to go on. */
+  /** The game holds on a lost life: shows why, the lives left and, if the time ran out, the ways to go on. */
   showLifeLost(loss: LossSummary): void;
   /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
   showRewards(summary: RewardSummary): void;
@@ -104,7 +104,7 @@ export interface FlowPorts {
 const TRANSITION_TIME = 1.5;
 /** The combo's gold, as its slots and callouts have it. */
 const COMBO_GOLD = 0xffd25a;
-/** Seconds the autopilot leaves a finished rewards count, or the life-lost screen, up before moving on. */
+/** Seconds the autopilot leaves a finished rewards count, or the time-up choices, up before moving on. */
 const AUTOPILOT_WAIT = 1.2;
 
 /** The level a run starts on when the launch options name one (?level, or the editor's test play), else null. */
@@ -398,8 +398,9 @@ export class GameFlow {
       update: (dt) => view.update(frameTime(dt, 0), this.alpha),
     });
 
-    // A life was lost with more to spare. The loss plays out until the screen is dark, then the game holds there on
-    // the reason until the player goes on; the light and the next ball come back once they do.
+    // A life was lost with more to spare. The loss plays out until the screen is dark, then the game holds there on the
+    // reason: for a moment after a lost ball (or until a press), until the player chooses how to go on if the time ran
+    // out. The light and the next ball come back after it.
     fsm.register('lifelost', {
       enter: () => {
         this.lossShown = false;
@@ -422,9 +423,15 @@ export class GameFlow {
             cause: this.lossCause,
             lives: world.lives,
             canContinue: world.canContinue,
-            extraTime: this.lossCause === 'time' ? world.extraTime : 0,
+            extraTime: world.extraTime,
+            levelPoints: world.levelPoints,
           });
-          audio.setPaused(true);
+          if (this.lossCause === 'time') audio.setPaused(true);
+          this.input.consumeAction(); // pressed before the screen was up: not meant for it
+        }
+        if (this.lossCause === 'ball') {
+          if (this.lossDelay <= -LIFE_LOST.ballLostHold || this.input.consumeAction()) fsm.transition('playing');
+          return;
         }
         if (!this.options.autopilot || this.lossDelay >= -AUTOPILOT_WAIT) return;
         if (world.canContinue) this.nextBall();
@@ -532,9 +539,9 @@ export class GameFlow {
     this.beginLevel();
   }
 
-  /** After a lost life: the same level again from its power-up picker, the run otherwise as it was. */
+  /** After the time ran out: the same level again from its power-up picker, the run otherwise as it was. */
   private restartLevel(): void {
-    if (!this.holdingLoss) return;
+    if (!this.holdingTimeUp) return;
     this.timeFx.reset();
     this.stepper.reset();
     this.input.consumeAction();
@@ -544,14 +551,14 @@ export class GameFlow {
     this.beginLevel();
   }
 
-  /** The life-lost screen is up, waiting for the player. */
-  private get holdingLoss(): boolean {
-    return this.fsm.is('lifelost') && this.lossShown;
+  /** The time ran out and its screen is up, waiting for the player to choose. */
+  private get holdingTimeUp(): boolean {
+    return this.fsm.is('lifelost') && this.lossShown && this.lossCause === 'time';
   }
 
-  /** Spends another life to carry on after losing one: the light returns with the next ball, and play carries on. */
+  /** Spends another life to carry on after the time ran out: the light returns with the next ball, and play carries on. */
   private nextBall(): void {
-    if (!this.holdingLoss || !this.world.continueLevel()) return;
+    if (!this.holdingTimeUp || !this.world.continueLevel()) return;
     this.input.consumeAction();
     this.fsm.transition('playing');
   }

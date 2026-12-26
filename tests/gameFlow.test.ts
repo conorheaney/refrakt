@@ -5,7 +5,7 @@ import type { ResultSummary, ScreenId } from '../src/app/UI';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { COMBO, REFRAKT } from '../src/gameplay/config';
-import { LIFE_LOST } from '../src/gameplay/moments';
+import { COMBO_LOSS, LIFE_LOST } from '../src/gameplay/moments';
 import { PowerUpKind } from '../src/gameplay/types';
 import type { LossSummary } from '../src/app/UI';
 import { World } from '../src/gameplay/World';
@@ -217,10 +217,11 @@ describe('GameFlow', () => {
     flow.start();
     play();
     for (let i = 0; i < COMBO.start; i++) world.brickBroken(50, 0, 5);
-    world.events.emit('ballLost', { x: 1, remaining: 0 });
-    world.loseLife();
-    flow.update(FRAME);
-    run(1.4);
+    world.levelTime = world.timeLimit;
+    // The combo's opening hold comes first; the clock runs out after it.
+    for (let i = 0; i < 60 && ui.losses === 0; i++) flow.update(FRAME);
+    expect(ui.losses).toBe(1);
+    run(COMBO_LOSS.drop - 0.1);
     expect(ui.lossScreens).toEqual([]);
     run(0.2);
     expect(ui.lossScreens).toHaveLength(1);
@@ -238,9 +239,9 @@ describe('GameFlow', () => {
     expect(ui.popups).toEqual(['COMBO x1', 'LOST 350']);
     expect(ui.results[0].score).toBe(350);
     expect(ui.screen).toBeNull();
-    run(1.4);
+    run(COMBO_LOSS.drop - 0.1);
     expect(ui.screen).toBeNull();
-    run(0.1);
+    run(0.15);
     expect(ui.screen).toBe('gameover');
   });
 
@@ -386,18 +387,19 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('transition');
   });
 
-  it('holds in the dark after a lost ball until the player goes on', () => {
+  it('holds in the dark when the time runs out until the player goes on', () => {
     const { flow, world, ui, audio, run, play } = harness();
     flow.start();
     play();
-    world.loseLife();
+    world.levelTime = world.timeLimit;
+    flow.update(FRAME);
     flow.update(FRAME);
     expect(flow.state).toBe('lifelost');
     flow.onUiAction('nextBall'); // not before the screen is up
     expect(flow.state).toBe('lifelost');
     expect(ui.lossScreens).toEqual([]);
     run(5);
-    expect(ui.lossScreens).toEqual([{ cause: 'ball', lives: 2, canContinue: true, extraTime: 0 }]);
+    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10, levelPoints: 0 }]);
     expect(audio.paused).toBe(true);
     expect(world.phase).toBe('respawn');
     // Fully dark, with the relight still to come.
@@ -419,14 +421,14 @@ describe('GameFlow', () => {
     world.levelTime = world.timeLimit;
     run(3);
     expect(ui.losses).toBe(1);
-    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10 }]);
+    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10, levelPoints: 0 }]);
     flow.onUiAction('nextBall');
     run(0.8);
     expect([world.phase, world.lives, world.secondsLeft]).toEqual(['serve', 1, 10]);
   });
 
   it('can restart only the level, from its power-up picker, when the time ran out', () => {
-    const { flow, world, run, play, clearLevel, skipRewards } = harness();
+    const { flow, world, ui, run, play, clearLevel, skipRewards } = harness();
     flow.start();
     play();
     clearLevel();
@@ -437,6 +439,7 @@ describe('GameFlow', () => {
     world.brickBroken(500, 0, 5);
     world.levelTime = world.timeLimit;
     run(3);
+    expect(ui.lossScreens).toMatchObject([{ levelPoints: 500 }]); // only this level's, not the run's
     flow.onUiAction('restartLevel');
     expect(flow.state).toBe('loadout');
     expect([world.levelIndex, world.score, world.lives, world.levelTime]).toEqual([1, score, 2, 0]);
@@ -445,28 +448,48 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('playing');
   });
 
-  it('sells a way on after a lost ball too, the level and its clock as they were', () => {
-    const { flow, world, run, play } = harness();
+  it.each([3, 2])('shows a lost ball for a moment with %i lives, then plays on by itself', (lives) => {
+    const { flow, world, ui, audio, run, play } = harness();
     flow.start();
     play();
+    world.lives = lives;
     world.brickBroken(500, 0, 5);
     const { score, levelTime, timeLimit } = world;
     world.loseLife();
+    run(2);
+    expect(ui.lossScreens).toMatchObject([{ cause: 'ball', lives: lives - 1 }]);
+    expect([flow.state, world.phase, audio.paused]).toEqual(['lifelost', 'respawn', false]);
+    flow.onUiAction('nextBall'); // nothing to choose
+    flow.onUiAction('restartLevel');
+    expect([flow.state, world.lives]).toEqual(['lifelost', lives - 1]);
     run(3);
-    flow.onUiAction('nextBall');
-    expect([flow.state, world.lives, world.score]).toEqual(['playing', 1, score]);
+    expect(ui.screen).toBeNull();
+    expect([flow.state, world.phase, world.lives, world.score]).toEqual(['playing', 'serve', lives - 1, score]);
     expect([world.levelTime, world.timeLimit]).toEqual([levelTime, timeLimit]);
   });
 
-  it.each(['time', 'ball'] as const)('leaves only a retry when the %s takes all but the last life', (cause) => {
+  it('skips the lost-ball screen on a press, without launching the next ball', () => {
+    const { flow, world, ui, input, play, run } = harness();
+    flow.start();
+    play();
+    world.loseLife();
+    for (let i = 0; i < 300 && ui.lossScreens.length === 0; i++) flow.update(FRAME);
+    expect(ui.lossScreens).toHaveLength(1);
+    input.presses = 1;
+    flow.update(FRAME);
+    expect(flow.state).toBe('playing');
+    run(1.5);
+    expect(world.phase).toBe('serve');
+  });
+
+  it('leaves only a retry when the time takes all but the last life', () => {
     const { flow, world, ui, run, play } = harness();
     flow.start();
     play();
     world.lives = 2;
-    if (cause === 'time') world.levelTime = world.timeLimit;
-    else world.loseLife();
+    world.levelTime = world.timeLimit;
     run(3);
-    expect(ui.lossScreens).toEqual([{ cause, lives: 1, canContinue: false, extraTime: cause === 'time' ? 10 : 0 }]);
+    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 1, canContinue: false, extraTime: 10, levelPoints: 0 }]);
     flow.onUiAction('nextBall');
     expect([flow.state, world.lives]).toEqual(['lifelost', 1]);
     flow.onUiAction('restartLevel');
@@ -504,12 +527,12 @@ describe('GameFlow', () => {
     flow.onUiAction('play');
     world.loseLife();
     run(4);
-    expect([flow.state, world.lives]).toEqual(['playing', 1]); // spent one to continue
+    expect([flow.state, world.lives]).toEqual(['playing', 2]);
     world.lives = 2;
     world.levelTime = world.timeLimit;
     run(4); // down to the last life: it retries
     expect([flow.state, world.lives]).toEqual(['playing', 1]);
-    expect(world.timeLeft).toBeGreaterThan(world.extraTime);
+    expect(world.timeLeft).toBeGreaterThan(10);
   });
 
   it('auto-pauses only a level in play', () => {

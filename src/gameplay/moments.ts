@@ -59,9 +59,9 @@ export const COMBO_LOSS = {
   /** The missed payout fades in over this long... */
   fadeIn: lossTime(0.14),
   /** ...can be read until it shatters, this long after the ball went... */
-  shatterAt: lossTime(0.56),
+  shatterAt: lossTime(0.96),
   /** ...and its glass has fallen away this long after the ball went. Game over waits for it. */
-  drop: lossTime(1.24),
+  drop: lossTime(1.64),
   /** The combo's slots drain over this long (combo-pip-drain in app/hud/hud.css, as --combo-break). */
   slotsDrain: lossTime(0.42),
 } as const;
@@ -82,12 +82,14 @@ export const LIFE_LOST = {
   slowMo: { scale: 0.3, seconds: lossTime(0.55) },
   /** The screen dims and drains of colour over this long... */
   dimIn: lossTime(0.42),
-  /** ...stays dark, held for the player to continue with this long still to go before the next ball... */
+  /** ...stays dark, held on the life-lost screen with this long still to go before the next ball... */
   hold: lossTime(0.52),
+  /** (for this long after a lost ball, while the lost life flashes and falls away (screens.css); for the player to choose if the time ran out) */
+  ballLostHold: 2.9,
   /** ...and relights over this long, ending as the next ball is ready... */
   relight: lossTime(0.46),
   /** ...or, at game over, ends this long after the ball went. */
-  gameOverRelight: lossTime(1.4),
+  gameOverRelight: lossTime(1.8),
   /** The new ball forms in a flash of light over the last this-long of the wait for it. */
   formBall: lossTime(0.42),
   /** The lost life's slot drains over this long (pip-drain in app/hud/hud.css, as --life-drain). */

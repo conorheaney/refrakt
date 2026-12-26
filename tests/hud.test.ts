@@ -99,6 +99,14 @@ describe('time goal', () => {
     }
   });
 
+  it('takes one life, not two, when the ball goes as the time runs out', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    world.levelTime = world.timeLimit;
+    world.loseLife();
+    expect([world.lives, world.canContinue]).toEqual([PLAYER.lives - 1, true]);
+  });
+
   it('waits after a lost ball until the next is launched, adding nothing', () => {
     const world = new World(CLASSIC);
     world.newGame(1);
