@@ -19,6 +19,7 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
   const world = new World(campaign);
   const view = {
     intensity: 1,
+    stowed: false,
     update() {},
     // The fake pointer reports field units directly.
     pointerToFieldX: (x: number) => x,
@@ -43,8 +44,8 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.hud = visible;
     },
     setMenuBest() {},
-    openLoadout(levelIndex: number) {
-      this.loadouts.push(levelIndex);
+    openLoadout() {
+      this.loadouts.push(world.levelIndex);
     },
     subtitles: [] as string[],
     centred: [] as string[],
@@ -303,12 +304,14 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('menu');
     flow.onUiAction('play');
     expect(flow.state).toBe('loadout');
+    expect(view.stowed).toBe(true);
     expect(ui.loadouts).toEqual([0]);
     expect(world.demo).toBe(false);
     expect(audio.effects).toBe(true);
     expect(view.intensity).toBe(1);
     flow.confirmLoadout(PICKS);
     expect(flow.state).toBe('playing');
+    expect(view.stowed).toBe(false);
     expect(world.loadout).toEqual(PICKS);
     expect(ui.banners).toEqual(['SPACE LEVEL 1']);
   });
@@ -359,6 +362,25 @@ describe('GameFlow', () => {
     expect(audio.paused).toBe(false);
     run(1);
     expect(world.time).toBeGreaterThan(time);
+  });
+
+  it('pauses the power-up picker, going back to it as it was, and quits from there', () => {
+    const { flow, ui, view } = harness();
+    flow.start();
+    flow.onUiAction('play');
+    flow.autoPause(); // it waits for the player anyway
+    expect(flow.state).toBe('loadout');
+    flow.onUiAction('pause');
+    expect([flow.state, ui.screen, view.stowed]).toEqual(['paused', 'pause', true]);
+    flow.onUiAction('resume');
+    expect([flow.state, ui.screen, view.stowed]).toEqual(['loadout', 'loadout', true]);
+    expect(ui.loadouts).toEqual([0]); // not opened afresh, which would lose the picks
+    flow.togglePause();
+    flow.onUiAction('restart');
+    expect([flow.state, ui.loadouts]).toEqual(['loadout', [0, 0]]);
+    flow.togglePause();
+    flow.onUiAction('menu');
+    expect([flow.state, view.stowed]).toEqual(['menu', false]);
   });
 
   it('pauses during the level transition, carrying on with its countdown after', () => {

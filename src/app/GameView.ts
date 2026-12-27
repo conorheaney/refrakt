@@ -54,6 +54,12 @@ export class GameView {
   /** Scales how strong camera sway on impacts is (attract mode uses a calmer value). */
   intensity = 1;
 
+  /** The paddle and its waiting ball are out of sight, while the power-up console stands in their place. */
+  set stowed(stowed: boolean) {
+    this.balls.stowed = stowed;
+    this.paddle.group.visible = !stowed;
+  }
+
   private readonly env: Environment;
   /** Living touches on things painted in the world's backdrop (content/backdropAccents.ts). */
   private readonly accents: BackdropAccentsView;
@@ -304,6 +310,7 @@ export class GameView {
       this.refrakt.clear();
       this.combo.clear();
       this.loss.clear();
+      this.bricks.restartEntrance();
       const campaign = world.campaign;
       this.worldAccents = campaign.worldAt(index).accents ?? [];
       this.showBackdrop(campaign.worldIndexOf(index));
@@ -460,6 +467,8 @@ export class GameView {
     this.clock += realDt;
 
     this.loss.update(time, world);
+    // The level shows itself while the player picks power-ups for it, before its clock has run at all.
+    if (simDt === 0 && world.phase === 'serve') this.bricks.advanceEntrance(realDt);
     this.bricks.update(world, this.loss.dim);
     this.balls.update(world, alpha, simDt, this.particles, fxDt);
     this.paddle.update(world, alpha, realDt);

@@ -21,6 +21,8 @@ export type GameState =
 export interface FlowView {
   /** How strongly effects play: subdued in the menu's attract mode, full in a run. */
   intensity: number;
+  /** Set while the power-up console stands where the paddle and ball wait: they are not drawn. */
+  stowed: boolean;
   /** Advances the view by this frame's clocks; `alpha` interpolates between simulation steps. */
   update(time: FrameTime, alpha: number): void;
   /** The field X under a pointer position (normalised device coordinates), or null off the play plane. */
@@ -40,7 +42,7 @@ export interface FlowUi {
   /** A new run starts: nothing the last one left on the HUD (callouts, bonuses in flight, its score) carries over. */
   resetRun(): void;
   setMenuBest(best: number): void;
-  openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void;
+  openLoadout(preselect: readonly PowerUpKind[]): void;
   /** A title over the scene, up among the bricks, or `centred` in the middle of the screen. */
   banner(title: string, subtitle?: string, seconds?: number, centred?: boolean): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
@@ -181,8 +183,10 @@ export class GameFlow {
   private pendingState: GameState | null = null;
   /** The player's last confirmed power-up loadout this session (pre-selected next time); null before the first. */
   private lastLoadout: readonly PowerUpKind[] | null = null;
-  /** The state a pause returns to: a level in play, or the transition after one. */
-  private resumeTo: 'playing' | 'transition' = 'playing';
+  /** The state a pause returns to: a level in play, the transition after one, or the power-up picker before it. */
+  private resumeTo: 'playing' | 'transition' | 'loadout' = 'playing';
+  /** Going back to `resumeTo`, rather than leaving the pause for something new. */
+  private resuming = false;
 
   constructor(
     private readonly world: World,
@@ -286,11 +290,11 @@ export class GameFlow {
   }
 
   togglePause(): void {
-    if (this.pausable) this.fsm.transition('paused');
+    if (this.pausable || this.fsm.is('loadout')) this.fsm.transition('paused');
     else if (this.fsm.is('paused')) this.resume();
   }
 
-  /** The window lost focus, the tab was hidden or the graphics context was lost: pause a level in play. */
+  /** The window lost focus, the tab was hidden or the graphics context was lost: pause a level in play. (The picker waits anyway.) */
   autoPause(): void {
     if (this.pausable) this.fsm.transition('paused');
   }
@@ -339,6 +343,7 @@ export class GameFlow {
 
     fsm.register('menu', {
       enter: () => {
+        view.stowed = false;
         world.demo = true;
         audio.setEffectsEnabled(false);
         view.intensity = 0.3;
@@ -370,22 +375,27 @@ export class GameFlow {
       },
     });
 
-    // Power-up picker shown before every level. The level is already loaded (ball waiting on the paddle)
+    // Power-up picker shown before every level, below the level itself, so the picks can suit it. It is already loaded
     // but the simulation is not stepped, so no time passes, nothing moves and nothing can drop.
     fsm.register('loadout', {
       enter: () => {
         ui.setHudVisible(true);
         audio.setMusicIntensity(0.15);
-        ui.openLoadout(world.levelIndex, this.lastLoadout ?? []);
+        view.stowed = true;
+        // Back from a pause, the picks made so far still stand.
+        if (this.resuming) ui.showScreen('loadout');
+        else ui.openLoadout(this.lastLoadout ?? []);
       },
       update: (dt) => {
-        view.update(frameTime(dt, 0), this.alpha);
+        // The scene lives on around the held game: the bricks arrive, and its rain or snow keeps falling.
+        view.update(frameTime(dt, 0, true), this.alpha);
         this.updateHud(dt);
       },
     });
 
     fsm.register('playing', {
       enter: () => {
+        view.stowed = false;
         ui.showScreen(null);
         ui.setHudVisible(true);
       },
@@ -398,7 +408,7 @@ export class GameFlow {
 
     fsm.register('paused', {
       enter: (previous) => {
-        this.resumeTo = previous === 'transition' ? 'transition' : 'playing';
+        this.resumeTo = previous === 'transition' || previous === 'loadout' ? previous : 'playing';
         ui.showScreen('pause');
         audio.setMusicIntensity(0.1);
         audio.setPaused(true);
@@ -630,7 +640,9 @@ export class GameFlow {
 
   private resume(): void {
     this.input.consumeAction();
+    this.resuming = true;
     this.fsm.transition(this.resumeTo);
+    this.resuming = false;
   }
 
   // ------------------------------------------------------------ world events

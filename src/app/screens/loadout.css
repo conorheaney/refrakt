@@ -1,136 +1,210 @@
 /* ------------------------------------------------------- loadout picker */
-/* Calm, steady states only: colour/opacity fades, no transforms, no keyframe animation. */
-
-.loadout-sub {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--dim);
+/*
+ * The top bar's console, turned over at the foot of the screen (its outline is .dock-art's): the same glass, lit edge and
+ * chamfered bays, with nothing over the level above it. It rises into place and sinks away as play begins.
+ */
+.screen.loadout {
+  display: block;
+  padding: 0;
+  transform: none;
+  background: none;
 }
-.loadout-grid {
+.screen.loadout.visible {
+  pointer-events: none; /* the top bar's pause button is live above it */
+}
+.dock {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1920px;
+  height: 190px;
+  transform: translateY(60%);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.loadout.visible .dock {
+  transform: none;
+}
+.dock-glass {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(
+    0 60px,
+    86px 60px,
+    108px 42px,
+    792px 42px,
+    814px 26px,
+    1106px 26px,
+    1128px 42px,
+    1812px 42px,
+    1834px 60px,
+    1920px 60px,
+    1920px 190px,
+    0 190px
+  );
+  backdrop-filter: blur(14px) saturate(1.25) brightness(0.7);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.7);
+}
+.dock-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.dock-bay {
+  position: absolute;
+  top: 42px;
+  bottom: 0;
+  width: 684px;
   display: grid;
-  grid-template-columns: repeat(4, 300px);
-  gap: 18px;
-  margin-top: 6px;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
 }
+.dock-bay.left {
+  left: 108px;
+}
+.dock-bay.right {
+  left: 1128px;
+}
+/* A power-up: its icon over its name, bare on the glass. Picked, the console lights up under it in its colour. */
 .pick {
   pointer-events: auto;
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  min-height: 196px;
-  padding: 20px 20px 18px;
-  border-radius: 18px;
-  border: 2px solid var(--edge);
-  background: var(--glass-strong);
-  color: var(--ink);
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
   font: inherit;
-  text-align: left;
   cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    opacity 0.15s ease;
 }
-.pick:hover {
-  border-color: var(--edge-bright);
+/* The top bar's dividers between readouts. */
+.pick + .pick::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 26px;
+  bottom: 26px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(111, 208, 255, 0), rgba(111, 208, 255, 0.4), rgba(111, 208, 255, 0));
+}
+/* Pointed at, a faint plate shows behind it; picked, the plate lights up in its colour, framed. */
+.pick::before {
+  content: '';
+  position: absolute;
+  inset: 14px 12px;
+  border: 2px solid var(--c);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c) 48%, transparent),
+    color-mix(in srgb, var(--c) 16%, transparent)
+  );
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--c) 50%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.pick:is(:hover, :focus-visible):not(.locked)::before {
+  opacity: 0.3;
+}
+.pick.on::before,
+.pick.on:is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+.pick svg {
+  position: relative;
+  width: 52px;
+  height: 52px;
+}
+.pick b {
+  position: relative;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  color: rgba(190, 222, 245, 0.78);
+}
+.pick :is(svg, b) {
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease;
+}
+.pick:is(:hover, .on) b {
+  color: #fff;
+}
+.pick.locked {
+  cursor: default;
+}
+.pick.locked :is(svg, b) {
+  opacity: 0.36;
+}
+/* All three chosen: the rest lose their colour, so only the picks have any. */
+.pick.locked svg {
+  filter: grayscale(1);
 }
 .pick:focus {
   outline: none;
 }
-.pick:focus-visible {
-  outline: 3px solid rgba(235, 243, 255, 0.85);
-  outline-offset: 3px;
+.pick:focus-visible b {
+  text-decoration: underline 2px;
+  text-underline-offset: 7px;
 }
-.pick.on {
-  border-color: var(--c);
-  background: color-mix(in srgb, var(--c) 16%, rgba(16, 20, 28, 0.9));
-}
-.pick.locked {
-  opacity: 0.45;
-  cursor: default;
-}
-.pick-icon {
-  display: inline-flex;
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(180deg, rgba(40, 46, 58, 0.95), rgba(18, 21, 28, 0.95));
-  border: 1px solid rgba(170, 185, 205, 0.35);
-}
-.pick-icon svg {
-  width: 40px;
-  height: 40px;
-}
-.pick-text {
+/* The raised centre bay: the picks made, and Start, off until every pip is lit. */
+.dock-centre {
+  position: absolute;
+  left: 814px;
+  top: 26px;
+  bottom: 0;
+  width: 292px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
 }
-.pick-text b {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: var(--c);
+.dock-centre .btn {
+  width: 236px;
 }
-.pick-text span {
-  font-size: 16px;
-  line-height: 1.4;
-  color: var(--dim);
-}
-.pick.on .pick-text span {
-  color: rgba(236, 241, 248, 0.88);
-}
-/* Selected marker: a filled check badge in the card's colour (hidden when not selected). */
-.pick-check {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2px solid rgba(220, 230, 245, 0.35);
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
-}
-.pick.on .pick-check {
-  border-color: var(--c);
-  background: var(--c);
-}
-.pick.on .pick-check::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: 3px;
-  width: 7px;
-  height: 13px;
-  border: solid #0d1118;
-  border-width: 0 3px 3px 0;
-  transform: rotate(45deg);
-}
-.loadout-hint {
-  margin: 4px 0 0;
-  min-height: 1.4em;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--orange);
-}
-.loadout-keys {
+.dock-centre .pips {
+  gap: 10px;
   margin: 0;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  color: var(--dim);
 }
-.loadout-keys kbd {
-  margin: 0 2px;
+.dock-centre .pips i {
+  width: 38px;
+  height: 12px;
+  border-radius: 6px;
+}
+.dock-centre .pips i.full {
+  border-color: color-mix(in srgb, var(--c) 60%, white);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 45%, white), var(--c) 60%);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--c) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+/* What the power-up pointed at does. */
+.loadout-tip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 186px;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.95),
+    0 0 14px rgba(0, 0, 0, 0.9),
+    0 0 30px rgba(0, 0, 0, 0.7);
+}
+/* The console stands where the debug readout sits. */
+.hud:has(~ .loadout.visible) .perf-readout {
+  visibility: hidden;
 }
 
 .hiscore {

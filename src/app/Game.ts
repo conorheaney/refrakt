@@ -161,6 +161,9 @@ export class Game {
       set intensity(value: number) {
         view.intensity = value;
       },
+      set stowed(value: boolean) {
+        view.stowed = value;
+      },
       update: (time, alpha) => view.update(time, alpha),
       pointerToFieldX: (ndcX, ndcY) => view.rig.pointerToFieldX(ndcX, ndcY),
       project: (x, y) => {

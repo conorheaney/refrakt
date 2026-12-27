@@ -152,13 +152,40 @@ export const TEMPLATE = /* html */ `
   <nav><button class="btn" data-nav="back">Back</button></nav>
 </section>
 
-<section class="screen panel loadout" data-screen="loadout" aria-labelledby="loadoutTitle">
-  <h2 id="loadoutTitle">Choose power-ups</h2>
-  <p class="loadout-sub"><span data-ref="loadoutLevel">Space Level 1</span> &middot; only the ${LOADOUT_SIZE} you pick can drop this level</p>
-  <div class="loadout-grid" role="group" aria-label="Power-ups" data-ref="loadoutGrid"></div>
-  <p class="loadout-hint" data-ref="loadoutHint" aria-live="polite"></p>
-  <nav><button class="btn primary" data-ref="loadoutStart" data-loadout="start" disabled>Start level</button><button class="btn" data-action="menu">Quit to menu</button></nav>
-  <p class="loadout-keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> / <kbd>Tab</kbd> move &nbsp; <kbd>Enter</kbd> / <kbd>Space</kbd> select &nbsp; <kbd>S</kbd> start &nbsp; <kbd>Esc</kbd> quit</p>
+<!--
+  The level stays in full view; the top bar's console, turned over, rises at the foot of the screen in the paddle's
+  place. Four power-ups in each side bay, and Start in the raised centre bay under a pip for each pick. (The way out is
+  the top bar's pause button.)
+-->
+<section class="screen loadout" data-screen="loadout" aria-label="Choose ${LOADOUT_SIZE} power-ups">
+  <p class="loadout-tip" data-ref="loadoutTip" aria-live="polite"></p>
+  <div class="dock">
+    <div class="dock-glass"></div>
+    <svg class="dock-art" viewBox="0 0 1920 190" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="dockPanel" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#04070e" stop-opacity="0.8"/>
+          <stop offset="1" stop-color="#08111f" stop-opacity="0.5"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920 V190 H0 Z" fill="url(#dockPanel)"/>
+      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="4" filter="url(#hudBloom)"/>
+      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.25"/>
+      <path d="M86 60 L108 42 M792 42 L814 26 M1106 26 L1128 42 M1812 42 L1834 60" stroke="#cfeeff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round"/>
+      <g class="dock-sill">
+        <path d="M834 26 H1086" stroke="url(#hudSill)" stroke-width="8" filter="url(#hudBloom)" opacity="0.85"/>
+        <path d="M814 26 H1106" stroke="url(#hudSill)" stroke-width="2.5"/>
+      </g>
+    </svg>
+    <div data-ref="loadoutGrid">
+      <div class="dock-bay left" role="group" aria-label="Paddle and ball" data-ref="loadoutLeft"></div>
+      <div class="dock-centre">
+        <span class="pips" data-ref="loadoutPips" aria-hidden="true"></span>
+        <button class="btn primary" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
+      </div>
+      <div class="dock-bay right" role="group" aria-label="Attack and lives" data-ref="loadoutRight"></div>
+    </div>
+  </div>
 </section>
 
 <section class="screen panel" data-screen="pause">

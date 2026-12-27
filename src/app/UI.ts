@@ -139,10 +139,9 @@ export class UI {
       callbacks.onScoreFlight(moment),
     );
     this.rewards = new RewardsScreen(this.ref);
-    this.loadout = new LoadoutPicker(this.ref, campaign, () => this.current === 'loadout', {
+    this.loadout = new LoadoutPicker(this.ref, () => this.current === 'loadout', {
       onClick: () => callbacks.onClick(),
       onConfirm: (kinds) => callbacks.onLoadoutConfirm(kinds),
-      onLeave: () => callbacks.onAction('menu'),
     });
     this.settingsScreen = new SettingsScreen(this.ref, settings, (changed) => callbacks.onSettingsChanged(changed));
     this.bindButtons();
@@ -162,9 +161,9 @@ export class UI {
     this.screens.forEach((el, key) => el.classList.toggle('visible', key === id));
   }
 
-  /** Opens the power-up picker for a level, pre-selecting `preselect` (an empty list on the first level). */
-  openLoadout(levelIndex: number, preselect: readonly PowerUpKind[]): void {
-    this.loadout.prepare(levelIndex, preselect);
+  /** Opens the power-up picker below the loaded level, pre-selecting `preselect` (an empty list on the first level). */
+  openLoadout(preselect: readonly PowerUpKind[]): void {
+    this.loadout.prepare(preselect);
     this.showScreen('loadout');
     this.loadout.focusFirst();
   }

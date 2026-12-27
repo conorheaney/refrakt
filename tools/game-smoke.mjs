@@ -90,7 +90,8 @@ try {
     await evaluate(`document.querySelector('[data-ref="worldPick"] [data-world-index="${i}"]').click()`);
     await click('[data-action="play"]');
     await showing('loadout');
-    assert.equal(await ref('loadoutLevel'), `${name} Level 1`);
+    // The level is on show behind the picker, named by the HUD.
+    assert.equal(`${await ref('worldName')} ${await ref('levelNum')}`, `${name} 1`);
     // Nothing is picked on the first run (Start is off until three are); later runs keep the last picks.
     const start = `document.querySelector('[data-ref="loadoutStart"]')`;
     if (i === 0) {
@@ -98,6 +99,13 @@ try {
       await evaluate(
         `document.querySelectorAll('[data-ref="loadoutGrid"] button').forEach((b, i) => { if (i < 3) b.click(); })`,
       );
+    }
+    if (i === 0) {
+      // Pausing here and going back keeps the picks.
+      await evaluate(`document.querySelector('.pause-btn').click()`);
+      await showing('pause');
+      await click('[data-action="resume"]');
+      await showing('loadout');
     }
     assert.equal(await evaluate(`${start}.disabled`), false, `${name}: Start on with three picks`);
     await click('[data-ref="loadoutStart"]');

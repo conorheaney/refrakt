@@ -127,6 +127,9 @@ export class BrickView {
   private readonly goldTint = new THREE.Color(0xffa51f);
   private readonly phaseTint = new THREE.Color(0xa58cff);
 
+  /** Seconds the wall's entrance is ahead of the game's clock: it plays under the power-up picker, where that waits. */
+  private lead = 0;
+
   constructor(scene: THREE.Scene) {
     const { geometry, shape } = createBrickGeometry(GRID.halfW, GRID.halfH, GRID.depth);
     const capacity = GRID.cols * GRID.rows;
@@ -204,6 +207,16 @@ export class BrickView {
     }
   }
 
+  /** A level has loaded: its wall comes in from the start. */
+  restartEntrance(): void {
+    this.lead = 0;
+  }
+
+  /** Carries the entrance on by `dt` real seconds while the game itself holds still. */
+  advanceEntrance(dt: number): void {
+    this.lead += dt;
+  }
+
   update(world: World, dim: number): void {
     const time = world.time;
     const counts = this.counts;
@@ -222,7 +235,7 @@ export class BrickView {
     for (let i = 0; i < bricks.length; i++) {
       const b = bricks[i];
       if (!b.alive) continue;
-      const spawn = clamp((time - b.spawnTime) / 0.5, 0, 1);
+      const spawn = clamp((time + this.lead - b.spawnTime) / 0.5, 0, 1);
       if (spawn <= 0) continue;
 
       const mesh = this.meshes[b.kind];

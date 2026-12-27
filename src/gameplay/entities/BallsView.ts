@@ -80,6 +80,8 @@ const COMBO_RING_FROM: number = COMBO_START.ring.from;
 const COMBO_RING_CLOSE: number = COMBO_START.ring.close;
 
 export class BallsView {
+  /** Nothing drawn: the power-up console stands where the ball waits. */
+  stowed = false;
   /** Interpolated position of the lowest ball, used for lighting and camera focus. */
   focusX = 0;
   focusY = 0;
@@ -265,7 +267,7 @@ export class BallsView {
       const mesh = this.meshes[i];
       const trail = this.trails[i];
       const ring = this.rings[i];
-      const shown = ball.active && !ball.away;
+      const shown = ball.active && !ball.away && !this.stowed;
       mesh.visible = shown;
       ring.visible = shown && ringOn;
       if (!shown) {

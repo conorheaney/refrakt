@@ -1,13 +1,20 @@
 import { LOADOUT_SIZE } from '../../gameplay/config';
 import { iconSvg } from '../../gameplay/powerups/icons';
 import { POWERUPS } from '../../gameplay/powerups/powerUps';
-import { POWERUP_KIND_COUNT, type PowerUpKind } from '../../gameplay/types';
-import type { Campaign } from '../../content/campaign';
+import { POWERUP_KIND_COUNT, PowerUpKind } from '../../gameplay/types';
 import { hexColor } from '../format';
 import type { Ref } from '../uiRefs';
 
-/** Columns in the picker's grid (for arrow-key navigation; must match the CSS). */
-const LOADOUT_COLUMNS = 4;
+/** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, and the extra life. */
+const LEFT: readonly PowerUpKind[] = [PowerUpKind.Expand, PowerUpKind.Magnet, PowerUpKind.Slow, PowerUpKind.Shield];
+const RIGHT = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => k as PowerUpKind).filter((k) => !LEFT.includes(k));
+/** The cards' order along the console. */
+const ORDER: readonly PowerUpKind[] = [...LEFT, ...RIGHT];
+
+/** The card an event happened on or moved to, if any. */
+function cardOf(target: EventTarget | null): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>('.pick') : null;
+}
 
 /** What the picker asks of the rest of the game. */
 export interface LoadoutPickerCallbacks {
@@ -15,58 +22,76 @@ export interface LoadoutPickerCallbacks {
   onClick(): void;
   /** The player confirmed exactly LOADOUT_SIZE distinct kinds for the next level. */
   onConfirm(kinds: readonly PowerUpKind[]): void;
-  /** The player backed out of the run (Escape). */
-  onLeave(): void;
 }
 
 /**
- * The power-up picker shown before every level: one card per kind, LOADOUT_SIZE to choose, by pointer or keyboard
- * (arrows move, Enter/Space toggle or press Start, S starts, Escape leaves).
+ * The power-up picker shown before every level, on a console below the level it is for: a card per kind in the bays either
+ * side of Start, and a pip for each of the LOADOUT_SIZE picks to light. By pointer or keyboard (left and right move,
+ * Enter/Space toggle or press Start, S starts). What a power-up does shows only for the card pointed at or focused.
  */
 export class LoadoutPicker {
-  /** One card per power-up kind (index = PowerUpKind). */
+  /** One card per power-up kind, as ORDER has them. */
   private readonly cards: HTMLButtonElement[] = [];
+  /** One per pick to make, each lit in its pick's colour. */
+  private readonly pips: HTMLElement[] = [];
   /** The picks so far, in order. */
   private picks: PowerUpKind[] = [];
-  /** A pick past LOADOUT_SIZE was refused: the hint says why. */
-  private blocked = false;
   /** performance.now() of the last Enter/Space the picker handled (see `click`). */
   private keyTime = -1e9;
 
   constructor(
     private readonly ref: Ref,
-    private readonly campaign: Campaign,
     /** Whether the picker's screen is the one showing. */
     private readonly isOpen: () => boolean,
     private readonly callbacks: LoadoutPickerCallbacks,
   ) {
     const grid = ref('loadoutGrid');
-    for (let k = 0; k < POWERUP_KIND_COUNT; k++) {
-      const info = POWERUPS[k as PowerUpKind];
+    for (const k of ORDER) {
+      const info = POWERUPS[k];
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'pick';
       card.dataset.kind = String(k);
       card.setAttribute('aria-pressed', 'false');
       card.style.setProperty('--c', hexColor(info.color));
-      card.innerHTML = `<span class="pick-icon">${iconSvg(k as PowerUpKind)}</span><span class="pick-text"><b>${info.name}</b><span>${info.description}</span></span><i class="pick-check" aria-hidden="true"></i>`;
-      grid.appendChild(card);
+      card.setAttribute('aria-description', info.description);
+      card.innerHTML = `${iconSvg(k)}<b>${info.name}</b>`;
+      ref(LEFT.includes(k) ? 'loadoutLeft' : 'loadoutRight').appendChild(card);
       this.cards.push(card);
     }
+    for (let i = 0; i < LOADOUT_SIZE; i++) this.pips.push(ref('loadoutPips').appendChild(document.createElement('i')));
+    grid.addEventListener('pointerover', (e) => this.explain(cardOf(e.target)));
+    grid.addEventListener('pointerout', (e) => {
+      // A finger lifting is not a pointer moving away: what it touched stays explained.
+      if (e.pointerType !== 'touch') this.explain(cardOf(e.relatedTarget));
+    });
+    grid.addEventListener('focusin', (e) => {
+      const card = cardOf(e.target);
+      if (card?.matches(':focus-visible')) this.explain(card);
+    });
+    grid.addEventListener('focusout', (e) => this.explain(cardOf(e.relatedTarget)));
     window.addEventListener('keydown', this.onKey);
   }
 
+  /** Says what `card`'s power-up does, or nothing. */
+  private explain(card: HTMLElement | null): void {
+    const info = card && POWERUPS[Number(card.dataset.kind) as PowerUpKind];
+    const tip = this.ref('loadoutTip');
+    tip.textContent = info ? info.description : '';
+    if (info) tip.style.setProperty('--c', hexColor(info.color));
+  }
+
   /** Sets the picker up for a level, pre-selecting `preselect` (an empty list on the first level). */
-  prepare(levelIndex: number, preselect: readonly PowerUpKind[]): void {
+  prepare(preselect: readonly PowerUpKind[]): void {
     this.picks = preselect.filter((k, i) => preselect.indexOf(k) === i).slice(0, LOADOUT_SIZE);
-    this.blocked = false;
-    this.ref('loadoutLevel').textContent = this.campaign.stageLabel(levelIndex);
+    this.explain(null);
     this.render();
   }
 
   /** Starts keyboard users on the first selected card (or the first card), or on Start if ready. */
   focusFirst(): void {
-    const focus = this.picks.length === LOADOUT_SIZE ? this.ref('loadoutStart') : this.cards[this.picks[0] ?? 0];
+    const focus =
+      this.picks.length === LOADOUT_SIZE ? this.ref('loadoutStart') : this.cardFor(this.picks[0] ?? ORDER[0]);
     focus.focus({ preventScroll: true });
   }
 
@@ -93,38 +118,37 @@ export class LoadoutPicker {
     return false;
   }
 
+  private cardFor(kind: PowerUpKind): HTMLButtonElement {
+    return this.cards[ORDER.indexOf(kind)];
+  }
+
   private toggle(kind: PowerUpKind): void {
     const at = this.picks.indexOf(kind);
-    if (at >= 0) {
-      this.picks.splice(at, 1);
-      this.blocked = false;
-    } else if (this.picks.length < LOADOUT_SIZE) {
-      this.picks.push(kind);
-      this.blocked = false;
-    } else {
-      // A pick past the loadout is refused (nothing is replaced); the hint explains why.
-      this.blocked = true;
+    if (at >= 0) this.picks.splice(at, 1);
+    else if (this.picks.length < LOADOUT_SIZE) this.picks.push(kind);
+    else {
+      // A pick past the loadout is refused (nothing is replaced): the full pips light up to show why.
+      this.ref('loadoutPips').animate({ filter: ['brightness(2.4)', 'none'] }, 500);
+      return;
     }
     this.render();
   }
 
   private render(): void {
     const full = this.picks.length >= LOADOUT_SIZE;
-    this.cards.forEach((card, k) => {
-      const on = this.picks.includes(k as PowerUpKind);
+    this.cards.forEach((card, i) => {
+      const on = this.picks.includes(ORDER[i]);
       card.classList.toggle('on', on);
       card.classList.toggle('locked', full && !on);
       card.setAttribute('aria-pressed', String(on));
       card.setAttribute('aria-disabled', String(full && !on));
     });
-    const missing = LOADOUT_SIZE - this.picks.length;
-    this.ref<HTMLButtonElement>('loadoutStart').disabled = missing !== 0;
-    this.ref('loadoutHint').textContent =
-      missing > 0
-        ? `Pick ${missing} more`
-        : this.blocked
-          ? `${LOADOUT_SIZE} already chosen. Deselect one to swap it.`
-          : 'Ready. Only these can drop this level.';
+    this.pips.forEach((pip, i) => {
+      pip.classList.toggle('full', i < this.picks.length);
+      if (i < this.picks.length) pip.style.setProperty('--c', hexColor(POWERUPS[this.picks[i]].color));
+    });
+    this.ref('loadoutGrid').setAttribute('aria-label', `${this.picks.length} of ${LOADOUT_SIZE} chosen`);
+    this.ref<HTMLButtonElement>('loadoutStart').disabled = !full;
   }
 
   private confirm(): void {
@@ -134,45 +158,33 @@ export class LoadoutPicker {
     this.callbacks.onConfirm(kinds);
   }
 
-  /** Keyboard control: arrows move, Enter/Space toggle (or press Start), S starts, Escape leaves. */
+  /** Keyboard control: arrows move, Enter/Space toggle (or press Start), S starts. (Pausing is the game's own key.) */
   private readonly onKey = (e: KeyboardEvent): void => {
     if (!this.isOpen() || e.repeat) return;
     const start = this.ref<HTMLButtonElement>('loadoutStart');
     const cards = this.cards;
     const active = document.activeElement;
     const index = cards.indexOf(active as HTMLButtonElement);
-    const last = cards.length - 1;
-    let target: HTMLElement | null = null;
+    // Along the console, Start between its bays.
+    const row = [...cards.slice(0, LEFT.length), start, ...cards.slice(LEFT.length)].filter((el) => !el.disabled);
+    const at = row.indexOf(active as HTMLButtonElement);
+    let target: HTMLElement | undefined;
     switch (e.code) {
       case 'ArrowLeft':
-        target = index > 0 ? cards[index - 1] : index === 0 ? null : cards[last];
+        target = at < 0 ? row.at(-1) : row[at - 1];
         break;
       case 'ArrowRight':
-        target = index >= 0 && index < last ? cards[index + 1] : index === last ? start : cards[0];
-        break;
-      case 'ArrowUp':
-        target =
-          index >= LOADOUT_COLUMNS
-            ? cards[index - LOADOUT_COLUMNS]
-            : index >= 0
-              ? null
-              : cards[last - (LOADOUT_COLUMNS - 1)];
-        break;
-      case 'ArrowDown':
-        target =
-          index >= 0 && index + LOADOUT_COLUMNS <= last
-            ? cards[index + LOADOUT_COLUMNS]
-            : index >= 0
-              ? start
-              : cards[0];
+        target = row[at + 1];
         break;
       case 'Enter':
       case 'Space':
       case 'NumpadEnter':
+        // The top bar's pause button answers for itself.
+        if (active instanceof HTMLButtonElement && at < 0) return;
         this.keyTime = performance.now();
         if (index >= 0) {
           this.callbacks.onClick();
-          this.toggle(index as PowerUpKind);
+          this.toggle(ORDER[index]);
         } else if (active === start) {
           this.confirm();
         } else {
@@ -183,12 +195,6 @@ export class LoadoutPicker {
       case 'KeyS':
         e.preventDefault();
         this.confirm();
-        return;
-      case 'Escape':
-        // Back out of the run to the main menu.
-        e.preventDefault();
-        this.callbacks.onClick();
-        this.callbacks.onLeave();
         return;
       default:
         return;

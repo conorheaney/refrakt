@@ -33,7 +33,7 @@ export interface PowerUpDef {
   readonly duration: number;
   /** Relative chance among the kinds allowed to drop. */
   readonly weight: number;
-  /** One line for the loadout picker. */
+  /** A few words for the loadout picker. */
   readonly description: string;
   /** In force while the timer runs (timed kinds only). */
   readonly modifiers?: PowerUpModifiers;
@@ -59,7 +59,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x4dff88,
     duration: EXPAND,
     weight: 18,
-    description: `Widens the paddle by ${Math.round((PADDLE.expandedWidth / PADDLE.width - 1) * 100)}% for ${secs(EXPAND)}.`,
+    description: `${Math.round((PADDLE.expandedWidth / PADDLE.width - 1) * 100)}% wider paddle · ${secs(EXPAND)}`,
     modifiers: { widePaddle: true },
   },
   [PowerUpKind.Multi]: {
@@ -68,7 +68,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x2be0ff,
     duration: 0,
     weight: 16,
-    description: 'Splits every ball in play into three.',
+    description: 'Every ball splits into three',
     onCollect: (world) => world.ballPhysics.splitAll(),
   },
   [PowerUpKind.Laser]: {
@@ -77,7 +77,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xff3b6b,
     duration: LASER,
     weight: 14,
-    description: `The paddle fires twin lasers for ${secs(LASER)}.`,
+    description: `Paddle fires twin lasers · ${secs(LASER)}`,
     modifiers: { lasers: true },
   },
   [PowerUpKind.Slow]: {
@@ -86,7 +86,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x4d7dff,
     duration: SLOW,
     weight: 12,
-    description: `Slows the ball to ${Math.round(BALL.slowFactor * 100)}% speed for ${secs(SLOW)}.`,
+    description: `Ball at ${Math.round(BALL.slowFactor * 100)}% speed · ${secs(SLOW)}`,
     modifiers: { ballSpeedScale: BALL.slowFactor },
   },
   [PowerUpKind.Fire]: {
@@ -95,7 +95,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xff8a2b,
     duration: FIRE,
     weight: 10,
-    description: `The ball smashes straight through bricks (not Steel) for ${secs(FIRE)}.`,
+    description: `Ball smashes through all but Steel · ${secs(FIRE)}`,
     modifiers: { pierce: true },
   },
   [PowerUpKind.Magnet]: {
@@ -104,7 +104,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xb04dff,
     duration: MAGNET,
     weight: 10,
-    description: `The paddle catches the ball so you can aim the release, for ${secs(MAGNET)}.`,
+    description: `Paddle catches the ball to aim it · ${secs(MAGNET)}`,
     modifiers: { catchBall: true },
     onExpire: (world) => world.ballPhysics.launchStuck(),
   },
@@ -114,7 +114,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x7dfff0,
     duration: 0,
     weight: 12,
-    description: `A barrier across the floor that saves the ball ${SHIELD_PICKUP} times; more stack up to ${SHIELD_CHARGES}.`,
+    description: `Floor saves the ball ×${SHIELD_PICKUP} (stacks to ${SHIELD_CHARGES})`,
     onCollect: (world) => {
       world.shieldCharges = Math.min(SHIELD_CHARGES, world.shieldCharges + SHIELD_PICKUP);
     },
@@ -125,7 +125,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xff6bd0,
     duration: 0,
     weight: 3,
-    description: `One extra life (up to ${PLAYER.maxLives}).`,
+    description: `+1 life (up to ${PLAYER.maxLives})`,
     onCollect: (world) => {
       world.lives = Math.min(PLAYER.maxLives, world.lives + 1);
     },
