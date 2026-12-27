@@ -189,9 +189,9 @@ try {
   );
   assert.equal(
     await evaluate(
-      `document.querySelector('#game-preview').contentDocument.querySelector('[data-ref="loadoutLevel"]').textContent`,
+      `['worldName', 'levelNum'].map((ref) => document.querySelector('#game-preview').contentDocument.querySelector('[data-ref="' + ref + '"]').textContent).join(' ')`,
     ),
-    'Browser smoke world Level 1',
+    'Browser smoke world 1',
   );
   await evaluate(
     `const d=document.querySelector('#game-preview').contentDocument;for(let i=0;i<3;i++)d.querySelectorAll('[data-ref="loadoutGrid"] button')[i].click();d.querySelector('[data-ref="loadoutStart"]').click();`,
@@ -224,8 +224,10 @@ try {
     'saved-world run',
   );
   assert.equal(
-    await evaluate(`document.querySelector('[data-ref="loadoutLevel"]').textContent`),
-    'Browser smoke world Level 1',
+    await evaluate(
+      `['worldName', 'levelNum'].map((ref) => document.querySelector('[data-ref="' + ref + '"]').textContent).join(' ')`,
+    ),
+    'Browser smoke world 1',
   );
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(

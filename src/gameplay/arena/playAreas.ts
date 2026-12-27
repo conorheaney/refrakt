@@ -245,7 +245,7 @@ export function paddleIntervals(contour: readonly Point[], y: number, width: num
   return result.map(([a, b]): Interval => [a + width / 2, b - width / 2]).filter(([a, b]) => b >= a);
 }
 
-/** Pick a stable horizontal lane with room for the expanded paddle, nearest the polygon's centre. */
+/** Pick a stable horizontal lane with room for the paddle, nearest the polygon's centre. */
 export function findPaddleLane(area: PolygonArea, width: number, halfHeight: number): { y: number; spans: Interval[] } {
   const contour = areaContour(area);
   const min = Math.min(...contour.map((p) => p.y)) + halfHeight + 1e-4;
@@ -259,18 +259,5 @@ export function findPaddleLane(area: PolygonArea, width: number, halfHeight: num
     const spans = paddleIntervals(contour, y, width, halfHeight);
     if (spans.some(([a, b]) => b - a > 0.1)) return { y, spans };
   }
-  throw new Error('Widen the paddle area to fit the expanded paddle and leave room to move.');
-}
-
-export function clampToSpans(x: number, spans: readonly Interval[]): number {
-  let result = x,
-    best = Infinity;
-  for (const [a, b] of spans) {
-    const value = Math.max(a, Math.min(b, x));
-    if (Math.abs(value - x) < best) {
-      best = Math.abs(value - x);
-      result = value;
-    }
-  }
-  return result;
+  throw new Error('Widen the paddle area to fit the paddle and leave room to move.');
 }

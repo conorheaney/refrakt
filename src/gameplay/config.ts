@@ -88,8 +88,6 @@ export const PADDLE = {
   y: -9.25,
   halfH: 0.55,
   width: 4.2,
-  /** The EXPAND power-up keeps its original 1.5x ratio to the base width. */
-  expandedWidth: 6.3,
   /** Pointer chase speed cap (units/s): the paddle trails fast mouse flicks instead of snapping to them. */
   pointerSpeed: 80,
   keySpeed: 32,
@@ -148,13 +146,6 @@ export const SCORING = {
 export const TIME_LIMIT = {
   /** The HUD's clock turns red for the last this many seconds. */
   warning: 10,
-} as const;
-
-export const LASER = {
-  speed: 28,
-  cooldown: 0.3,
-  halfLength: 0.4,
-  capacity: 32,
 } as const;
 
 export const DROP = {

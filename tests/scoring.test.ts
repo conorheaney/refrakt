@@ -345,7 +345,7 @@ describe('the combo', () => {
     world.brickDamaged();
     world.paddleReturn();
     expect(holds).toBe(0);
-    world.brickField.damage(brick, 1, 'laser', brick.x, brick.y, 0, -1);
+    world.brickField.damage(brick, 1, 'ball', brick.x, brick.y, 0, -1);
     world.brickField.damage(brick, 1, 'explosion', brick.x, brick.y, 0, -1);
     world.paddleReturn();
     expect(holds).toBe(1);

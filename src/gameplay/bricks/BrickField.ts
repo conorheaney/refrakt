@@ -58,17 +58,6 @@ export class BrickField {
     return this.bricks[row * GRID.cols + col];
   }
 
-  /** The solid brick covering (x, y), if any. */
-  atPoint(x: number, y: number): Brick | null {
-    const grid = this.world.grid;
-    const col = Math.round(x / grid.cellW + (GRID.cols - 1) / 2);
-    const row = Math.round((grid.topY - y) / grid.cellH);
-    const b = this.at(col, row);
-    if (!b || !b.alive || !b.solid) return null;
-    if (Math.abs(x - b.x) > grid.halfW || Math.abs(y - b.y) > grid.halfH) return null;
-    return b;
-  }
-
   /** `color`: a glass brick's colour (index into GLASS_COLOURS; -1: by its row). */
   revive(brick: Brick, kind: BrickKind, spawnTime: number, color = -1): void {
     brick.kind = kind;

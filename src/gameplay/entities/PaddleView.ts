@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FIELD, PADDLE } from '../config';
 import { lerp } from '../../engine/core/math';
-import { PowerUpKind } from '../types';
 import type { HazardSystem, PaddleTint } from '../hazards/hazards';
 import type { World } from '../World';
 import { createSlabGeometry } from '../../engine/render/geometry';
@@ -23,9 +22,7 @@ export class PaddleView {
   readonly powers = new PaddlePowers(PADDLE_HALF_D + 0.035);
   private heave = 0;
   private readonly bar: THREE.Mesh;
-  private readonly stretch = new THREE.Group();
-  private readonly cannonL: THREE.Mesh;
-  private readonly cannonR: THREE.Mesh;
+  private readonly squash = new THREE.Group();
   private readonly barMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private readonly accentMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private readonly topMaterial: THREE.MeshPhysicalMaterial;
@@ -85,7 +82,7 @@ export class PaddleView {
     band.position.set(0, BAND_Y, PADDLE_HALF_D);
     this.bar = new THREE.Mesh(new THREE.BoxGeometry(PADDLE.width * 0.36, 0.09, 0.05), this.barMaterial);
     this.bar.position.set(0, BAND_Y, PADDLE_HALF_D + 0.03);
-    this.stretch.add(body, top, band, this.bar);
+    this.squash.add(body, top, band, this.bar);
 
     // Small warm glints at both front corners.
     const accentGeo = new THREE.BoxGeometry(0.22, 0.06, 0.05);
@@ -93,20 +90,8 @@ export class PaddleView {
       const accent = new THREE.Mesh(accentGeo, this.accentMaterial);
       accent.position.set(s * (halfW - 0.36), -0.04, PADDLE_HALF_D - 0.02);
       accent.rotation.y = s * 0.7;
-      this.stretch.add(accent);
+      this.squash.add(accent);
     }
-
-    const cannonGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.55, 12);
-    const cannonMat = new THREE.MeshStandardMaterial({
-      color: 0xd0d6de,
-      roughness: 0.2,
-      metalness: 1,
-      emissive: 0xff2f4f,
-      emissiveIntensity: 0.8,
-    });
-    this.cannonL = new THREE.Mesh(cannonGeo, cannonMat);
-    this.cannonR = new THREE.Mesh(cannonGeo, cannonMat);
-    this.cannonL.position.y = this.cannonR.position.y = halfH + 0.28;
 
     this.contact = new THREE.Mesh(
       new THREE.PlaneGeometry(PADDLE.width * 1.25, PADDLE_HALF_D * 3.2),
@@ -116,7 +101,7 @@ export class PaddleView {
     this.contact.position.y = FIELD.floorY - PADDLE.y + 0.01;
     this.contact.renderOrder = 1;
 
-    this.group.add(this.stretch, this.cannonL, this.cannonR, this.contact, this.powers.group);
+    this.group.add(this.squash, this.contact, this.powers.group);
     this.color.copy(this.cBase);
     scene.add(this.group);
   }
@@ -133,13 +118,7 @@ export class PaddleView {
     this.heave = p.held ? heldRoll(x - p.heldX) : this.heave * Math.exp(-9 * dt);
     this.group.position.set(x, p.y - hit * 0.03 + Math.abs(this.heave) * half * 0.6, 0);
     this.group.rotation.z = paddleRoll(p) + this.heave;
-    this.stretch.scale.set(p.width / PADDLE.width, 1 - hit * 0.05, 1);
-    this.contact.scale.x = p.width / PADDLE.width;
-
-    const laser = world.hasEffect(PowerUpKind.Laser);
-    this.cannonL.visible = this.cannonR.visible = laser;
-    this.cannonL.position.x = -(half - 0.45);
-    this.cannonR.position.x = half - 0.45;
+    this.squash.scale.y = 1 - hit * 0.05;
 
     const tint = paddleTint(world.hazardSystems);
     if (tint) {
@@ -153,7 +132,7 @@ export class PaddleView {
     this.color.lerp(this.goal, 1 - Math.exp(-6 * dt));
     this.barMaterial.color.copy(this.color).multiplyScalar(1 + hit * 0.35);
     // The power countdowns take over the band while any are running; otherwise the plain light bar shows.
-    this.powers.update(world, p.width, dt);
+    this.powers.update(world, dt);
     this.bar.visible = this.powers.shownCount === 0;
     this.accentMaterial.color.copy(this.color).multiplyScalar(0.55 + hit * 0.2);
     this.topMaterial.emissiveIntensity = 0.18 + hit * 0.15;

@@ -12,7 +12,7 @@ import { World } from '../src/gameplay/World';
 import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
 const FRAME = 1 / 60;
-const PICKS = [PowerUpKind.Expand, PowerUpKind.Laser, PowerUpKind.Shield];
+const PICKS = [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Shield];
 
 /** A GameFlow with fakes that record what it asks of the view, HUD, sound and storage. */
 function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyRecords(), campaign = CLASSIC) {

@@ -2,7 +2,7 @@ import type { AudioEngine } from '../../../engine/audio/AudioEngine';
 import { POWER_WARN } from '../../../gameplay/config';
 import { BRICK_NOTE, now, panOf } from './kit';
 
-/** The sounds of ordinary play: the ball, bricks, power-ups, lasers and the barrier, and the menus' click. */
+/** The sounds of ordinary play: the ball, bricks, power-ups and the barrier, and the menus' click. */
 
 export function launchCue(audio: AudioEngine, x: number): void {
   audio.tone({ freq: 320, endFreq: 720, dur: 0.14, vol: 0.2, type: 'triangle', pan: panOf(x) });
@@ -112,10 +112,6 @@ export function shieldCue(audio: AudioEngine, x: number, charges: number): void 
     when: t + 0.16,
   });
   audio.noise({ dur: 0.7, vol: 0.06, filterType: 'bandpass', filter: 2600, endFilter: 500, pan, when: t + 0.16 });
-}
-
-export function laserCue(audio: AudioEngine, x: number): void {
-  audio.tone({ freq: 1500, endFreq: 280, dur: 0.09, vol: 0.08, type: 'sawtooth', filter: 4000, pan: panOf(x) });
 }
 
 /** A level cleared: a fanfare up two octaves. */

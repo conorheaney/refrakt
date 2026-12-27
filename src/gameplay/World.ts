@@ -13,15 +13,7 @@ import { WormholeSystem } from './hazards/wormholes/wormholes';
 import { KrakenSystem } from './hazards/kraken/kraken';
 import { AmbienceClock } from './ambience/AmbienceClock';
 import { HazardTriggers } from './hazards/HazardTriggers';
-import {
-  areaContour,
-  clampToSpans,
-  findPaddleLane,
-  paddleIntervals,
-  type BallArea,
-  type Interval,
-  type Point,
-} from './arena/playAreas';
+import { findPaddleLane, type BallArea, type Interval } from './arena/playAreas';
 import { EventBus } from '../engine/core/EventBus';
 import { clamp } from '../engine/core/math';
 import { Pool } from '../engine/core/Pool';
@@ -32,7 +24,7 @@ import { BrickField } from './bricks/BrickField';
 import { PowerUpSystem } from './powerups/PowerUpSystem';
 import type { GameEvents } from './events';
 import type { WorldContext } from './WorldContext';
-import type { Ball, Brick, Drop, Laser, LossCause, Paddle, PowerUpKind, WorldPhase } from './types';
+import type { Ball, Brick, Drop, LossCause, Paddle, PowerUpKind, WorldPhase } from './types';
 
 /** Per-step player intent. Sampled by the game loop, consumed by the simulation. */
 export interface StepInput {
@@ -56,7 +48,7 @@ export interface StepInput {
  *
  * World runs the level (loading, the paddle, scoring, lives and the outcome) and coordinates its systems,
  * each handed the WorldContext it works through: BallPhysics (balls), BrickField (bricks), PowerUpSystem
- * (drops, timed effects, lasers) and the hazard systems.
+ * (drops, timed effects) and the hazard systems.
  */
 export class World implements WorldContext {
   readonly events = new EventBus<GameEvents>();
@@ -132,7 +124,6 @@ export class World implements WorldContext {
 
   readonly bricks: readonly Brick[] = this.brickField.bricks;
   readonly drops: Pool<Drop> = this.powerUps.drops;
-  readonly lasers: Pool<Laser> = this.powerUps.lasers;
   /** Remaining seconds for each timed power-up, indexed by PowerUpKind. */
   readonly effectTime = this.powerUps.effectTime;
 
@@ -149,10 +140,10 @@ export class World implements WorldContext {
   }
   /** Lane spans describe paddle centres; add its half-width to recover the area edges. */
   get shieldLeft(): number {
-    return this.paddleSpan[0] - PADDLE.expandedWidth / 2;
+    return this.paddleSpan[0] - PADDLE.width / 2;
   }
   get shieldRight(): number {
-    return this.paddleSpan[1] + PADDLE.expandedWidth / 2;
+    return this.paddleSpan[1] + PADDLE.width / 2;
   }
   /** Below this, falling power-ups have left the arena (under both the drain and the paddle). */
   get lowerLimit(): number {
@@ -203,12 +194,8 @@ export class World implements WorldContext {
   /** What the ball bounces off: the current world's drawn ball area (gameplay/arena/boundary.ts). */
   boundary: PolygonBoundary;
   private boundaryArea: BallArea;
-  /** The paddle lane's outline, and the stretch of it the paddle centre may travel. */
-  private paddleContour: Point[] = [];
+  /** The stretch of its lane the paddle centre may travel. */
   private paddleSpan: Interval = [0, 0];
-  /** The lane's spans for a paddle of `spansWidth` (see currentPaddleSpans); rebuilt only when the width changes. */
-  private spans: Interval[] = [];
-  private spansWidth = Number.NaN;
   /** The worlds and levels this game plays (see setCampaign). */
   private campaignValue: Campaign;
   /** The current level's world: its name and soundtrack. */
@@ -310,7 +297,6 @@ export class World implements WorldContext {
     this.combosCompleted = 0;
     this.paddle.x = 0;
     this.paddle.px = 0;
-    this.paddle.width = PADDLE.width;
     this.loadLevel(startLevel);
   }
 
@@ -333,13 +319,11 @@ export class World implements WorldContext {
       this.boundaryArea = areas.ball;
       this.boundary = new PolygonBoundary(areas.ball);
     }
-    this.paddleContour = areaContour(areas.paddle);
-    const lane = findPaddleLane(areas.paddle, PADDLE.expandedWidth, PADDLE.halfH);
+    const lane = findPaddleLane(areas.paddle, PADDLE.width, PADDLE.halfH);
     this.paddle.y = lane.y;
     // Keep movement in one connected lane, never teleport across holes in a concave polygon.
     this.paddleSpan = lane.spans.reduce((best, span) => (span[1] - span[0] > best[1] - best[0] ? span : best));
-    this.spansWidth = Number.NaN;
-    this.paddle.x = this.paddle.px = clampToSpans(this.paddle.x, this.currentPaddleSpans());
+    this.paddle.x = this.paddle.px = clamp(this.paddle.x, ...this.paddleSpan);
     // The hazards reset as they load: resetting the last level's first would draw on the hazard stream for
     // hazards about to be replaced, so a seed would play differently depending on where the World had been.
     this.clearTransient(false);
@@ -415,7 +399,6 @@ export class World implements WorldContext {
 
     this.brickField.update(dt);
     this.ballPhysics.update(dt);
-    this.powerUps.updateLasers(dt);
     this.powerUps.updateDrops(dt);
     const live = this.phase === 'live';
     this.ambience.update(dt, live);
@@ -438,11 +421,6 @@ export class World implements WorldContext {
   private updatePaddle(dt: number, input: StepInput): void {
     const p = this.paddle;
     p.px = p.x;
-    const targetWidth = this.powerUps.grants('widePaddle') ? PADDLE.expandedWidth : PADDLE.width;
-    p.width += (targetWidth - p.width) * Math.min(1, dt * 10);
-    // The easing never arrives on its own: snap the last sliver, so the lane spans stop being rebuilt.
-    if (Math.abs(targetWidth - p.width) < 1e-3) p.width = targetWidth;
-
     if (p.tilt !== 0)
       p.tilt = p.tilt > 0 ? Math.max(0, p.tilt - dt / ICICLE.tiltTime) : Math.min(0, p.tilt + dt / ICICLE.tiltTime);
     // An icicle's shove, once the wobble has had a moment to start: quick at first, easing off. While it plays
@@ -471,24 +449,8 @@ export class World implements WorldContext {
       const maxMove = PADDLE.pointerSpeed * dt;
       p.x += clamp(input.targetX - p.x, -maxMove, maxMove);
     }
-    p.x = clampToSpans(p.x, this.currentPaddleSpans());
+    p.x = clamp(p.x, this.paddleSpan[0], this.paddleSpan[1]);
     p.vx = (p.x - p.px) / dt;
-  }
-
-  /**
-   * Where the paddle centre may be along its lane: the stretches of the lane a paddle of its current width fits
-   * in, keeping only the connected one the paddle started in. The lane's height and shape are fixed for the
-   * level, so this is rebuilt only when the width changes (while Expand animates).
-   */
-  private currentPaddleSpans(): Interval[] {
-    if (this.paddle.width !== this.spansWidth) {
-      this.spansWidth = this.paddle.width;
-      const centre = (this.paddleSpan[0] + this.paddleSpan[1]) / 2;
-      this.spans = paddleIntervals(this.paddleContour, this.paddle.y, this.paddle.width, PADDLE.halfH).filter(
-        ([a, b]) => a <= centre && b >= centre,
-      );
-    }
-    return this.spans;
   }
 
   // ------------------------------------------------------------ lives, score

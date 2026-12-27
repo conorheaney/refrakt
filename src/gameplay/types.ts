@@ -12,14 +12,12 @@ export enum BrickKind {
 export const BRICK_KIND_COUNT = 7;
 
 export enum PowerUpKind {
-  Expand = 0,
-  Multi = 1,
-  Laser = 2,
-  Slow = 3,
-  Fire = 4,
-  Magnet = 5,
-  Shield = 6,
-  Life = 7,
+  Multi = 0,
+  Slow = 1,
+  Fire = 2,
+  Magnet = 3,
+  Shield = 4,
+  Life = 5,
 }
 /** Every power-up kind in order, derived from the enum so adding a member needs no count to update. */
 export const POWERUP_KINDS: readonly PowerUpKind[] = Object.values(PowerUpKind).filter(
@@ -27,7 +25,7 @@ export const POWERUP_KINDS: readonly PowerUpKind[] = Object.values(PowerUpKind).
 );
 export const POWERUP_KIND_COUNT = POWERUP_KINDS.length;
 
-export type DamageCause = 'ball' | 'laser' | 'explosion';
+export type DamageCause = 'ball' | 'explosion';
 
 /** Why a life was lost: the last ball went out, or the level's time ran out. */
 export type LossCause = 'ball' | 'time';
@@ -81,17 +79,11 @@ export interface Drop extends Poolable {
   py: number;
 }
 
-export interface Laser extends Poolable {
-  x: number;
-  y: number;
-  py: number;
-}
-
 export interface Paddle {
   x: number;
   px: number;
   y: number;
-  width: number;
+  readonly width: number;
   vx: number;
   /** Signed distance a snake bite (or a scarab landing) still has to push the paddle (see BITE); input is ignored until it ends. */
   shove: number;

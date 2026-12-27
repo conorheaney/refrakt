@@ -3,7 +3,7 @@ import { PowerUpKind } from '../types';
 let uid = 0;
 
 /**
- * Glossy, slightly 3D icons for the eight power-ups, drawn as self-contained
+ * Glossy, slightly 3D icons for the power-ups, drawn as self-contained
  * SVG (64 x 64 view box). Every call gets unique gradient ids so several
  * copies can live in the DOM at once, including hidden ones.
  */
@@ -31,13 +31,6 @@ export function iconSvg(kind: PowerUpKind): string {
           <path d="M32 4 C27 9 25 15 24.5 22" stroke="#fff" stroke-width="2" fill="none" opacity="0.8"/>
         </g>`,
       );
-    case PowerUpKind.Laser: // lightning bolt
-      return wrap(
-        lin('b', '#fff7b0', '#ffb000') + lin('s', '#ffd23b', '#e07800', 1, 1),
-        `<path d="M37 4 L15 36 L29 36 L24 60 L49 25 L34 25 L41 4 Z" fill="url(#${id}s)" transform="translate(1.5 1.5)" opacity="0.5"/>
-         <path d="M37 4 L15 36 L29 36 L24 60 L49 25 L34 25 L41 4 Z" fill="url(#${id}b)" stroke="#fff3c4" stroke-width="1.2" stroke-linejoin="round"/>
-         <path d="M37 6 L19 33 L27 33 Z" fill="url(#${id}g)"/>`,
-      );
     case PowerUpKind.Magnet:
       return wrap(
         lin('r', '#ff6f7d', '#c8102e') + lin('t', '#ffffff', '#b8c6d8'),
@@ -59,13 +52,6 @@ export function iconSvg(kind: PowerUpKind): string {
            })
            .join('')}
          <circle cx="29" cy="28" r="4" fill="url(#${id}g)"/>`,
-      );
-    case PowerUpKind.Expand: // widen arrows
-      return wrap(
-        lin('b', '#c9ffe0', '#1fbf63') + lin('d', '#7dffb0', '#0f8a45'),
-        `<rect x="18" y="26" width="28" height="12" rx="4" fill="url(#${id}d)"/>
-         <path d="M4 32 L18 18 L18 46 Z M60 32 L46 18 L46 46 Z" fill="url(#${id}b)" stroke="#e9fff1" stroke-width="1.2" stroke-linejoin="round"/>
-         <rect x="20" y="27" width="24" height="4" rx="2" fill="#fff" opacity="0.6"/>`,
       );
     case PowerUpKind.Slow: // stopwatch
       return wrap(

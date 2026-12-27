@@ -30,7 +30,7 @@ describe('power-up table', () => {
     world.powerUps.collect(PowerUpKind.Fire, 0, 0);
     expect(world.ballSpeed).toBeCloseTo(base * BALL.slowFactor, 9);
     expect(world.powerUps.grants('pierce')).toBe(true);
-    expect(world.powerUps.grants('lasers')).toBe(false);
+    expect(world.powerUps.grants('catchBall')).toBe(false);
     world.effectTime[PowerUpKind.Slow] = SIM.step / 2;
     world.step(SIM.step, { targetX: null, axis: 0, action: false });
     expect(world.ballSpeed).toBeCloseTo(base, 9);

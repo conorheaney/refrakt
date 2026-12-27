@@ -91,12 +91,12 @@ describe('timed power warnings', () => {
     const warnings: number[] = [];
     let expired = 0;
     world.events.on('powerUpWarning', ({ kind, left }) => {
-      if (kind === PowerUpKind.Laser) warnings.push(left);
+      if (kind === PowerUpKind.Slow) warnings.push(left);
     });
     world.events.on('powerUpExpired', ({ kind }) => {
-      if (kind === PowerUpKind.Laser) expired++;
+      if (kind === PowerUpKind.Slow) expired++;
     });
-    world.effectTime[PowerUpKind.Laser] = POWER_WARN + 0.5;
+    world.effectTime[PowerUpKind.Slow] = POWER_WARN + 0.5;
     for (let i = 0; i < (POWER_WARN + 1) / SIM.step; i++) world.step(SIM.step, { targetX: 0, axis: 0, action: false });
     expect(warnings).toEqual(Array.from({ length: POWER_WARN }, (_, i) => POWER_WARN - i));
     expect(expired).toBe(1);
@@ -146,7 +146,6 @@ describe('custom-lane barrier', () => {
         expect(world.shieldCharges).toBe(1);
       }
       world.loadLevel(1);
-      world.paddle.width = PADDLE.expandedWidth;
       expect(world.shieldLeft).toBeCloseTo(-3);
       expect(world.shieldRight).toBeCloseTo(9);
     }
@@ -542,8 +541,8 @@ describe('World', () => {
 
     it('only drops the chosen kinds, within the per-level cap, on every level', () => {
       const loadouts: PowerUpKind[][] = [
-        [PowerUpKind.Laser, PowerUpKind.Fire, PowerUpKind.Life],
-        [PowerUpKind.Expand, PowerUpKind.Multi, PowerUpKind.Shield],
+        [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Life],
+        [PowerUpKind.Slow, PowerUpKind.Multi, PowerUpKind.Shield],
         [PowerUpKind.Slow, PowerUpKind.Magnet, PowerUpKind.Life],
       ];
       let total = 0;
@@ -575,10 +574,10 @@ describe('World', () => {
 
     it('keeps the loadout across levels and new games until changed, and validates it', () => {
       const world = new World(CLASSIC);
-      world.setLoadout([PowerUpKind.Fire, PowerUpKind.Laser, PowerUpKind.Shield]);
+      world.setLoadout([PowerUpKind.Fire, PowerUpKind.Magnet, PowerUpKind.Shield]);
       world.newGame(1, 2);
       world.loadLevel(3);
-      expect(world.loadout).toEqual([PowerUpKind.Fire, PowerUpKind.Laser, PowerUpKind.Shield]);
+      expect(world.loadout).toEqual([PowerUpKind.Fire, PowerUpKind.Magnet, PowerUpKind.Shield]);
       world.setLoadout(null);
       expect(world.loadout).toBeNull();
       expect(() => world.setLoadout([PowerUpKind.Fire, PowerUpKind.Fire, PowerUpKind.Life])).toThrow();

@@ -154,7 +154,7 @@ export const TEMPLATE = /* html */ `
 
 <!--
   The level stays in full view; the top bar's console, turned over, rises at the foot of the screen in the paddle's
-  place. Four power-ups in each side bay, and Start in the raised centre bay under a pip for each pick. (The way out is
+  place. Three power-ups in each side bay, and Start in the raised centre bay under a pip for each pick. (The way out is
   the top bar's pause button.)
 -->
 <section class="screen loadout" data-screen="loadout" aria-label="Choose ${LOADOUT_SIZE} power-ups">

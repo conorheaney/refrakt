@@ -7,7 +7,7 @@ import { PowerUpKind } from '../types';
 import type { World } from '../World';
 
 /** Timed power-ups that act on the paddle; their countdowns live on its front face (PaddlePowers). */
-export const PADDLE_POWERS: readonly PowerUpKind[] = [PowerUpKind.Expand, PowerUpKind.Laser, PowerUpKind.Magnet];
+export const PADDLE_POWERS: readonly PowerUpKind[] = [PowerUpKind.Magnet];
 
 /** The display band across the paddle's front face: this much narrower than the paddle, centred at BAND_Y. */
 export const BAND_INSET = 1.1;
@@ -55,40 +55,6 @@ type GlyphDraw = (ctx: CanvasRenderingContext2D) => void;
 
 /** Minimal monochrome glyphs (white on transparent, 128 px), tinted by each power's colour. */
 const GLYPHS: Partial<Record<PowerUpKind, GlyphDraw>> = {
-  // Two arrowheads pushing outward along a bar: wider.
-  [PowerUpKind.Expand]: (ctx) => {
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(34, 64);
-    ctx.lineTo(94, 64);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(12, 64);
-    ctx.lineTo(42, 40);
-    ctx.lineTo(42, 88);
-    ctx.closePath();
-    ctx.moveTo(116, 64);
-    ctx.lineTo(86, 40);
-    ctx.lineTo(86, 88);
-    ctx.closePath();
-    ctx.fill();
-  },
-  // Twin beams firing upward: the paddle's two cannons.
-  [PowerUpKind.Laser]: (ctx) => {
-    ctx.lineWidth = 13;
-    for (const x of [40, 88]) {
-      ctx.beginPath();
-      ctx.moveTo(x, 116);
-      ctx.lineTo(x, 56);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x, 6);
-      ctx.lineTo(x + 21, 52);
-      ctx.lineTo(x - 21, 52);
-      ctx.closePath();
-      ctx.fill();
-    }
-  },
   // A horseshoe magnet, poles up.
   [PowerUpKind.Magnet]: (ctx) => {
     ctx.lineWidth = 17;
@@ -170,7 +136,7 @@ interface Module {
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
- * Countdowns for the paddle's timed powers (Expand, Laser, Magnet) on its front face, facing the player:
+ * Countdowns for the paddle's timed powers (PADDLE_POWERS) on its front face, facing the player:
  * one module per running power, side by side across a dark glass band. Each is a clean glyph in the
  * power's colour with light rails either side that drain in toward it as the time runs down. A pickup
  * (or refresh) pops the glyph in and sweeps a glint across the band; in the last POWER_WARN seconds the
@@ -260,9 +226,9 @@ export class PaddlePowers {
     return this.modules.find((m) => m.kind === kind)?.x ?? 0;
   }
 
-  update(world: World, paddleWidth: number, dt: number): void {
+  update(world: World, dt: number): void {
     this.time += dt;
-    const bandW = (PADDLE.width - BAND_INSET) * (paddleWidth / PADDLE.width);
+    const bandW = PADDLE.width - BAND_INSET;
     let count = 0;
     for (const m of this.modules) if (world.effectTime[m.kind] > 0) count++;
     const slot = count > 0 ? bandW / count : bandW;

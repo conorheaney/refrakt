@@ -15,7 +15,6 @@ import { DebrisSystem } from '../gameplay/bricks/DebrisSystem';
 import { BallsView } from '../gameplay/entities/BallsView';
 import { PaddleView } from '../gameplay/entities/PaddleView';
 import { DropsView } from '../gameplay/entities/DropsView';
-import { LasersView } from '../gameplay/entities/LasersView';
 import { ShieldView } from '../gameplay/entities/ShieldView';
 import { ImpactFlashPool, ShockwavePool } from '../gameplay/fx/impactPools';
 import { Environment } from '../themes/scenery/Environment';
@@ -69,7 +68,6 @@ export class GameView {
   private readonly balls: BallsView;
   private readonly paddle: PaddleView;
   private readonly drops: DropsView;
-  private readonly lasers: LasersView;
   private readonly shield: ShieldView;
   private readonly shockwaves: ShockwavePool;
   private readonly flashes: ImpactFlashPool;
@@ -149,7 +147,6 @@ export class GameView {
     this.balls = new BallsView(scene);
     this.paddle = new PaddleView(scene);
     this.drops = new DropsView(scene, DROP.capacity, glow);
-    this.lasers = new LasersView(scene);
     this.shield = new ShieldView(scene);
     // Bricks' and hazards' own effects, on the shared pools. Read when an effect plays, so the hazards' models can
     // be made here, before the pools, keeping the scene's order (ties between overlapping transparent objects
@@ -440,10 +437,6 @@ export class GameView {
       for (let i = 0; i < 8; i++) p.sparks(left + (span * (i + 0.5)) / 8, world.shieldY, 0, 1, tmp, 2, 3);
     });
 
-    ev.on('laserHit', ({ x, y }) => {
-      p.sparks(x, y, 0, -1, this.spark, 3, 6);
-    });
-
     // The ambience's cycle comes when the simulation says so (gameplay/ambience/AmbienceClock.ts).
     ev.on('warningPulse', ({ warning }) => this.ambience?.warning(warning));
     ev.on('actionPulse', ({ action }) => this.ambience?.action(action));
@@ -473,7 +466,6 @@ export class GameView {
     this.balls.update(world, alpha, simDt, this.particles, fxDt);
     this.paddle.update(world, alpha, realDt);
     this.drops.update(world, alpha);
-    this.lasers.update(world, alpha);
     this.shield.update(world, realDt);
     for (const hazard of Object.values(this.hazards)) hazard.update(alpha, simDt);
     this.shockwaves.update(fxDt);

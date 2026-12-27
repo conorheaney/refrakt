@@ -460,10 +460,9 @@ describe('scarab nests', () => {
     expect(moving / steps).toBeGreaterThan(0.5);
   });
 
-  it('one that lands near an end scrambles on, and none is left hanging off when the paddle shrinks', () => {
+  it('one that lands near an end scrambles on, so none is left hanging off', () => {
     const { sys } = setup();
     const paddle = testPaddle(0);
-    paddle.width = PADDLE.expandedWidth;
     const rider = Object.assign(sys.items[0], {
       active: true,
       state: 'cling',
@@ -474,9 +473,6 @@ describe('scarab nests', () => {
     });
     run(sys, paddle, 0.3);
     expect(Math.abs(rider.offset)).toBeLessThanOrEqual(rideLimit(paddle) + 1e-6);
-    Object.assign(rider, { offset: rideLimit(paddle), goal: rideLimit(paddle), pause: 5 });
-    paddle.width = PADDLE.width;
-    run(sys, paddle, 0.3);
     expect(Math.abs(rider.x - paddle.x) + SCARAB.radius * 1.2).toBeLessThanOrEqual(paddle.width / 2 + 1e-6);
   });
 

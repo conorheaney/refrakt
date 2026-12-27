@@ -56,7 +56,7 @@ it('increases Outer Space durability while limiting power bricks and keeping ful
 
 it('releases the scheduled pickups even when explosions overlap, and respects the chosen loadout', () => {
   const world = new World(campaign);
-  world.setLoadout([PowerUpKind.Expand]);
+  world.setLoadout([PowerUpKind.Magnet]);
   const schedule = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
   for (const [stage, expected] of schedule.entries()) {
     world.newGame(41, stage);
@@ -66,7 +66,7 @@ it('releases the scheduled pickups even when explosions overlap, and respects th
     };
     destroy();
     expect(world.drops.activeCount, campaign.level(stage).name).toBe(expected);
-    expect(world.drops.items.filter((d) => d.active).every((d) => d.kind === PowerUpKind.Expand)).toBe(true);
+    expect(world.drops.items.filter((d) => d.active).every((d) => d.kind === PowerUpKind.Magnet)).toBe(true);
     world.restartLevel();
     expect(world.drops.activeCount).toBe(0);
     destroy();

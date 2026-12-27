@@ -23,7 +23,6 @@ import {
   brickCue,
   clickCue,
   explosionCue,
-  laserCue,
   launchCue,
   levelClearedCue,
   paddleCue,
@@ -115,7 +114,6 @@ export class AudioDirector {
     gated('brickDestroyed', 'brick', 0.025, ({ brick }) => brickCue(audio, brick.x));
     gated('explosion', 'boom', 0.04, ({ x }) => explosionCue(audio, x));
     gated('ballsSplit', 'split', 0.05, ({ x }) => splitCue(audio, x));
-    gated('laserFired', 'laser', 0.05, ({ x }) => laserCue(audio, x));
     on('powerUpCollected', ({ x }) => powerUpCue(audio, x));
     on('powerUpWarning', ({ left, x }) => powerWarningCue(audio, left, x));
     on('powerUpExpired', ({ x }) => powerExpiredCue(audio, x));

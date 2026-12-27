@@ -175,7 +175,7 @@ export class AreaEditor {
         if (!final || !drawsArea(this.mode)) return;
         const area = this.toArea(this.mode, model[this.mode][0] as AreaPath);
         validateArea(area, this.mode === 'ball');
-        if (this.mode === 'paddle') findPaddleLane(area, PADDLE.expandedWidth, PADDLE.halfH);
+        if (this.mode === 'paddle') findPaddleLane(area, PADDLE.width, PADDLE.halfH);
         this.commit(this.mode, area);
         this.status(
           message ||
@@ -397,7 +397,7 @@ export class AreaEditor {
     };
     if (this.mode === 'paddle')
       try {
-        const lane = findPaddleLane(paddle, PADDLE.expandedWidth, PADDLE.halfH);
+        const lane = findPaddleLane(paddle, PADDLE.width, PADDLE.halfH);
         for (const [left, right] of lane.spans) line({ x: left, y: lane.y }, { x: right, y: lane.y }, 'lane-guide');
       } catch {
         /* A transient drag can be invalid; saving explains it. */

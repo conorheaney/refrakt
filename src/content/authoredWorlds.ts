@@ -115,7 +115,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
     }
     if (areas.paddle !== undefined) {
       const paddle = validateArea(areas.paddle);
-      findPaddleLane(paddle, PADDLE.expandedWidth, PADDLE.halfH);
+      findPaddleLane(paddle, PADDLE.width, PADDLE.halfH);
       playAreas.paddle = { points: copyPoints(paddle.points), radius: paddle.radius };
     }
   }

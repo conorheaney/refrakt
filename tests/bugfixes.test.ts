@@ -90,23 +90,6 @@ describe('code review 001 fixes', () => {
     expect(Math.abs(ball.x)).toBeLessThan(10 + BALL.radius * 8);
   });
 
-  it('P2: the paddle lane is recomputed when the paddle changes width, and only then', () => {
-    const world = new World(CLASSIC);
-    world.newGame(1);
-    const lane = world as unknown as { currentPaddleSpans(): unknown };
-    const narrow = lane.currentPaddleSpans();
-    expect(lane.currentPaddleSpans()).toBe(narrow); // same width: the cached spans
-    const right = { targetX: 100, axis: 0, action: false };
-    for (let i = 0; i < 240; i++) world.step(SIM.step, right);
-    expect(world.paddle.x + world.paddle.width / 2).toBeCloseTo(14, 3); // reaches the lane's end
-    // Expand: the wider paddle still stops at the lane's end, so the spans followed the width.
-    world.powerUps.collect(PowerUpKind.Expand, 0, 0);
-    for (let i = 0; i < 1200; i++) world.step(SIM.step, right);
-    expect(world.paddle.width).toBeCloseTo(PADDLE.expandedWidth, 6);
-    expect(lane.currentPaddleSpans()).not.toBe(narrow);
-    expect(world.paddle.x + world.paddle.width / 2).toBeCloseTo(14, 3);
-  });
-
   it("P3: a scarab nest's routes are worked out once, not every step", () => {
     const sys = new ScarabSystem(new Random(1), new EventBus<GameEvents>());
     const def = {

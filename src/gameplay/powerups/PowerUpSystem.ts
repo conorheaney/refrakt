@@ -1,24 +1,23 @@
-import { DROP, LASER, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
+import { DROP, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
 import { Pool } from '../../engine/core/Pool';
-import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop, type Laser } from '../types';
+import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop } from '../types';
 import type { WorldContext } from '../WorldContext';
 import { POWERUPS, type PowerUpFlag } from './powerUps';
 
 /**
- * Power-ups in play: falling drops, pickup, the timers of timed kinds and their effects, the player's loadout,
- * and the Laser power's shots. What each kind does lives in POWERUPS (powerups/powerUps.ts). Owned by World.
+ * Power-ups in play: falling drops, pickup, the timers of timed kinds and their effects, and the player's
+ * loadout. What each kind does lives in POWERUPS (powerups/powerUps.ts). Owned by World.
  */
 export class PowerUpSystem {
   /** Remaining seconds for each timed power-up, indexed by PowerUpKind. */
   readonly effectTime = new Float32Array(POWERUP_KIND_COUNT);
   readonly drops = new Pool<Drop>(DROP.capacity, () => ({
     active: false,
-    kind: PowerUpKind.Expand,
+    kind: PowerUpKind.Multi,
     x: 0,
     y: 0,
     py: 0,
   }));
-  readonly lasers = new Pool<Laser>(LASER.capacity, () => ({ active: false, x: 0, y: 0, py: 0 }));
   /** Power-up kinds allowed to drop (1 = allowed), indexed by PowerUpKind; see setLoadout. */
   private readonly allowedKinds = new Uint8Array(POWERUP_KIND_COUNT).fill(1);
   private loadoutKinds: readonly PowerUpKind[] | null = null;
@@ -27,7 +26,6 @@ export class PowerUpSystem {
   private scheduledDrops?: number;
   private eligibleTotal = 0;
   private eligibleBroken = 0;
-  private laserCooldown = 0;
 
   constructor(private readonly world: WorldContext) {}
 
@@ -92,12 +90,10 @@ export class PowerUpSystem {
     }
   }
 
-  /** Ends every effect and clears drops and lasers (a life lost or a level change). */
+  /** Ends every effect and clears drops (a life lost or a level change). */
   clear(): void {
     this.drops.releaseAll();
-    this.lasers.releaseAll();
     this.effectTime.fill(0);
-    this.laserCooldown = 0;
   }
 
   /** Counts timed effects down, warning near the end and running each kind's expiry. */
@@ -145,7 +141,7 @@ export class PowerUpSystem {
     // (same RNG calls, same weights), so runs without a loadout are unchanged.
     const allowed = this.allowedKinds;
     let total = 0;
-    let kind = PowerUpKind.Expand;
+    let kind = PowerUpKind.Multi;
     let first = true;
     for (let k = 0; k < POWERUP_KIND_COUNT; k++) {
       if (!allowed[k]) continue;
@@ -186,48 +182,5 @@ export class PowerUpSystem {
         this.drops.release(drop);
       }
     }
-  }
-
-  /** Fires while a power-up grants lasers, and moves the shots already in the air. */
-  updateLasers(dt: number): void {
-    const world = this.world;
-    const paddle = world.paddle;
-    if (this.grants('lasers') && world.phase === 'live') {
-      this.laserCooldown -= dt;
-      if (this.laserCooldown <= 0) {
-        this.laserCooldown = LASER.cooldown;
-        const inset = paddle.width / 2 - 0.45;
-        this.fireLaser(paddle.x - inset);
-        this.fireLaser(paddle.x + inset);
-        world.events.emit('laserFired', { x: paddle.x, y: paddle.y });
-      }
-    }
-
-    const bricks = world.brickField;
-    const halfH = world.grid.halfH;
-    const top = world.boundary.bounds.top;
-    for (const laser of this.lasers.items) {
-      if (!laser.active) continue;
-      laser.py = laser.y;
-      laser.y += LASER.speed * dt;
-      const tipY = laser.y + LASER.halfLength;
-      if (tipY > top) {
-        this.lasers.release(laser);
-        continue;
-      }
-      const brick = bricks.atPoint(laser.x, tipY) ?? bricks.atPoint(laser.x, laser.y);
-      if (brick) {
-        this.lasers.release(laser);
-        world.events.emit('laserHit', { x: laser.x, y: brick.y - halfH });
-        bricks.damage(brick, 1, 'laser', laser.x, brick.y - halfH, 0, -1);
-      }
-    }
-  }
-
-  private fireLaser(x: number): void {
-    const laser = this.lasers.acquire();
-    if (!laser) return;
-    laser.x = x;
-    laser.y = laser.py = this.world.paddle.y + PADDLE.halfH + LASER.halfLength;
   }
 }

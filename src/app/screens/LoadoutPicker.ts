@@ -6,7 +6,7 @@ import { hexColor } from '../format';
 import type { Ref } from '../uiRefs';
 
 /** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, and the extra life. */
-const LEFT: readonly PowerUpKind[] = [PowerUpKind.Expand, PowerUpKind.Magnet, PowerUpKind.Slow, PowerUpKind.Shield];
+const LEFT: readonly PowerUpKind[] = [PowerUpKind.Magnet, PowerUpKind.Slow, PowerUpKind.Shield];
 const RIGHT = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => k as PowerUpKind).filter((k) => !LEFT.includes(k));
 /** The cards' order along the console. */
 const ORDER: readonly PowerUpKind[] = [...LEFT, ...RIGHT];

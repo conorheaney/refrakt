@@ -1,4 +1,4 @@
-import { BALL, PADDLE, PLAYER, SHIELD_CHARGES, SHIELD_PICKUP } from '../config';
+import { BALL, PLAYER, SHIELD_CHARGES, SHIELD_PICKUP } from '../config';
 import { PowerUpKind } from '../types';
 import type { WorldContext } from '../WorldContext';
 
@@ -13,10 +13,6 @@ export interface PowerUpModifiers {
   readonly pierce?: boolean;
   /** The paddle catches the ball on contact; it is released on input, after a hold, or when this ends. */
   readonly catchBall?: boolean;
-  /** The paddle grows to the world's expanded width. */
-  readonly widePaddle?: boolean;
-  /** The paddle fires twin lasers. */
-  readonly lasers?: boolean;
 }
 
 export type PowerUpFlag = Exclude<keyof PowerUpModifiers, 'ballSpeedScale'>;
@@ -46,22 +42,11 @@ export interface PowerUpDef {
 /** "<n> s" with a non-breaking space, so the unit never wraps onto its own line. */
 const secs = (seconds: number): string => `${seconds} s`;
 
-const EXPAND = 18;
-const LASER = 12;
 const SLOW = 10;
 const FIRE = 8;
 const MAGNET = 14;
 
 export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
-  [PowerUpKind.Expand]: {
-    name: 'EXPAND',
-    letter: 'E',
-    color: 0x4dff88,
-    duration: EXPAND,
-    weight: 18,
-    description: `${Math.round((PADDLE.expandedWidth / PADDLE.width - 1) * 100)}% wider paddle · ${secs(EXPAND)}`,
-    modifiers: { widePaddle: true },
-  },
   [PowerUpKind.Multi]: {
     name: 'MULTIBALL',
     letter: 'M',
@@ -70,15 +55,6 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     weight: 16,
     description: 'Every ball splits into three',
     onCollect: (world) => world.ballPhysics.splitAll(),
-  },
-  [PowerUpKind.Laser]: {
-    name: 'LASER',
-    letter: 'L',
-    color: 0xff3b6b,
-    duration: LASER,
-    weight: 14,
-    description: `Paddle fires twin lasers · ${secs(LASER)}`,
-    modifiers: { lasers: true },
   },
   [PowerUpKind.Slow]: {
     name: 'SLOW',
