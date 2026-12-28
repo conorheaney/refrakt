@@ -9,6 +9,8 @@ import { Input } from '../engine/input/Input';
 import { GameView } from './GameView';
 import { BackdropCache } from './backdrops';
 import { Renderer } from '../engine/render/Renderer';
+import { POWERUPS } from '../gameplay/powerups/powerUps';
+import { POWERUP_KINDS, type PowerUpKind } from '../gameplay/types';
 import { World } from '../gameplay/World';
 import type { LaunchOptions } from './launchOptions';
 import { workWhenIdle } from '../engine/lateWork';
@@ -31,6 +33,8 @@ export class Game {
   private readonly flow: GameFlow;
   /** Debug mode's performance readout (app/debug/PerfReadout.ts); null otherwise. */
   private readonly perf: PerfReadout | null;
+  /** The power-up `?debugPower` keeps running, if any. */
+  private readonly debugPower: PowerUpKind | undefined;
   private readonly renderer: Renderer;
   private readonly view: GameView;
   private readonly audio = new AudioEngine();
@@ -111,6 +115,7 @@ export class Game {
       store: Storage,
     });
     this.applySettings(false);
+    this.debugPower = POWERUP_KINDS.find((k) => POWERUPS[k].duration > 0 && POWERUPS[k].name === options.debugPower);
     this.perf = options.debug ? new PerfReadout(this.ui, this.renderer) : null;
     if (options.debugWisps)
       new WispDebugPanel(this.world.wisps, {
@@ -209,6 +214,7 @@ export class Game {
     this.lastTime = now;
     try {
       this.music.update();
+      this.keepDebugPower();
       this.flow.update(realDt);
       this.director.frame(this.world);
       const refrakt = this.view.refraktScreen;
@@ -223,6 +229,13 @@ export class Game {
       this.ui.showFatal(err instanceof Error ? err.message : String(err));
     }
   };
+
+  /** `?debugPower`: starts the named timed power-up again whenever it is not running. */
+  private keepDebugPower(): void {
+    const { world, debugPower } = this;
+    if (debugPower === undefined || world.demo || world.phase !== 'live' || world.hasEffect(debugPower)) return;
+    world.effectTime[debugPower] = POWERUPS[debugPower].duration;
+  }
 
   // ----------------------------------------------------------------- settings
 

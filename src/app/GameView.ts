@@ -15,6 +15,7 @@ import { DebrisSystem } from '../gameplay/bricks/DebrisSystem';
 import { BallsView } from '../gameplay/entities/BallsView';
 import { PaddleView } from '../gameplay/entities/PaddleView';
 import { DropsView } from '../gameplay/entities/DropsView';
+import { MagnetView } from '../gameplay/entities/MagnetView';
 import { ShieldView } from '../gameplay/entities/ShieldView';
 import { ImpactFlashPool, ShockwavePool } from '../gameplay/fx/impactPools';
 import { Environment } from '../themes/scenery/Environment';
@@ -35,7 +36,6 @@ import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
 import { HAZARD_VISUALS, type HazardVisual } from '../gameplay/hazards/hazardVisuals';
-import { BAND_Y, PADDLE_POWERS } from '../gameplay/entities/PaddlePowers';
 import { LightRays } from '../gameplay/entities/LightRays';
 import type { BackdropSource } from './backdrops';
 import { reducedMotion } from '../engine/reducedMotion';
@@ -69,6 +69,7 @@ export class GameView {
   private readonly paddle: PaddleView;
   private readonly drops: DropsView;
   private readonly shield: ShieldView;
+  private readonly magnet: MagnetView;
   private readonly shockwaves: ShockwavePool;
   private readonly flashes: ImpactFlashPool;
   private readonly refrakt: RefraktFx;
@@ -148,6 +149,7 @@ export class GameView {
     this.paddle = new PaddleView(scene);
     this.drops = new DropsView(scene, DROP.capacity, glow);
     this.shield = new ShieldView(scene);
+    this.magnet = new MagnetView(this.paddle.group);
     // Bricks' and hazards' own effects, on the shared pools. Read when an effect plays, so the hazards' models can
     // be made here, before the pools, keeping the scene's order (ties between overlapping transparent objects
     // are drawn in the order they were made).
@@ -347,7 +349,8 @@ export class GameView {
       p.sparks(x, y, nx, ny, this.white, 2, 5);
     });
 
-    ev.on('ballPaddle', ({ x, y }) => {
+    ev.on('ballPaddle', ({ x, y, caught }) => {
+      if (caught) this.magnet.pulse();
       p.sparks(x, y, 0, 1, this.spark, 4, 6);
     });
 
@@ -418,13 +421,6 @@ export class GameView {
       p.burst(x, y, tmp, 10, 6, 0.35, 0.55, 0.9);
     });
 
-    // A paddle power ran out: its glyph bursts on the paddle's front face (PaddlePowers) and throws sparks.
-    ev.on('powerUpExpired', ({ kind }) => {
-      if (!PADDLE_POWERS.includes(kind)) return;
-      const px = world.paddle.x + this.paddle.powers.slotX(kind);
-      p.burst(px, world.paddle.y + BAND_Y, tmp.set(POWERUPS[kind].color), 12, 4.5, 0.25, 0.45, 0.6);
-    });
-
     ev.on('shieldHit', ({ x, charges }) => {
       this.shield.pulse(x);
       // Cyan while strands remain; the last one going out throws amber.
@@ -467,6 +463,7 @@ export class GameView {
     this.paddle.update(world, alpha, realDt);
     this.drops.update(world, alpha);
     this.shield.update(world, realDt);
+    this.magnet.update(world, simDt);
     for (const hazard of Object.values(this.hazards)) hazard.update(alpha, simDt);
     this.shockwaves.update(fxDt);
     this.flashes.update(fxDt);

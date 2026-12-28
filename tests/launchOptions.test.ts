@@ -10,11 +10,12 @@ it('reads no flags as the defaults', () => {
     debugArena: false,
     debugWisps: false,
     debugLights: false,
+    debugPower: null,
   });
 });
 
 it('reads each flag', () => {
-  expect(parseLaunchOptions('?level=12&autopilot&debug&debugArena&debugWisps&debugLights')).toEqual({
+  expect(parseLaunchOptions('?level=12&autopilot&debug&debugArena&debugWisps&debugLights&debugPower=magnet')).toEqual({
     level: 12,
     autopilot: true,
     editorPreview: null,
@@ -22,6 +23,7 @@ it('reads each flag', () => {
     debugArena: true,
     debugWisps: true,
     debugLights: true,
+    debugPower: 'MAGNET',
   });
   expect(parseLaunchOptions('?editorPreview=1&stage=3').editorPreview).toEqual({ stage: 3 });
 });

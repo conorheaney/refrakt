@@ -6,9 +6,13 @@ import type { HazardSystem, PaddleTint } from '../hazards/hazards';
 import type { World } from '../World';
 import { createSlabGeometry } from '../../engine/render/geometry';
 import { createShadowTexture } from '../../engine/render/textures';
-import { BAND_H, BAND_INSET, BAND_Y, PaddlePowers } from './PaddlePowers';
 import { hdr } from '../../engine/render/hdr';
 import { PADDLE_HALF_D, heldRoll, paddleRoll } from './paddlePose';
+
+/** The display band across the paddle's front face: this much narrower than the paddle, centred at BAND_Y. */
+const BAND_INSET = 1.1;
+const BAND_Y = -0.03;
+const BAND_H = 0.44;
 
 /** The colour a hazard holding the paddle gives its light bar (HazardSystem.paddleTint), or null. */
 function paddleTint(hazards: readonly HazardSystem[]): PaddleTint | null {
@@ -18,10 +22,7 @@ function paddleTint(hazards: readonly HazardSystem[]): PaddleTint | null {
 
 export class PaddleView {
   readonly group = new THREE.Group();
-  /** Countdowns for the paddle's timed powers, on its front face (PaddlePowers). */
-  readonly powers = new PaddlePowers(PADDLE_HALF_D + 0.035);
   private heave = 0;
-  private readonly bar: THREE.Mesh;
   private readonly squash = new THREE.Group();
   private readonly barMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private readonly accentMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -68,7 +69,7 @@ export class PaddleView {
     );
     top.position.y = halfH + 0.02;
 
-    // The display band across the front face: dark glass that the light bar and the power countdowns sit in.
+    // The display band across the front face: dark glass that the light bar sits in.
     const band = new THREE.Mesh(
       new RoundedBoxGeometry(PADDLE.width - BAND_INSET, BAND_H, 0.06, 3, 0.03),
       new THREE.MeshPhysicalMaterial({
@@ -80,9 +81,9 @@ export class PaddleView {
       }),
     );
     band.position.set(0, BAND_Y, PADDLE_HALF_D);
-    this.bar = new THREE.Mesh(new THREE.BoxGeometry(PADDLE.width * 0.36, 0.09, 0.05), this.barMaterial);
-    this.bar.position.set(0, BAND_Y, PADDLE_HALF_D + 0.03);
-    this.squash.add(body, top, band, this.bar);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(PADDLE.width * 0.36, 0.09, 0.05), this.barMaterial);
+    bar.position.set(0, BAND_Y, PADDLE_HALF_D + 0.03);
+    this.squash.add(body, top, band, bar);
 
     // Small warm glints at both front corners.
     const accentGeo = new THREE.BoxGeometry(0.22, 0.06, 0.05);
@@ -101,7 +102,7 @@ export class PaddleView {
     this.contact.position.y = FIELD.floorY - PADDLE.y + 0.01;
     this.contact.renderOrder = 1;
 
-    this.group.add(this.squash, this.contact, this.powers.group);
+    this.group.add(this.squash, this.contact);
     this.color.copy(this.cBase);
     scene.add(this.group);
   }
@@ -131,9 +132,6 @@ export class PaddleView {
     } else this.goal.copy(this.cBase);
     this.color.lerp(this.goal, 1 - Math.exp(-6 * dt));
     this.barMaterial.color.copy(this.color).multiplyScalar(1 + hit * 0.35);
-    // The power countdowns take over the band while any are running; otherwise the plain light bar shows.
-    this.powers.update(world, dt);
-    this.bar.visible = this.powers.shownCount === 0;
     this.accentMaterial.color.copy(this.color).multiplyScalar(0.55 + hit * 0.2);
     this.topMaterial.emissiveIntensity = 0.18 + hit * 0.15;
   }
