@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Bloom } from './Bloom';
+import { installBumpMapGuard } from './bumpMapGuard';
 import { SCREEN_FX_SHADER } from './shaders';
 import { ResolutionGovernor } from './ResolutionGovernor';
 
@@ -72,6 +73,7 @@ export class Renderer {
   triangles = 0;
 
   constructor(canvas: HTMLCanvasElement) {
+    installBumpMapGuard();
     try {
       this.gl = new THREE.WebGLRenderer({
         canvas,
