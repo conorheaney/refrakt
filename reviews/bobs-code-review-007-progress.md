@@ -40,7 +40,7 @@ and the share of values within 1:
 | 70 | Jungle Ruins | 7 | 95.4% |
 
 A smooth patch of each frame, side by side with its contrast raised five times, showed no banding the old format did not
-have. Not checked in the packaged Electron app.
+have. Electron: see below.
 
 **P3.** Milliseconds to prepare each loop in the game, on levels 7, 20, 50 and 70 (before: one run; after: two):
 
@@ -82,5 +82,17 @@ the audio made ready early there was nothing left for it to hide. A level opens 
 
 Cost: the menu was ready 0.2-0.4 s later on a first run (4.0-4.2 to 4.4 s, two runs each) and no later after that (1.4 s).
 Still built in play on a first run: the programs for combo pips draining, and sometimes for picking a card. They are built
-off the main path; no frozen frame was traced to them, but frames were not counted at those moments. Not checked in the
-packaged Electron app.
+off the main path; no frozen frame was traced to them, but frames were not counted at those moments. Electron: see below.
+
+**In Electron (P1, P3 and P4 together).** Electron 45.5.0, the packaged app's shell with an inspectable build of the game,
+at 1920x1080 in a window. Before is `0bc3dca`, after is `1dff32a`. Another program was using about 35% of the GPU, for both.
+
+| | Before | After |
+|---|---|---|
+| First run, frames lost in 1.5 s after Play (3 runs each) | 18, 19, 19 (worst freeze 267 ms) | 2, 2, 3 (worst 50 ms) |
+| Second run, the same (1 run each) | 7 | 0 |
+| Level 15 at 60 fps, GPU ms a frame | 6.60 | 4.56 |
+| Level 15, GPU kept busy, ms a render | 5.4-5.6 | 3.1-3.2 |
+
+Neither lost a frame in 6 s of level 15. The audio context stays suspended, its clock at 0, until the first press, then runs.
+The packaged app itself passes `npm run smoke` in `deploy/`. Not checked: real full screen (F11), and long sessions.
