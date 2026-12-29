@@ -443,6 +443,7 @@ export class GameFlow {
             lives: world.lives,
             canContinue: world.canContinue,
             extraTime: world.extraTime,
+            score: world.score,
             levelPoints: world.levelPoints,
           });
           if (this.lossCause === 'time') audio.setPaused(true);

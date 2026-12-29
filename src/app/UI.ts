@@ -53,15 +53,17 @@ export interface LossSummary {
   cause: LossCause;
   /** Lives left. */
   lives: number;
-  /** There is another life to spend on carrying on; if not, the level can only be retried. */
+  /** There is another life to spend on carrying on; if not, the level can only be restarted. */
   canContinue: boolean;
   /** Seconds that carrying on adds. */
   extraTime: number;
-  /** Points scored on this level, which retrying it loses. */
+  /** The run's score. */
+  score: number;
+  /** Points scored on this level, which restarting it loses. */
   levelPoints: number;
 }
 
-const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: "Time's up" };
+const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: 'Out of time' };
 
 /** Enough for a blast's worth of combo points without cutting a power-up's name short. */
 const POPUP_COUNT = 24;
@@ -169,10 +171,10 @@ export class UI {
   }
 
   /** A life was lost: why, the lives left (the lost one falling out of the row) and, if the time ran out, the ways on. */
-  showLifeLost({ cause, lives, canContinue, extraTime, levelPoints }: LossSummary): void {
+  showLifeLost({ cause, lives, canContinue, extraTime, score, levelPoints }: LossSummary): void {
     const next = this.ref<HTMLButtonElement>('nextBall');
     this.ref('lossReason').textContent = LOSS_REASON[cause];
-    this.ref('lossChoices').hidden = cause === 'ball';
+    this.ref('lossScreen').classList.toggle('time-up', cause === 'time');
     const row = this.ref('livesLeft');
     row.setAttribute('aria-label', `Lives left: ${lives}`);
     row.innerHTML = Array.from(
@@ -180,18 +182,16 @@ export class UI {
       (_, i) => `<i class="${i < lives ? 'full' : i === lives ? 'dead' : ''}"></i>`,
     ).join('');
     next.disabled = !canContinue;
-    next.classList.toggle('primary', canContinue);
-    next.setAttribute('aria-label', `Continue with ${extraTime} more seconds for 1 life`);
-    this.ref('extraTime').textContent = `+${extraTime} seconds`;
+    next.textContent = canContinue ? `Add ${extraTime} seconds` : 'Not enough lives';
+    next.setAttribute('aria-label', canContinue ? `Add ${extraTime} seconds for 1 life` : 'Not enough lives');
+    this.ref('lossScore').textContent = fmt.format(score);
+    this.ref('lossScore').setAttribute('aria-label', `Score: ${fmt.format(score)}`);
     const retry = this.ref('lossRetry');
-    const points = fmt.format(levelPoints);
-    retry.classList.toggle('primary', !canContinue);
-    retry.setAttribute('aria-label', levelPoints ? `Retry the level and lose ${points} points` : 'Retry the level');
-    this.ref('retryCost').textContent = `−${points} points`;
-    this.ref('retryCost').hidden = !levelPoints;
+    retry.setAttribute(
+      'aria-label',
+      levelPoints ? `Restart level and lose ${fmt.format(levelPoints)} points` : 'Restart level',
+    );
     this.showScreen('lifelost');
-    // Space or Enter retries when that is the only way on. With a choice, neither is one stray key away.
-    if (cause === 'time' && !canContinue) retry.focus({ preventScroll: true });
   }
 
   /** Opens the rewards screen on a cleared level's summary, every row hidden until the count reaches it. */

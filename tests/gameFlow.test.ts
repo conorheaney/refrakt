@@ -457,7 +457,9 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('lifelost');
     expect(ui.lossScreens).toEqual([]);
     run(5);
-    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10, levelPoints: 0 }]);
+    expect(ui.lossScreens).toEqual([
+      { cause: 'time', lives: 2, canContinue: true, extraTime: 10, score: 0, levelPoints: 0 },
+    ]);
     expect(audio.paused).toBe(true);
     expect(world.phase).toBe('respawn');
     // Fully dark, with the relight still to come.
@@ -479,7 +481,9 @@ describe('GameFlow', () => {
     world.levelTime = world.timeLimit;
     run(3);
     expect(ui.losses).toBe(1);
-    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 2, canContinue: true, extraTime: 10, levelPoints: 0 }]);
+    expect(ui.lossScreens).toEqual([
+      { cause: 'time', lives: 2, canContinue: true, extraTime: 10, score: 0, levelPoints: 0 },
+    ]);
     flow.onUiAction('nextBall');
     run(0.8);
     expect([world.phase, world.lives, world.secondsLeft]).toEqual(['serve', 1, 10]);
@@ -497,7 +501,7 @@ describe('GameFlow', () => {
     world.brickBroken(500, 0, 5);
     world.levelTime = world.timeLimit;
     run(3);
-    expect(ui.lossScreens).toMatchObject([{ levelPoints: 500 }]); // only this level's, not the run's
+    expect(ui.lossScreens).toMatchObject([{ score: score + 500, levelPoints: 500 }]); // only this level's, not the run's
     flow.onUiAction('restartLevel');
     expect(flow.state).toBe('loadout');
     expect([world.levelIndex, world.score, world.lives, world.levelTime]).toEqual([1, score, 2, 0]);
@@ -547,7 +551,9 @@ describe('GameFlow', () => {
     world.lives = 2;
     world.levelTime = world.timeLimit;
     run(3);
-    expect(ui.lossScreens).toEqual([{ cause: 'time', lives: 1, canContinue: false, extraTime: 10, levelPoints: 0 }]);
+    expect(ui.lossScreens).toEqual([
+      { cause: 'time', lives: 1, canContinue: false, extraTime: 10, score: 0, levelPoints: 0 },
+    ]);
     flow.onUiAction('nextBall');
     expect([flow.state, world.lives]).toEqual(['lifelost', 1]);
     flow.onUiAction('restartLevel');

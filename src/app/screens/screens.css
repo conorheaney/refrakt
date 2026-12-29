@@ -110,17 +110,101 @@
     pip-flash 0.3s step-end 5,
     pip-fall 1.4s 1.5s both;
 }
-/* Pointing at Continue shows the life it would take. */
+/* Pointing at a way on shows what it would take: the life, or the score. */
 .life-lost:has([data-action='nextBall']:enabled:hover) .lives-left i.full:has(+ i:not(.full)) {
   border-color: #ff8d82;
   background: #ff5a4c;
   box-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
 }
-.life-lost nav {
-  position: relative; /* in front of the falling pip */
+.life-lost.time-up:has([data-action='restartLevel']:hover) .loss-score {
+  color: #ff5a4c;
+  text-shadow: 0 0 18px rgba(255, 90, 76, 0.9);
 }
-.life-lost nav[hidden] {
-  display: none; /* a lost ball needs no choice */
+/* A lost ball needs no choice: only the reason and the lives. */
+.life-lost:not(.time-up) :is(.loss-score, nav) {
+  display: none;
+}
+/* The time ran out: a flare either side of the title, and under it the two ways on, a fine line between them. */
+.time-up h2 {
+  position: relative;
+}
+.time-up h2::before,
+.time-up h2::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 168px;
+  height: 5px;
+  margin-top: 2px;
+  background: linear-gradient(90deg, rgba(255, 140, 40, 0), #ff9a35 45%, #ffd58a 80%, #ff9a35);
+  clip-path: polygon(0 50%, 80% 0, 100% 50%, 80% 100%);
+}
+.time-up h2::before {
+  right: calc(100% + 24px);
+}
+.time-up h2::after {
+  left: calc(100% + 24px);
+  transform: scaleX(-1);
+}
+.time-up .loss-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: 388px 388px;
+  column-gap: 78px;
+  justify-items: center;
+  align-items: center;
+  margin: 33px 0 67px;
+}
+.time-up .loss-body::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 2px;
+  height: 146px;
+  margin-left: -1px;
+  background: linear-gradient(180deg, rgba(111, 208, 255, 0), rgba(150, 215, 255, 0.75) 50%, rgba(111, 208, 255, 0));
+}
+.time-up .lives-left {
+  gap: 13px;
+  margin: 0;
+}
+.time-up .lives-left i {
+  width: 60px;
+  height: 27px;
+  border-radius: 14px;
+}
+.time-up .lives-left i:not(.full) {
+  border: 2px solid rgba(120, 160, 215, 0.5);
+}
+.loss-score {
+  font-family: var(--mono);
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 76px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #a5e2fb;
+  text-shadow: 0 0 20px rgba(111, 208, 255, 0.45);
+  transition:
+    color 0.12s ease,
+    text-shadow 0.12s ease;
+}
+.life-lost nav {
+  display: contents; /* its buttons take their places in the grid */
+}
+.time-up .btn {
+  position: relative; /* in front of the falling pip */
+  width: 100%;
+  margin-top: 46px;
+}
+.time-up .btn.quiet {
+  grid-column: 1 / -1;
+  width: auto;
+  margin-top: 28px;
+  padding: 14px 20px;
+  font-size: 20px;
+  letter-spacing: 0.2em;
 }
 .btn.quiet:not(:hover, :focus-visible) {
   border-color: transparent;
@@ -129,19 +213,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-/* What each way on brings or costs, on its button: the time that continuing adds, the points that retrying loses. */
-.extra-time,
-.retry-cost {
-  margin-left: 0.6em;
-  letter-spacing: 0.06em;
-  text-transform: none;
-}
-.btn:not(.primary) .retry-cost {
-  color: #ff8d82;
-}
-.retry-cost[hidden] {
-  display: none;
-}
+
 .screen h2.good {
   text-shadow: 0 0 40px rgba(255, 190, 120, 0.7);
 }
@@ -219,6 +291,45 @@ nav {
   cursor: not-allowed;
   opacity: 0.42;
   transform: none;
+  box-shadow: none;
+}
+
+/*
+ * The ways on when the time runs out, and the power-up picker's Start: blue, and orange only while pointed at. The
+ * colour is enough: they stay put, and only give a little when pressed. Keyboard focus is a blue glow.
+ */
+.btn.choice {
+  padding: 14px 20px;
+  border-color: #86dcff;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(30, 58, 88, 0.75), rgba(12, 28, 48, 0.75));
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+.btn.choice:enabled:not(:active) {
+  transform: none;
+}
+.btn.choice:focus-visible {
+  border-color: #d9f5ff;
+  box-shadow: 0 0 18px rgba(111, 208, 255, 0.6);
+}
+.btn.choice:enabled:hover {
+  border-color: #ffc04d;
+  background: linear-gradient(180deg, #ff9d45, #ff7a1a 50%, #ea5200);
+  text-shadow: 0 1px 2px rgba(120, 40, 0, 0.5);
+  box-shadow:
+    0 10px 28px rgba(255, 110, 30, 0.4),
+    0 0 34px rgba(255, 130, 40, 0.5);
+}
+/* Not available: a flat grey box, nothing like a lit blue one. */
+.btn.choice:disabled,
+.btn.choice:disabled:hover {
+  border-color: rgba(150, 156, 166, 0.45);
+  background: rgba(20, 22, 26, 0.6);
+  color: #8b919b;
+  opacity: 1;
   box-shadow: none;
 }
 

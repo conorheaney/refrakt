@@ -181,7 +181,7 @@ export const TEMPLATE = /* html */ `
       <div class="dock-bay left" role="group" aria-label="Paddle and ball" data-ref="loadoutLeft"></div>
       <div class="dock-centre">
         <span class="pips" data-ref="loadoutPips" aria-hidden="true"></span>
-        <button class="btn primary" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
+        <button class="btn choice" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
       </div>
       <div class="dock-bay right" role="group" aria-label="Attack and lives" data-ref="loadoutRight"></div>
     </div>
@@ -199,14 +199,18 @@ export const TEMPLATE = /* html */ `
   </nav>
 </section>
 
-<section class="screen life-lost" data-screen="lifelost" aria-labelledby="lossReason">
+<section class="screen life-lost" data-screen="lifelost" data-ref="lossScreen" aria-labelledby="lossReason">
   <h2 class="bad" id="lossReason" data-ref="lossReason"></h2>
-  <div class="pips lives-left" data-ref="livesLeft" role="img"></div>
-  <nav data-ref="lossChoices">
-    <button class="btn primary" data-action="nextBall" data-ref="nextBall">Continue<span class="extra-time" data-ref="extraTime"></span></button>
-    <button class="btn" data-action="restartLevel" data-ref="lossRetry">Retry<span class="retry-cost" data-ref="retryCost"></span></button>
-    <button class="btn quiet" data-action="menu">Quit</button>
-  </nav>
+  <!-- When the time ran out, two ways on side by side, each under what it costs: a life, or the score. -->
+  <div class="loss-body">
+    <div class="pips lives-left" data-ref="livesLeft" role="img"></div>
+    <b class="loss-score" data-ref="lossScore"></b>
+    <nav>
+      <button class="btn choice" data-action="nextBall" data-ref="nextBall"></button>
+      <button class="btn choice" data-action="restartLevel" data-ref="lossRetry">Restart level</button>
+      <button class="btn quiet" data-action="menu">Quit</button>
+    </nav>
+  </div>
 </section>
 
 <section class="screen rewards" data-screen="rewards" aria-label="Level clear">
