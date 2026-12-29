@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, SIM } from '../src/gameplay/config';
+import { BALL, BRICK_HP, GRID, SIM } from '../src/gameplay/config';
 import { POWERUPS } from '../src/gameplay/powerups/powerUps';
-import { POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
+import { BrickKind, POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
 import { CLASSIC } from './support/worlds';
 
@@ -11,17 +11,17 @@ describe('power-up table', () => {
     expect(POWERUP_KIND_COUNT).toBe(Object.keys(POWERUPS).length);
   });
 
-  it('gives every timed kind an effect and every instant kind a pickup action', () => {
+  it('gives every lasting kind an effect and every instant kind a pickup action', () => {
     for (const kind of POWERUP_KINDS) {
       const def = POWERUPS[kind];
-      if (def.duration > 0) expect(def.modifiers ?? def.onExpire, def.name).toBeDefined();
+      if (def.duration > 0 || def.pierceHp) expect(def.modifiers ?? def.onExpire, def.name).toBeDefined();
       else expect(def.onCollect, def.name).toBeDefined();
       expect(def.weight).toBeGreaterThan(0);
       expect(def.description.length).toBeGreaterThan(0);
     }
   });
 
-  it('applies modifiers only while their timer runs', () => {
+  it('applies modifiers only while they run', () => {
     const world = new World(CLASSIC);
     world.newGame(1);
     const base = world.ballSpeed;
@@ -35,5 +35,74 @@ describe('power-up table', () => {
     world.step(SIM.step, { targetX: null, axis: 0, action: false });
     expect(world.ballSpeed).toBeCloseTo(base, 9);
     expect(world.powerUps.grants('pierce')).toBe(true);
+  });
+});
+
+describe('fireball', () => {
+  /** A column of bricks above a ball fired straight up at them, `kinds` from the nearest up, with a fireball running. */
+  function setup(kinds: readonly BrickKind[]) {
+    const world = new World(CLASSIC);
+    world.newGame(5);
+    world.step(SIM.step, { targetX: null, axis: 0, action: true }); // launch
+    for (const b of world.bricks) b.alive = false;
+    const col = Math.floor(GRID.cols / 2);
+    const bricks = kinds.map((kind, i) => {
+      const hp = BRICK_HP[kind];
+      const brick = world.bricks[(kinds.length - 1 - i) * GRID.cols + col];
+      return Object.assign(brick, { alive: true, solid: true, kind, hp, maxHp: hp, fuse: 0 });
+    });
+    // A far-off brick keeps the level from clearing.
+    Object.assign(world.bricks[0], { alive: true, solid: true, kind: BrickKind.Glass, hp: 1, maxHp: 1, fuse: 0 });
+    const ball = world.balls.items.find((b) => b.active)!;
+    const y = bricks[0].y - world.grid.halfH - BALL.radius - 0.1;
+    Object.assign(ball, { x: bricks[0].x, y, px: bricks[0].x, py: y, dx: 0, dy: 1, stuck: false });
+    world.powerUps.start(PowerUpKind.Fire);
+    let expired = 0;
+    world.events.on('powerUpExpired', () => expired++);
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds && ball.dy > 0; t += SIM.step)
+        world.step(SIM.step, { targetX: null, axis: 0, action: false });
+    };
+    return { world, bricks, ball, run, expired: () => expired };
+  }
+  const { Armoured, Ceramic, Glass, Steel } = BrickKind;
+
+  it('does not run out with time', () => {
+    const { world, ball, expired } = setup([Glass]);
+    ball.stuck = true;
+    for (let t = 0; t < 20; t += SIM.step) world.powerUps.updateEffects(SIM.step);
+    expect(world.hasEffect(PowerUpKind.Fire)).toBe(true);
+    expect(expired()).toBe(0);
+  });
+
+  it('smashes through exactly 8 HP of bricks, then bounces like a plain ball', () => {
+    const { world, bricks, ball, run, expired } = setup([Armoured, Armoured, Ceramic, Ceramic]);
+    run(2);
+    expect(bricks.map((b) => b.alive)).toEqual([false, false, false, true]);
+    expect(bricks[3].hp).toBe(1); // a plain hit
+    expect(ball.dy).toBeLessThan(0);
+    expect(world.hasEffect(PowerUpKind.Fire)).toBe(false);
+    expect(expired()).toBe(1);
+  });
+
+  it('spends its last HP on a tougher brick and bounces off it', () => {
+    const { world, bricks, ball, run } = setup([Armoured, Armoured, Armoured]);
+    run(2);
+    expect(bricks.map((b) => b.alive)).toEqual([false, false, true]);
+    expect(bricks[2].hp).toBe(1);
+    expect(ball.dy).toBeLessThan(0);
+    expect(world.hasEffect(PowerUpKind.Fire)).toBe(false);
+  });
+
+  it('spends nothing on steel, and another pickup fills it back up', () => {
+    const { world, bricks, ball, run } = setup([Glass, Steel]);
+    run(2);
+    expect(bricks.map((b) => b.alive)).toEqual([false, true]);
+    expect(ball.dy).toBeLessThan(0);
+    expect(world.powerUps.pierceHp[PowerUpKind.Fire]).toBe(7);
+    world.powerUps.collect(PowerUpKind.Fire, 0, 0);
+    expect(world.powerUps.pierceHp[PowerUpKind.Fire]).toBe(8);
+    world.powerUps.clear();
+    expect(world.hasEffect(PowerUpKind.Fire)).toBe(false);
   });
 });

@@ -212,7 +212,6 @@ export class BallPhysics {
     const bricks = world.brickField.bricks;
     const grid = world.grid;
     const paddle = world.paddle;
-    const fire = world.powerUps.grants('pierce');
     const refrakt = world.refraktTime > 0;
     const fling = ball.fling ?? 0;
     let remaining = this.speed * (1 + fling) * dt;
@@ -347,11 +346,13 @@ export class BallPhysics {
           break;
         case HitKind.Brick: {
           const brick = bestBrick as Brick;
-          const pierce = fire && brick.kind !== BrickKind.Steel;
+          // A fireball with less left than the brick takes deals that much and bounces off.
+          const burnt = brick.kind === BrickKind.Steel ? 0 : world.powerUps.spendPierce(brick.hp);
+          const pierce = burnt >= brick.hp;
           const dirX = ball.dx;
           const dirY = ball.dy;
           if (!pierce) this.reflect(ball, bestNx, bestNy);
-          world.brickField.damage(brick, pierce || refrakt ? 99 : 1, 'ball', cx, cy, bestNx, bestNy);
+          world.brickField.damage(brick, refrakt ? 99 : Math.max(1, burnt), 'ball', cx, cy, bestNx, bestNy);
           if (refrakt && !brick.alive) world.brickField.refraktBurst(brick, dirX, dirY);
           break;
         }

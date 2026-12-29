@@ -11,6 +11,8 @@ import { POWERUPS, type PowerUpFlag } from './powerUps';
 export class PowerUpSystem {
   /** Remaining seconds for each timed power-up, indexed by PowerUpKind. */
   readonly effectTime = new Float32Array(POWERUP_KIND_COUNT);
+  /** Hit points of bricks each piercing power-up can still smash, indexed by PowerUpKind. */
+  readonly pierceHp = new Uint8Array(POWERUP_KIND_COUNT);
   readonly drops = new Pool<Drop>(DROP.capacity, () => ({
     active: false,
     kind: PowerUpKind.Multi,
@@ -30,24 +32,22 @@ export class PowerUpSystem {
   constructor(private readonly world: WorldContext) {}
 
   has(kind: PowerUpKind): boolean {
-    return this.effectTime[kind] > 0;
+    return this.effectTime[kind] > 0 || this.pierceHp[kind] > 0;
   }
 
   /** True while any running power-up grants `flag` (see PowerUpModifiers). */
   grants(flag: PowerUpFlag): boolean {
-    const effects = this.effectTime;
-    for (let kind = 0; kind < effects.length; kind++) {
-      if (effects[kind] > 0 && POWERUPS[kind as PowerUpKind].modifiers?.[flag]) return true;
+    for (let kind = 0; kind < POWERUP_KIND_COUNT; kind++) {
+      if (this.has(kind) && POWERUPS[kind as PowerUpKind].modifiers?.[flag]) return true;
     }
     return false;
   }
 
   /** The product of every running power-up's ball speed scale (1 when none). */
   get ballSpeedScale(): number {
-    const effects = this.effectTime;
     let scale = 1;
-    for (let kind = 0; kind < effects.length; kind++) {
-      if (effects[kind] > 0) scale *= POWERUPS[kind as PowerUpKind].modifiers?.ballSpeedScale ?? 1;
+    for (let kind = 0; kind < POWERUP_KIND_COUNT; kind++) {
+      if (this.has(kind)) scale *= POWERUPS[kind as PowerUpKind].modifiers?.ballSpeedScale ?? 1;
     }
     return scale;
   }
@@ -94,6 +94,7 @@ export class PowerUpSystem {
   clear(): void {
     this.drops.releaseAll();
     this.effectTime.fill(0);
+    this.pierceHp.fill(0);
   }
 
   /** Counts timed effects down, warning near the end and running each kind's expiry. */
@@ -110,15 +111,42 @@ export class PowerUpSystem {
       }
       if (effects[kind] <= 0) {
         effects[kind] = 0;
-        world.events.emit('powerUpExpired', { kind: kind as PowerUpKind, x: world.paddle.x });
-        POWERUPS[kind as PowerUpKind].onExpire?.(world);
+        this.expire(kind);
       }
     }
   }
 
+  /**
+   * A ball struck a brick with `hp` hit points left: how many of them the running piercing power-up smashes (0 with
+   * none running), used up from what it has left. At nothing left, it ends.
+   */
+  spendPierce(hp: number): number {
+    const left = this.pierceHp;
+    for (let kind = 0; kind < POWERUP_KIND_COUNT; kind++) {
+      if (left[kind] === 0) continue;
+      const spent = Math.min(hp, left[kind]);
+      left[kind] -= spent;
+      if (left[kind] === 0) this.expire(kind);
+      return spent;
+    }
+    return 0;
+  }
+
+  private expire(kind: PowerUpKind): void {
+    this.world.events.emit('powerUpExpired', { kind, x: this.world.paddle.x });
+    POWERUPS[kind].onExpire?.(this.world);
+  }
+
+  /** Starts a lasting kind's effect, or tops it back up to full. */
+  start(kind: PowerUpKind): void {
+    const { duration, pierceHp = 0 } = POWERUPS[kind];
+    if (duration > 0) this.effectTime[kind] = duration;
+    if (pierceHp > 0) this.pierceHp[kind] = pierceHp;
+  }
+
   collect(kind: PowerUpKind, x: number, y: number): void {
     const def = POWERUPS[kind];
-    if (def.duration > 0) this.effectTime[kind] = def.duration;
+    this.start(kind);
     def.onCollect?.(this.world, x, y);
     this.world.addPickupPoints(POWERUP_SCORE);
     this.world.events.emit('powerUpCollected', { kind, x, y });

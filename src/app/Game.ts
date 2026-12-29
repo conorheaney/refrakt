@@ -115,7 +115,7 @@ export class Game {
       store: Storage,
     });
     this.applySettings(false);
-    this.debugPower = POWERUP_KINDS.find((k) => POWERUPS[k].duration > 0 && POWERUPS[k].name === options.debugPower);
+    this.debugPower = POWERUP_KINDS.find((k) => POWERUPS[k].modifiers && POWERUPS[k].name === options.debugPower);
     this.perf = options.debug ? new PerfReadout(this.ui, this.renderer) : null;
     if (options.debugWisps)
       new WispDebugPanel(this.world.wisps, {
@@ -230,11 +230,11 @@ export class Game {
     }
   };
 
-  /** `?debugPower`: starts the named timed power-up again whenever it is not running. */
+  /** `?debugPower`: starts the named lasting power-up again whenever it is not running. */
   private keepDebugPower(): void {
     const { world, debugPower } = this;
     if (debugPower === undefined || world.demo || world.phase !== 'live' || world.hasEffect(debugPower)) return;
-    world.effectTime[debugPower] = POWERUPS[debugPower].duration;
+    world.powerUps.start(debugPower);
   }
 
   // ----------------------------------------------------------------- settings

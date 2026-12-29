@@ -30,7 +30,7 @@ export interface LaunchOptions {
    * the debug readout's GPU time with and without it shows what the lights no one is using cost (review 003 P1).
    */
   readonly debugLights: boolean;
-  /** `?debugPower=magnet`: that timed power-up (by its name in play) starts again whenever it is not running, to try it out. */
+  /** `?debugPower=magnet`: that lasting power-up (by its name in play) starts again whenever it is not running, to try it out. */
   readonly debugPower: string | null;
 }
 

@@ -3,7 +3,7 @@ import { PowerUpKind } from '../types';
 import type { WorldContext } from '../WorldContext';
 
 /**
- * What an active timed power-up changes while it runs. The simulation asks PowerUpSystem for these
+ * What an active lasting power-up changes while it runs. The simulation asks PowerUpSystem for these
  * (`grants`, `ballSpeedScale`) instead of checking particular kinds.
  */
 export interface PowerUpModifiers {
@@ -25,13 +25,15 @@ export interface PowerUpDef {
   readonly name: string;
   readonly letter: string;
   readonly color: number;
-  /** Seconds the effect lasts; 0 for instant effects. */
+  /** Seconds the effect lasts; 0 for instant effects and those that last `pierceHp`. */
   readonly duration: number;
+  /** For a piercing kind: it lasts until it has smashed this many hit points of bricks, not for a time. */
+  readonly pierceHp?: number;
   /** Relative chance among the kinds allowed to drop. */
   readonly weight: number;
   /** A few words for the loadout picker. */
   readonly description: string;
-  /** In force while the timer runs (timed kinds only). */
+  /** In force while it runs (kinds with a duration or `pierceHp` only). */
   readonly modifiers?: PowerUpModifiers;
   /** Runs on pickup, after a timed kind's timer is (re)started. */
   readonly onCollect?: (world: WorldContext, x: number, y: number) => void;
@@ -43,7 +45,8 @@ export interface PowerUpDef {
 const secs = (seconds: number): string => `${seconds} s`;
 
 const SLOW = 10;
-const FIRE = 8;
+/** Hit points of bricks a fireball smashes before it burns out. */
+const FIRE_HP = 8;
 const MAGNET = 14;
 
 export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
@@ -69,9 +72,10 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     name: 'FIREBALL',
     letter: 'F',
     color: 0xff8a2b,
-    duration: FIRE,
+    duration: 0,
+    pierceHp: FIRE_HP,
     weight: 10,
-    description: `Ball smashes through all but Steel · ${secs(FIRE)}`,
+    description: `Ball smashes through all but Steel · ${FIRE_HP} HP`,
     modifiers: { pierce: true },
   },
   [PowerUpKind.Magnet]: {

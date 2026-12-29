@@ -16,20 +16,14 @@ export function iconSvg(kind: PowerUpKind): string {
     `<linearGradient id="${id}${name}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
 
   switch (kind) {
-    case PowerUpKind.Fire: // rocket
+    case PowerUpKind.Fire: // the ball as it looks alight in play (BallsView): white-hot, its glow and its trail
       return wrap(
-        lin('b', '#fff6c9', '#ffb21f', 1, 1) +
-          lin('f', '#ff8a2b', '#d9361a') +
-          lin('w', '#9fe3ff', '#2a7de0') +
-          lin('x', '#fff3a0', '#ff7a1a'),
-        `<g transform="rotate(45 32 32)">
-          <path d="M26 47 L32 60 L38 47 Z" fill="url(#${id}x)"/>
-          <path d="M22 38 L14 48 L24 46 Z M42 38 L50 48 L40 46 Z" fill="url(#${id}f)"/>
-          <path d="M32 4 C42 14 43 30 40 46 L24 46 C21 30 22 14 32 4 Z" fill="url(#${id}b)"/>
-          <path d="M32 4 C42 14 43 30 40 46 L35 46 C38 30 37 14 32 4 Z" fill="#e2850f" opacity="0.45"/>
-          <circle cx="32" cy="24" r="5.5" fill="url(#${id}w)" stroke="#fff" stroke-width="1.5"/>
-          <path d="M32 4 C27 9 25 15 24.5 22" stroke="#fff" stroke-width="2" fill="none" opacity="0.8"/>
-        </g>`,
+        `<radialGradient id="${id}h"><stop offset="0.52" stop-color="#ff8a30"/><stop offset="0.7" stop-color="#ff5a18" stop-opacity="0.6"/><stop offset="1" stop-color="#ff3a08" stop-opacity="0"/></radialGradient>
+         <radialGradient id="${id}b" cx="0.46" cy="0.42" r="0.58"><stop offset="0" stop-color="#fffbe6"/><stop offset="0.55" stop-color="#ffeab4"/><stop offset="0.85" stop-color="#ffc673"/><stop offset="1" stop-color="#ff9a3c"/></radialGradient>
+         <linearGradient id="${id}t" gradientUnits="userSpaceOnUse" x1="30" y1="30" x2="62" y2="62"><stop offset="0.4" stop-color="#ffb055" stop-opacity="0.6"/><stop offset="1" stop-color="#ff5a14" stop-opacity="0"/></linearGradient>`,
+        `<circle cx="30" cy="30" r="32" fill="url(#${id}h)"/>
+         <path d="M41 21 L62 62 L21 41 Z" fill="url(#${id}t)"/>
+         <circle cx="30" cy="30" r="18" fill="url(#${id}b)"/>`,
       );
     case PowerUpKind.Magnet:
       return wrap(
