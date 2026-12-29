@@ -24,7 +24,7 @@ import { BrickField } from './bricks/BrickField';
 import { PowerUpSystem } from './powerups/PowerUpSystem';
 import type { GameEvents } from './events';
 import type { WorldContext } from './WorldContext';
-import type { Ball, Brick, Drop, LossCause, Paddle, PowerUpKind, WorldPhase } from './types';
+import { PowerUpKind, type Ball, type Brick, type Drop, type LossCause, type Paddle, type WorldPhase } from './types';
 
 /** Per-step player intent. Sampled by the game loop, consumed by the simulation. */
 export interface StepInput {
@@ -133,7 +133,10 @@ export class World implements WorldContext {
     return this.refraktTime > 0;
   }
 
-  shieldCharges = 0;
+  /** Seconds the barrier has left (0: there is none). */
+  get shieldTime(): number {
+    return this.effectTime[PowerUpKind.Shield];
+  }
   /** The barrier runs along the paddle lane, at the paddle's lower edge. */
   get shieldY(): number {
     return this.paddle.y - PADDLE.halfH;
@@ -483,7 +486,6 @@ export class World implements WorldContext {
       this.refraktTime = 0;
       this.events.emit('refraktEnded', { cut: true });
     }
-    this.shieldCharges = 0;
     this.ballPhysics.clearBonus();
     // Its history is keyed by pooled ball objects and timed by `time`, which a new game sets back to 0.
     this.ballPhysics.trapGuard.reset();

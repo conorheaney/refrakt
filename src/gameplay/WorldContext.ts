@@ -54,7 +54,8 @@ export interface WorldContext {
   // Player
   readonly paddle: Paddle;
   readonly balls: Pool<Ball>;
-  shieldCharges: number;
+  /** Seconds the barrier has left (0: there is none). */
+  readonly shieldTime: number;
   readonly shieldY: number;
   readonly shieldLeft: number;
   readonly shieldRight: number;

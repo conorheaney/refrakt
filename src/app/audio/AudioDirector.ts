@@ -117,7 +117,7 @@ export class AudioDirector {
     on('powerUpCollected', ({ x }) => powerUpCue(audio, x));
     on('powerUpWarning', ({ left, x }) => powerWarningCue(audio, left, x));
     on('powerUpExpired', ({ x }) => powerExpiredCue(audio, x));
-    on('shieldHit', ({ x, charges }) => shieldCue(audio, x, charges));
+    on('shieldHit', ({ x, left }) => shieldCue(audio, x, left));
 
     gated('comboHeld', 'comboHeld', 0.12, ({ x }) => comboHeldCue(audio, x));
     on('comboStarted', ({ x }) => {

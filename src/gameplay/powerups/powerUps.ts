@@ -1,4 +1,4 @@
-import { BALL, PLAYER, SHIELD_CHARGES, SHIELD_PICKUP } from '../config';
+import { BALL, PLAYER, SHIELD } from '../config';
 import { PowerUpKind } from '../types';
 import type { WorldContext } from '../WorldContext';
 
@@ -92,12 +92,9 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     name: 'BARRIER',
     letter: 'B',
     color: 0x7dfff0,
-    duration: 0,
+    duration: SHIELD.seconds,
     weight: 12,
-    description: `Floor saves the ball ×${SHIELD_PICKUP} (stacks to ${SHIELD_CHARGES})`,
-    onCollect: (world) => {
-      world.shieldCharges = Math.min(SHIELD_CHARGES, world.shieldCharges + SHIELD_PICKUP);
-    },
+    description: `Floor saves the ball · ${secs(SHIELD.seconds)}, less ${secs(SHIELD.saveCost)} a save`,
   },
   [PowerUpKind.Life]: {
     name: 'EXTRA LIFE',

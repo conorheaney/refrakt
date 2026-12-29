@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, BRICK_HP, GRID, SIM } from '../src/gameplay/config';
+import { BALL, BRICK_HP, GRID, SHIELD, SIM } from '../src/gameplay/config';
 import { POWERUPS } from '../src/gameplay/powerups/powerUps';
 import { BrickKind, POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
@@ -14,7 +14,9 @@ describe('power-up table', () => {
   it('gives every lasting kind an effect and every instant kind a pickup action', () => {
     for (const kind of POWERUP_KINDS) {
       const def = POWERUPS[kind];
-      if (def.duration > 0 || def.pierceHp) expect(def.modifiers ?? def.onExpire, def.name).toBeDefined();
+      // The barrier's effect is the ball physics' own: it asks for the time left (World.shieldTime).
+      if (kind === PowerUpKind.Shield) expect(def.duration).toBe(SHIELD.seconds);
+      else if (def.duration > 0 || def.pierceHp) expect(def.modifiers ?? def.onExpire, def.name).toBeDefined();
       else expect(def.onCollect, def.name).toBeDefined();
       expect(def.weight).toBeGreaterThan(0);
       expect(def.description.length).toBeGreaterThan(0);

@@ -216,9 +216,11 @@ export const BRICK_POINTS: Readonly<Record<BrickKind, number>> = {
   [BrickKind.Phase]: 90,
 };
 
-/** Most charges the barrier can hold, and how many each BARRIER pickup adds (pickups stack up to the cap). */
-export const SHIELD_CHARGES = 3;
-export const SHIELD_PICKUP = 2;
+/**
+ * The barrier: seconds it lasts, and how many of them each ball it saves burns up. With any time left at all it saves
+ * the ball, so one pickup is good for up to seconds / saveCost saves, if they come quickly.
+ */
+export const SHIELD = { seconds: 12, saveCost: 4 } as const;
 /** Seconds left at which a timed power starts warning that it is about to run out (a tick each second, and its countdown strobes). */
 export const POWER_WARN = 3;
 export const POWERUP_SCORE = 250;

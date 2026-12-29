@@ -422,16 +422,16 @@ export class GameView {
       p.burst(x, y, tmp, 10, 6, 0.35, 0.55, 0.9);
     });
 
-    ev.on('shieldHit', ({ x, charges }) => {
+    ev.on('shieldHit', ({ x, left }) => {
       this.shield.pulse(x);
-      // Cyan while strands remain; the last one going out throws amber.
-      tmp.set(charges > 0 ? 0x7df6ff : 0xffb04a);
+      // Cyan while it holds; the save that uses it up throws amber.
+      tmp.set(left > 0 ? 0x7df6ff : 0xffb04a);
       p.sparks(x, world.shieldY + 0.1, 0, 1, tmp, 14, 9);
       this.shockwaves.spawn(x, world.shieldY, tmp, 1.6, 0.4);
-      // The spent strand sheds sparks along its length as it drains.
-      const left = world.shieldLeft;
-      const span = world.shieldRight - left;
-      for (let i = 0; i < 8; i++) p.sparks(left + (span * (i + 0.5)) / 8, world.shieldY, 0, 1, tmp, 2, 3);
+      // The beam sheds sparks along its length as it drains.
+      const from = world.shieldLeft;
+      const span = world.shieldRight - from;
+      for (let i = 0; i < 8; i++) p.sparks(from + (span * (i + 0.5)) / 8, world.shieldY, 0, 1, tmp, 2, 3);
     });
 
     // The ambience's cycle comes when the simulation says so (gameplay/ambience/AmbienceClock.ts).

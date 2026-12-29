@@ -95,12 +95,12 @@ export function powerExpiredCue(audio: AudioEngine, x: number): void {
   });
 }
 
-/** The barrier saves a ball: a bright rising ping, then the spent strand powering down (lower and longer on the last). */
-export function shieldCue(audio: AudioEngine, x: number, charges: number): void {
+/** The barrier saves a ball: a bright rising ping, then its power dropping (lower on the last; `left`: seconds it has left). */
+export function shieldCue(audio: AudioEngine, x: number, left: number): void {
   const t = now(audio);
   const pan = panOf(x);
   audio.tone({ freq: 500, endFreq: 1100, dur: 0.2, vol: 0.2, type: 'triangle', pan, when: t });
-  const from = charges > 0 ? 620 : 420;
+  const from = left > 0 ? 620 : 420;
   audio.tone({
     freq: from,
     endFreq: from * 0.22,

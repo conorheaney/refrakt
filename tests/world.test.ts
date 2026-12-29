@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BALL,
-  DROP,
-  FIELD,
-  GRID,
-  PADDLE,
-  PLAYER,
-  POWER_WARN,
-  SHIELD_CHARGES,
-  SHIELD_PICKUP,
-  SIM,
-} from '../src/gameplay/config';
+import { BALL, DROP, FIELD, GRID, PADDLE, PLAYER, POWER_WARN, SHIELD, SIM } from '../src/gameplay/config';
 import { LEGACY_STAGES, speedSteps, WORLD_TIERS, type WorldTier } from '../src/content/worlds';
 import { Pool } from '../src/engine/core/Pool';
 import { Random } from '../src/engine/core/Random';
@@ -69,17 +58,71 @@ describe('paddle level initialization', () => {
   });
 });
 
-describe('barrier pickups', () => {
-  it('give SHIELD_PICKUP charges each and stack up to SHIELD_CHARGES', () => {
+describe('barrier', () => {
+  const idle = { targetX: 0, axis: 0, action: false };
+  /** A barrier just picked up. */
+  function withBarrier() {
     const world = new World(CLASSIC);
     world.newGame(1);
-    const collect = (): void => world.powerUps.collect(PowerUpKind.Shield, 0, 0);
-    collect();
-    expect(world.shieldCharges).toBe(SHIELD_PICKUP);
-    collect();
-    expect(world.shieldCharges).toBe(SHIELD_CHARGES);
-    collect();
-    expect(world.shieldCharges).toBe(SHIELD_CHARGES);
+    world.phase = 'live';
+    world.powerUps.collect(PowerUpKind.Shield, 0, 0);
+    const ball = world.balls.items.find((item) => item.active)!;
+    const saves: number[] = [];
+    world.events.on('shieldHit', ({ left }) => saves.push(left));
+    /** Sends the ball straight down onto the barrier, away from the paddle. */
+    const drop = (): void => {
+      Object.assign(ball, { stuck: false, x: 8, px: 8, y: world.shieldY + BALL.radius + 0.01, dx: 0, dy: -1 });
+      world.step(SIM.step, idle);
+    };
+    return { world, ball, saves, drop };
+  }
+
+  it('lasts its time and no longer, and another pickup fills it up rather than adding to it', () => {
+    const { world, ball } = withBarrier();
+    let expired = 0;
+    world.events.on('powerUpExpired', ({ kind }) => {
+      if (kind === PowerUpKind.Shield) expired++;
+    });
+    expect(world.shieldTime).toBe(SHIELD.seconds);
+    world.powerUps.updateEffects(5);
+    world.powerUps.collect(PowerUpKind.Shield, 0, 0);
+    expect(world.shieldTime).toBe(SHIELD.seconds);
+    world.powerUps.updateEffects(SHIELD.seconds - 0.1);
+    expect(world.shieldTime).toBeGreaterThan(0);
+    world.powerUps.updateEffects(0.2);
+    expect(world.shieldTime).toBe(0);
+    expect(expired).toBe(1);
+    // With it gone, the ball is lost.
+    Object.assign(ball, { stuck: false, x: 8, px: 8, y: world.shieldY + BALL.radius + 0.01, dx: 0, dy: -1 });
+    for (let i = 0; i < 60 && ball.active; i++) world.step(SIM.step, idle);
+    expect(ball.active).toBe(false);
+  });
+
+  it('burns a share of its time on each save: three quick ones use it up', () => {
+    const { world, ball, saves, drop } = withBarrier();
+    let expired = 0;
+    world.events.on('powerUpExpired', () => expired++);
+    drop();
+    expect(ball.dy).toBeGreaterThan(0);
+    expect(world.shieldTime).toBeCloseTo(SHIELD.seconds - SHIELD.saveCost, 1);
+    drop();
+    drop();
+    expect(ball.dy).toBeGreaterThan(0);
+    expect(saves).toHaveLength(3);
+    expect(saves[2]).toBe(0);
+    expect(world.shieldTime).toBe(0);
+    // The last save has its own sound: it is not also a timer running out.
+    expect(expired).toBe(0);
+  });
+
+  it('still saves the ball with less time left than a save costs, and ends there', () => {
+    const { world, ball, saves, drop } = withBarrier();
+    world.effectTime[PowerUpKind.Shield] = 0.5;
+    drop();
+    expect(ball.active).toBe(true);
+    expect(ball.dy).toBeGreaterThan(0);
+    expect(saves).toEqual([0]);
+    expect(world.shieldTime).toBe(0);
   });
 });
 
@@ -133,7 +176,7 @@ describe('custom-lane barrier', () => {
       world.newGame(1);
       expect(world.shieldLeft).toBeCloseTo(-3);
       expect(world.shieldRight).toBeCloseTo(9);
-      world.shieldCharges = 2;
+      world.effectTime[PowerUpKind.Shield] = SHIELD.seconds;
       world.phase = 'live';
       const ball = world.balls.items.find((item) => item.active)!;
       Object.assign(ball, { stuck: false, x, px: x, y: -4.8, dx: 0, dy: -1 });
@@ -143,7 +186,8 @@ describe('custom-lane barrier', () => {
       expect(ball.active).toBe(x === 7);
       if (x === 7) {
         expect(ball.dy).toBeGreaterThan(0);
-        expect(world.shieldCharges).toBe(1);
+        expect(world.shieldTime).toBeGreaterThan(0);
+        expect(world.shieldTime).toBeLessThanOrEqual(SHIELD.seconds - SHIELD.saveCost);
       }
       world.loadLevel(1);
       expect(world.shieldLeft).toBeCloseTo(-3);
@@ -156,14 +200,14 @@ describe('custom-lane barrier', () => {
     expect(world.shieldRight).toBeCloseTo(FIELD.paddleReach, 3);
   });
   for (const data of [frozenShieldWorld, tombShieldWorld, spaceShieldWorld]) {
-    it(`saves at the visible shield below ${data.world.name}'s drain, including the last charge`, () => {
+    it(`saves at the visible shield below ${data.world.name}'s drain, including on its last save`, () => {
       const campaign = classicCampaign({
         space: { ball: data.playAreas.ball as BallArea, paddle: data.playAreas.paddle as PolygonArea },
       });
-      for (const charges of [0, 1, 2]) {
+      for (const seconds of [0, 1, SHIELD.seconds]) {
         const world = new World(campaign);
         world.newGame(1);
-        world.shieldCharges = charges;
+        world.effectTime[PowerUpKind.Shield] = seconds;
         world.phase = 'live';
         const ball = world.balls.items.find((item) => item.active)!;
         const drainY = data.playAreas.ball.points[data.playAreas.ball.drainEdge].y;
@@ -182,18 +226,17 @@ describe('custom-lane barrier', () => {
         for (let step = 0; step < 60 && ball.active && ball.dy < 0; step++) {
           world.step(SIM.step, { targetX: 0, axis: 0, action: false });
         }
-        if (charges === 0) {
+        if (seconds === 0) {
           expect(ball.active).toBe(false);
           expect(hitY).toBeUndefined();
         } else {
           expect(ball.active).toBe(true);
           expect(ball.dy).toBeGreaterThan(0);
           expect(hitY).toBeCloseTo(world.shieldY + BALL.radius, 3);
-          expect(world.shieldCharges).toBe(charges - 1);
-          // Continue through the drain from below after spending the final charge.
+          expect(world.shieldTime > 0).toBe(seconds > SHIELD.saveCost);
+          // Continue through the drain from below after its last save.
           for (let step = 0; step < 20; step++) world.step(SIM.step, { targetX: 0, axis: 0, action: false });
           expect(ball.active).toBe(true);
-          expect(world.shieldCharges).toBe(charges - 1);
         }
       }
     });
@@ -216,19 +259,19 @@ describe('custom-lane barrier', () => {
     world.newGame(1);
     expect(world.shieldY).toBeCloseTo(world.paddle.y - PADDLE.halfH);
     expect(world.shieldY).toBeGreaterThan(FIELD.shieldY + 1);
-    world.shieldCharges = 2;
+    world.effectTime[PowerUpKind.Shield] = SHIELD.seconds;
     world.phase = 'live';
     const ball = world.balls.items.find((item) => item.active)!;
     Object.assign(ball, { stuck: false, x: 8, px: 8, y: world.shieldY + BALL.radius + 0.01, dx: 0, dy: -1 });
     world.step(SIM.step, { targetX: 0, axis: 0, action: false });
     expect(ball.active).toBe(true);
     expect(ball.dy).toBeGreaterThan(0);
-    expect(world.shieldCharges).toBe(1);
+    expect(world.shieldTime).toBeCloseTo(SHIELD.seconds - SHIELD.saveCost, 1);
 
     world.setCampaign(CLASSIC);
     world.loadLevel(1);
     expect(world.shieldY).toBeCloseTo(FIELD.shieldY, 6);
-    expect(world.shieldCharges).toBe(0);
+    expect(world.shieldTime).toBe(0);
   });
 });
 

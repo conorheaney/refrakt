@@ -1,4 +1,4 @@
-import { BALL, DROP, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
+import { BALL, DROP, PADDLE, POWER_WARN, POWERUP_SCORE, SHIELD } from '../config';
 import { clamp, lerp } from '../../engine/core/math';
 import { Pool } from '../../engine/core/Pool';
 import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop } from '../types';
@@ -132,6 +132,16 @@ export class PowerUpSystem {
       return spent;
     }
     return 0;
+  }
+
+  /**
+   * The barrier saved a ball: burns that save's share of its time, and returns the seconds left. A save that uses it
+   * up is the end of it, told by `shieldHit` alone (it has its own sound), not as a timer running out.
+   */
+  spendShield(): number {
+    const left = Math.max(0, this.effectTime[PowerUpKind.Shield] - SHIELD.saveCost);
+    this.effectTime[PowerUpKind.Shield] = left;
+    return left;
   }
 
   private expire(kind: PowerUpKind): void {

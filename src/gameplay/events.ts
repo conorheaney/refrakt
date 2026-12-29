@@ -43,7 +43,8 @@ export interface GameEvents {
   powerUpExpired: { kind: PowerUpKind; x: number };
   /** A timed power is about to run out: `left` whole seconds remain (POWER_WARN down to 1); x is the paddle's position. */
   powerUpWarning: { kind: PowerUpKind; left: number; x: number };
-  shieldHit: { x: number; charges: number };
+  /** The barrier saved a ball at x; `left`: the seconds it has left after it (0: that was its last). */
+  shieldHit: { x: number; left: number };
   /**
    * A life was lost to `cause`; `lives` are left. `missedCombo`: the payout of the combo that went with it (comboEnded's `lost`),
    * 0 if none was running.

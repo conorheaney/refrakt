@@ -50,7 +50,7 @@ const MOMENTS: [string, (events: EventBus<GameEvents>) => void][] = [
   ['game over', (e) => e.emit('gameOver', { score: 100 })],
   ['a power-up running out', (e) => e.emit('powerUpWarning', { kind: PowerUpKind.Magnet, left: 2, x: 0 })],
   ['a power-up ending', (e) => e.emit('powerUpExpired', { kind: PowerUpKind.Magnet, x: 0 })],
-  ['the barrier saving a ball', (e) => e.emit('shieldHit', { x: 0, charges: 1 })],
+  ['the barrier saving a ball', (e) => e.emit('shieldHit', { x: 0, left: 4 })],
   ['an icicle striking the paddle', (e) => e.emit('paddleStruck', { x: 0, y: -9 })],
   ['a snake biting the paddle', (e) => e.emit('paddleBitten', { x: 0, y: -9, volume: 1 })],
 ];

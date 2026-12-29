@@ -232,7 +232,7 @@ export class BallPhysics {
       const shieldX = ball.x + dx * shieldT;
       const shieldWillCatch =
         dy < 0 &&
-        world.shieldCharges > 0 &&
+        world.shieldTime > 0 &&
         shieldT >= 0 &&
         shieldX + r >= world.shieldLeft &&
         shieldX - r <= world.shieldRight;
@@ -341,8 +341,7 @@ export class BallPhysics {
           break;
         case HitKind.Shield:
           this.reflect(ball, bestNx, bestNy);
-          world.shieldCharges--;
-          world.events.emit('shieldHit', { x: ball.x, charges: world.shieldCharges });
+          world.events.emit('shieldHit', { x: ball.x, left: world.powerUps.spendShield() });
           break;
         case HitKind.Brick: {
           const brick = bestBrick as Brick;
