@@ -158,23 +158,23 @@ export const TEMPLATE = /* html */ `
   the top bar's pause button.)
 -->
 <section class="screen loadout" data-screen="loadout" aria-label="Choose ${LOADOUT_SIZE} power-ups">
-  <p class="loadout-tip" data-ref="loadoutTip" aria-live="polite"></p>
   <div class="dock">
+    <p class="loadout-tip" data-ref="loadoutTip" aria-live="polite"></p>
     <div class="dock-glass"></div>
-    <svg class="dock-art" viewBox="0 0 1920 190" preserveAspectRatio="none" aria-hidden="true">
+    <svg class="dock-art" viewBox="0 0 1920 152" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="dockPanel" x1="0" y1="1" x2="0" y2="0">
           <stop offset="0" stop-color="#04070e" stop-opacity="0.8"/>
           <stop offset="1" stop-color="#08111f" stop-opacity="0.5"/>
         </linearGradient>
       </defs>
-      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920 V190 H0 Z" fill="url(#dockPanel)"/>
-      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="4" filter="url(#hudBloom)"/>
-      <path d="M0 60 H86 L108 42 H792 L814 26 H1106 L1128 42 H1812 L1834 60 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.25"/>
-      <path d="M86 60 L108 42 M792 42 L814 26 M1106 26 L1128 42 M1812 42 L1834 60" stroke="#cfeeff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M0 54 H86 L108 36 H792 L814 18 H1106 L1128 36 H1812 L1834 54 H1920 V152 H0 Z" fill="url(#dockPanel)"/>
+      <path d="M0 54 H86 L108 36 H792 L814 18 H1106 L1128 36 H1812 L1834 54 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="4" filter="url(#hudBloom)"/>
+      <path d="M0 54 H86 L108 36 H792 L814 18 H1106 L1128 36 H1812 L1834 54 H1920" fill="none" stroke="url(#hudEdge)" stroke-width="1.25"/>
+      <path d="M86 54 L108 36 M792 36 L814 18 M1106 18 L1128 36 M1812 36 L1834 54" stroke="#cfeeff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round"/>
       <g class="dock-sill">
-        <path d="M834 26 H1086" stroke="url(#hudSill)" stroke-width="8" filter="url(#hudBloom)" opacity="0.85"/>
-        <path d="M814 26 H1106" stroke="url(#hudSill)" stroke-width="2.5"/>
+        <path d="M834 18 H1086" stroke="url(#hudSill)" stroke-width="8" filter="url(#hudBloom)" opacity="0.85"/>
+        <path d="M814 18 H1106" stroke="url(#hudSill)" stroke-width="2.5"/>
       </g>
     </svg>
     <div data-ref="loadoutGrid">

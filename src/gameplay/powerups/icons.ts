@@ -25,20 +25,16 @@ export function iconSvg(kind: PowerUpKind): string {
          <path d="M41 21 L62 62 L21 41 Z" fill="url(#${id}t)"/>
          <circle cx="30" cy="30" r="18" fill="url(#${id}b)"/>`,
       );
-    case PowerUpKind.Magnet: // the paddle in its ring of light, as in play (MagnetView): the ring's back is behind it
+    case PowerUpKind.Magnet: // the ring of light the paddle gets in play (MagnetView), rays drawn down into its middle
       return wrap(
-        lin('t', '#ffffff', '#d3d6de') +
-          lin('s', '#c3c8d4', '#8d94a6') +
-          `<radialGradient id="${id}h"><stop offset="0.45" stop-color="#b04dff" stop-opacity="0.6"/><stop offset="1" stop-color="#8a2be8" stop-opacity="0"/></radialGradient>`,
-        `<ellipse cx="32" cy="36" rx="32" ry="23" fill="url(#${id}h)"/>
-         <g fill="none" stroke-linecap="round">
-           <path d="M15 27 A27 15 0 1 0 49 27" stroke="#a63cff" stroke-width="7.5"/>
-           <path d="M15 27 A27 15 0 1 0 49 27" stroke="#f0d9ff" stroke-width="3"/>
+        `<radialGradient id="${id}h"><stop offset="0.45" stop-color="#b04dff" stop-opacity="0.6"/><stop offset="1" stop-color="#8a2be8" stop-opacity="0"/></radialGradient>
+         <radialGradient id="${id}r" gradientUnits="userSpaceOnUse" cx="32" cy="44" r="39"><stop offset="0" stop-color="#f6e8ff"/><stop offset="0.5" stop-color="#cf90ff" stop-opacity="0.9"/><stop offset="1" stop-color="#b04dff" stop-opacity="0"/></radialGradient>`,
+        `<ellipse cx="32" cy="43" rx="32" ry="21" fill="url(#${id}h)"/>
+         <g fill="none">
+           <ellipse cx="32" cy="43" rx="26" ry="13.5" stroke="#a63cff" stroke-width="7"/>
+           <ellipse cx="32" cy="43" rx="26" ry="13.5" stroke="#f0d9ff" stroke-width="2.8"/>
          </g>
-         <path d="M18 19 L46 19 L52 28 L52 40 L48 44 L16 44 L12 40 L12 28 Z" fill="url(#${id}s)"/>
-         <path d="M18 19 L46 19 L52 28 L48 31 L16 31 L12 28 Z" fill="url(#${id}t)"/>
-         <rect x="17" y="34" width="30" height="7.5" rx="1.5" fill="#12141c"/>
-         <rect x="24" y="36.6" width="16" height="2.4" rx="1.2" fill="#ff9d3c"/>`,
+         <path d="M32 44 L6 14 L14 8 Z M32 44 L28 3 L36 3 Z M32 44 L50 8 L58 14 Z" fill="url(#${id}r)"/>`,
       );
     case PowerUpKind.Multi: // three balls flying apart, as one splits in play (BallPhysics.splitAll)
       return wrap(

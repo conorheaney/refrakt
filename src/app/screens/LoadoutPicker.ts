@@ -25,8 +25,9 @@ export function pickCard(kind: PowerUpKind): HTMLButtonElement {
   card.dataset.kind = String(kind);
   card.setAttribute('aria-pressed', 'false');
   card.style.setProperty('--c', hexColor(info.color));
+  card.setAttribute('aria-label', info.name);
   card.setAttribute('aria-description', info.description);
-  card.innerHTML = `${iconSvg(kind)}<b>${info.name}</b>`;
+  card.innerHTML = iconSvg(kind);
   return card;
 }
 
@@ -41,7 +42,8 @@ export interface LoadoutPickerCallbacks {
 /**
  * The power-up picker shown before every level, on a console below the level it is for: a card per kind in the bays either
  * side of Start, and a pip for each of the LOADOUT_SIZE picks to light. By pointer or keyboard (left and right move,
- * Enter/Space toggle or press Start, S starts). What a power-up does shows only for the card pointed at or focused.
+ * Enter/Space toggle or press Start, S starts). A card is only its icon: its name and what it does show in a tooltip over
+ * the card pointed at or focused.
  */
 export class LoadoutPicker {
   /** One card per power-up kind, as ORDER has them. */
@@ -79,12 +81,24 @@ export class LoadoutPicker {
     window.addEventListener('keydown', this.onKey);
   }
 
-  /** Says what `card`'s power-up does, or nothing. */
+  /** Names `card`'s power-up and says what it does, in the tooltip over it; or hides the tooltip. */
   private explain(card: HTMLElement | null): void {
     const info = card && POWERUPS[Number(card.dataset.kind) as PowerUpKind];
     const tip = this.ref('loadoutTip');
-    tip.textContent = info ? info.description : '';
-    if (info) tip.style.setProperty('--c', hexColor(info.color));
+    if (!info) {
+      tip.replaceChildren();
+      return;
+    }
+    const name = document.createElement('b');
+    name.textContent = info.name;
+    tip.replaceChildren(name, ' ', info.description);
+    tip.style.setProperty('--c', hexColor(info.color));
+    // Over the card (both are placed within the console, the card by way of its bay), but never past the screen's sides.
+    const bay = card.offsetParent as HTMLElement | null;
+    const centre = (bay?.offsetLeft ?? 0) + card.offsetLeft + card.offsetWidth / 2;
+    const margin = tip.offsetWidth / 2 + 16;
+    const width = (tip.offsetParent as HTMLElement | null)?.offsetWidth ?? 0;
+    tip.style.left = `${Math.max(margin, Math.min(width - margin, centre))}px`;
   }
 
   /** Sets the picker up for a level, pre-selecting `preselect` (an empty list on the first level). */
