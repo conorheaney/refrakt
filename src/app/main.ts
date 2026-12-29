@@ -1,5 +1,6 @@
-// The overlay's stylesheets, in cascade order: the page and stage, the HUD, its callouts, then the screens.
+// The overlay's stylesheets, in cascade order: the page and stage, the buttons, the HUD, its callouts, then the screens.
 import './styles.css';
+import './buttons.css';
 import './hud/hud.css';
 import './hud/callouts.css';
 import './screens/screens.css';

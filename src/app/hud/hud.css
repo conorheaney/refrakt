@@ -479,18 +479,10 @@
   width: 46px;
   height: 40px;
   border-radius: 9px;
-  border: 1px solid rgba(111, 208, 255, 0.32);
-  background: rgba(10, 18, 30, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  cursor: pointer;
-  pointer-events: auto;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    box-shadow 0.15s ease;
 }
 .pause-btn i {
   display: block;
@@ -498,9 +490,4 @@
   height: 15px;
   border-radius: 2px;
   background: rgba(230, 242, 255, 0.85);
-}
-.pause-btn:hover {
-  border-color: var(--hud-accent);
-  background: rgba(20, 40, 64, 0.55);
-  box-shadow: 0 0 14px rgba(111, 208, 255, 0.35);
 }

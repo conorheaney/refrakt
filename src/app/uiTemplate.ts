@@ -90,7 +90,7 @@ export const TEMPLATE = /* html */ `
   <h1 class="logo">REFRAKT</h1>
   <p class="tagline">Split the light. Shatter everything.</p>
   <nav>
-    <button class="btn primary" data-action="play">Play</button>
+    <button class="btn" data-action="play">Play</button>
     <button class="btn" data-nav="howto">How to play</button>
     <button class="btn" data-nav="settings">Settings</button>
   </nav>
@@ -181,7 +181,7 @@ export const TEMPLATE = /* html */ `
       <div class="dock-bay left" role="group" aria-label="Paddle and ball" data-ref="loadoutLeft"></div>
       <div class="dock-centre">
         <span class="pips" data-ref="loadoutPips" aria-hidden="true"></span>
-        <button class="btn choice" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
+        <button class="btn" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
       </div>
       <div class="dock-bay right" role="group" aria-label="Attack and lives" data-ref="loadoutRight"></div>
     </div>
@@ -192,7 +192,7 @@ export const TEMPLATE = /* html */ `
   <h2>Paused</h2>
   <p class="hiscore">Best <b data-ref="pauseBest">0</b></p>
   <nav>
-    <button class="btn primary" data-action="resume">Resume</button>
+    <button class="btn" data-action="resume">Resume</button>
     <button class="btn" data-nav="settings">Settings</button>
     <button class="btn" data-action="restart">Restart</button>
     <button class="btn" data-action="menu">Quit to menu</button>
@@ -206,8 +206,8 @@ export const TEMPLATE = /* html */ `
     <div class="pips lives-left" data-ref="livesLeft" role="img"></div>
     <b class="loss-score" data-ref="lossScore"></b>
     <nav>
-      <button class="btn choice" data-action="nextBall" data-ref="nextBall"></button>
-      <button class="btn choice" data-action="restartLevel" data-ref="lossRetry">Restart level</button>
+      <button class="btn" data-action="nextBall" data-ref="nextBall"></button>
+      <button class="btn" data-action="restartLevel" data-ref="lossRetry">Restart level</button>
       <button class="btn quiet" data-action="menu">Quit</button>
     </nav>
   </div>
@@ -231,14 +231,14 @@ export const TEMPLATE = /* html */ `
       <em class="rw-stamp" data-ref="rwBest">Best time</em>
     </div>
   </div>
-  <button class="btn primary rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
+  <button class="btn rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
 </section>
 
 <section class="screen panel" data-screen="gameover">
   <h2 class="bad">Signal lost</h2>
   <div class="result" data-ref="resultOver"></div>
   <nav>
-    <button class="btn primary" data-action="restart">Try again</button>
+    <button class="btn" data-action="restart">Try again</button>
     <button class="btn" data-action="menu">Menu</button>
   </nav>
 </section>
@@ -248,7 +248,7 @@ export const TEMPLATE = /* html */ `
   <p class="tagline">World complete.</p>
   <div class="result" data-ref="resultWin"></div>
   <nav>
-    <button class="btn primary" data-action="restart">Play again</button>
+    <button class="btn" data-action="restart">Play again</button>
     <button class="btn" data-action="menu">Menu</button>
   </nav>
 </section>

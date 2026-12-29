@@ -1,0 +1,80 @@
+/* ----------------------------------------------------------------- buttons */
+/*
+ * Every button in the game, in one of three states. Nothing is favoured by colour: orange only ever means "this one".
+ * The colour is enough, so they stay put when pointed at, and only give a little when pressed. (The power-up picker's
+ * cards are not buttons in this sense: each lights up in its power-up's own colour, loadout.css.)
+ */
+.btn {
+  padding: 14px 20px;
+  border-radius: 14px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-decoration: none; /* some are links */
+  white-space: nowrap;
+}
+.btn[hidden] {
+  display: none;
+}
+
+/* Available: blue. */
+.btn,
+.pause-btn {
+  pointer-events: auto;
+  border: 1px solid rgba(110, 165, 210, 0.42);
+  background: linear-gradient(180deg, rgba(30, 58, 88, 0.75), rgba(12, 28, 48, 0.75));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+/* The keyboard's place: a blue glow. */
+.btn:focus-visible,
+.pause-btn:focus-visible {
+  outline: none;
+  border-color: #d9f5ff;
+  box-shadow: 0 0 18px rgba(111, 208, 255, 0.6);
+}
+
+/* Active: orange, while pointed at. */
+.btn:not(:disabled):hover,
+.pause-btn:not(:disabled):hover {
+  border-color: #ffc04d;
+  background: linear-gradient(180deg, #ff9d45, #ff7a1a 50%, #ea5200);
+  text-shadow: 0 1px 2px rgba(120, 40, 0, 0.5);
+  box-shadow:
+    0 10px 28px rgba(255, 110, 30, 0.4),
+    0 0 34px rgba(255, 130, 40, 0.5);
+}
+.btn:not(:disabled):active,
+.pause-btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Unavailable: a flat grey box, nothing like a lit blue one. */
+.btn:disabled,
+.pause-btn:disabled {
+  border-color: rgba(150, 156, 166, 0.45);
+  background: rgba(20, 22, 26, 0.6);
+  color: #8b919b;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* A lesser way out (Quit, under the ways on): only its words, until it is pointed at or focused. */
+.btn.quiet:not(:hover, :focus-visible) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

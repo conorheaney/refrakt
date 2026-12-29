@@ -351,27 +351,21 @@
   }
 }
 
-/* --- Skip, then Continue, under the panel: quiet while it only skips; lit and breathing once the count is done */
+/* --- Skip, then Continue, under the panel: its glow breathes once the count is done */
 
 .btn.rw-continue {
   width: 240px;
-  padding: 11px 18px;
-  border-radius: 12px;
-  font-size: 15px;
   opacity: 0;
   animation: rw-button-in 0.4s 0.5s ease-out forwards;
-}
-.btn.rw-continue:not(.ready) {
-  border-color: rgba(111, 208, 255, 0.32);
-  background: rgba(10, 18, 30, 0.45);
-  font-weight: 600;
-  text-shadow: none;
-  box-shadow: none;
 }
 .btn.rw-continue.ready {
   animation:
     rw-button-in 0.01s forwards,
     rw-breathe 1.8s ease-in-out infinite;
+}
+/* Pointed at, it holds its orange glow. */
+.btn.rw-continue.ready:hover {
+  animation: rw-button-in 0.01s forwards;
 }
 /* Hidden screens only fade out, so their animations would keep ticking. */
 .screen.rewards:not(.visible) .btn.rw-continue.ready {
@@ -385,9 +379,9 @@
 @keyframes rw-breathe {
   50% {
     box-shadow:
-      0 8px 22px rgba(255, 110, 30, 0.5),
-      0 0 34px rgba(255, 140, 50, 0.6),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      0 8px 22px rgba(0, 0, 0, 0.3),
+      0 0 30px rgba(111, 208, 255, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 }
 
