@@ -210,9 +210,13 @@ try {
   await until(async () => (await store.list()).worlds.length === 2, 'imported copy saved to disk');
   assert.equal(JSON.parse(await store.readGameFile('index.json')).length, 2);
   await send('Page.navigate', { url: `${origin}/` });
-  // The game plays world files only: the two saved here (the smoke folder has no others).
+  // The game plays world files only: the two saved here (the smoke folder has no others). Their buttons are there before
+  // the game is ready, when the menu opens over anything already started: wait for it.
   await until(
-    () => evaluate('document.querySelectorAll("[data-world-index]").length === 2'),
+    () =>
+      evaluate(
+        `document.querySelectorAll("[data-world-index]").length === 2 && document.querySelector('[data-screen="menu"]').classList.contains('visible')`,
+      ),
     'main screen worlds',
     60000,
   );
