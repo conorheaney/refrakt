@@ -159,8 +159,9 @@ export const DROP = {
   /** Most power-ups released in a single level (reset on level load). */
   maxPerLevel: 4,
   capacity: 12,
-  halfW: 0.6,
-  halfH: 0.5,
+  /** How far from its middle the paddle catches one: nearly the bubble it is drawn in (DropsView), so a touch counts. */
+  halfW: 0.75,
+  halfH: 0.7,
 } as const;
 
 /**

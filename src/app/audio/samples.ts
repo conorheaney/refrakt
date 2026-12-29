@@ -2,6 +2,7 @@ import type { WorldEntry } from '../../content/campaign';
 import { AMBIENCE_TYPES } from '../../gameplay/ambience/ambienceTypes';
 import { HAZARD_SOUNDS, hazardSamples } from '../../gameplay/hazards/hazardSounds';
 import brickExplosion from '../../gameplay/bricks/sfx/brick-explosion.wav';
+import bubblePop from '../../gameplay/powerups/sfx/bubble-pop.wav';
 import refraktEnd from '../../gameplay/refrakt/sfx/refrakt-end.mp3';
 import refraktHum from '../../gameplay/refrakt/sfx/refrakt-hum.mp3';
 import refraktShatter from '../../gameplay/refrakt/sfx/refrakt-shatter.mp3';
@@ -23,6 +24,7 @@ import rewardTotal from './sfx/reward-total.mp3';
  */
 export const SAMPLE_URLS = {
   brickExplosion,
+  bubblePop,
   comboVoice,
   refraktEnd,
   refraktHum,
@@ -54,7 +56,7 @@ export const REWARD_SAMPLES: readonly SampleName[] = [
 ];
 
 /**
- * Sounds any world can play (the combo's voice, Refrakt's, an explosive brick's and the rewards screen's): loaded as
+ * Sounds any world can play (the combo's voice, Refrakt's, an explosive brick's, a power-up's and the rewards screen's): loaded as
  * soon as audio starts.
  */
 export const CORE_SAMPLES: readonly SampleName[] = [
@@ -65,6 +67,7 @@ export const CORE_SAMPLES: readonly SampleName[] = [
   'refraktVoice',
   'comboVoice',
   'brickExplosion',
+  'bubblePop',
   ...REWARD_SAMPLES,
 ];
 

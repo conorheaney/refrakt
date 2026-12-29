@@ -16,14 +16,14 @@ export function iconSvg(kind: PowerUpKind): string {
     `<linearGradient id="${id}${name}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
 
   switch (kind) {
-    case PowerUpKind.Fire: // the ball as it looks alight in play (BallsView): white-hot, its glow and its trail
+    case PowerUpKind.Fire: // the ball alight, white-hot, its flames streaming out behind it
       return wrap(
-        `<radialGradient id="${id}h"><stop offset="0.52" stop-color="#ff8a30"/><stop offset="0.7" stop-color="#ff5a18" stop-opacity="0.6"/><stop offset="1" stop-color="#ff3a08" stop-opacity="0"/></radialGradient>
-         <radialGradient id="${id}b" cx="0.46" cy="0.42" r="0.58"><stop offset="0" stop-color="#fffbe6"/><stop offset="0.55" stop-color="#ffeab4"/><stop offset="0.85" stop-color="#ffc673"/><stop offset="1" stop-color="#ff9a3c"/></radialGradient>
-         <linearGradient id="${id}t" gradientUnits="userSpaceOnUse" x1="30" y1="30" x2="62" y2="62"><stop offset="0.4" stop-color="#ffb055" stop-opacity="0.6"/><stop offset="1" stop-color="#ff5a14" stop-opacity="0"/></linearGradient>`,
-        `<circle cx="30" cy="30" r="32" fill="url(#${id}h)"/>
-         <path d="M41 21 L62 62 L21 41 Z" fill="url(#${id}t)"/>
-         <circle cx="30" cy="30" r="18" fill="url(#${id}b)"/>`,
+        `<linearGradient id="${id}o" gradientUnits="userSpaceOnUse" x1="16" y1="50" x2="56" y2="8"><stop offset="0" stop-color="#ff8a24"/><stop offset="0.55" stop-color="#ff4d12"/><stop offset="1" stop-color="#d9200c"/></linearGradient>
+         <linearGradient id="${id}m" gradientUnits="userSpaceOnUse" x1="16" y1="50" x2="48" y2="16"><stop offset="0" stop-color="#ffd865"/><stop offset="0.5" stop-color="#ffab33"/><stop offset="1" stop-color="#ff6a18"/></linearGradient>
+         <radialGradient id="${id}b" cx="0.45" cy="0.45" r="0.55"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#fff6cf"/><stop offset="1" stop-color="#ffdf7a"/></radialGradient>`,
+        `<path d="M8 31 C14 20 24 18 30 6 C33 13 32 17 30 21 C38 17 47 12 58 4 C54 13 52 19 45 26 C50 26 55 25 61 23 C55 32 46 37 42 47 C38 56 30 60 22 60 C11 60 3 52 4 41 C4 37 6 34 8 31 Z" fill="url(#${id}o)"/>
+         <path d="M12 33 C18 25 25 24 30 16 C31 22 30 25 29 28 C36 25 42 20 49 14 C46 22 43 27 38 32 C43 32 46 31 51 30 C45 36 40 40 38 47 C35 54 29 57 22 57 C13 57 7 50 7 42 C7 39 9 36 12 33 Z" fill="url(#${id}m)"/>
+         <circle cx="22" cy="43" r="12.5" fill="url(#${id}b)"/>`,
       );
     case PowerUpKind.Magnet: // the ring of light the paddle gets in play (MagnetView), rays drawn down into its middle
       return wrap(

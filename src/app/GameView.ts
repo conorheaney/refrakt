@@ -148,7 +148,7 @@ export class GameView {
     this.bricks = new BrickView(scene);
     this.balls = new BallsView(scene);
     this.paddle = new PaddleView(scene);
-    this.drops = new DropsView(scene, DROP.capacity, glow);
+    this.drops = new DropsView(scene, DROP.capacity, glow, this.particles);
     this.shield = new ShieldView(scene);
     this.magnet = new MagnetView(this.paddle.group);
     // Bricks' and hazards' own effects, on the shared pools. Read when an effect plays, so the hazards' models can
@@ -418,8 +418,7 @@ export class GameView {
 
     ev.on('powerUpCollected', ({ kind, x, y }) => {
       tmp.set(POWERUPS[kind].color);
-      this.shockwaves.spawn(x, y, tmp, 1.8, 0.55);
-      p.burst(x, y, tmp, 10, 6, 0.35, 0.55, 0.9);
+      this.drops.pop(kind, x, y, tmp);
     });
 
     ev.on('shieldHit', ({ x, left }) => {

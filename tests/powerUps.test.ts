@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, BRICK_HP, GRID, SHIELD, SIM } from '../src/gameplay/config';
+import { BALL, BRICK_HP, DROP, GRID, PADDLE, SHIELD, SIM } from '../src/gameplay/config';
 import { POWERUPS } from '../src/gameplay/powerups/powerUps';
 import { BrickKind, POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
 import { World } from '../src/gameplay/World';
@@ -37,6 +37,24 @@ describe('power-up table', () => {
     world.step(SIM.step, { targetX: null, axis: 0, action: false });
     expect(world.ballSpeed).toBeCloseTo(base, 9);
     expect(world.powerUps.grants('pierce')).toBe(true);
+  });
+});
+
+describe('catching', () => {
+  it('takes a drop whose bubble touches the end of the paddle, and misses one clear of it', () => {
+    for (const [past, caught] of [
+      [0.7, true],
+      [0.9, false],
+    ] as const) {
+      const world = new World(CLASSIC);
+      world.newGame(1);
+      const drop = world.drops.acquire()!;
+      drop.kind = PowerUpKind.Magnet;
+      drop.x = world.paddle.x + world.paddle.width / 2 + past;
+      drop.y = drop.py = world.paddle.y + PADDLE.halfH + DROP.halfH;
+      world.powerUps.updateDrops(SIM.step);
+      expect(world.hasEffect(PowerUpKind.Magnet), `${past} past the end`).toBe(caught);
+    }
   });
 });
 

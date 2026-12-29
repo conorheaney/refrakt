@@ -46,17 +46,31 @@ export function splitCue(audio: AudioEngine, x: number): void {
   [1320, 1760, 2640].forEach((f, i) => audio.tone({ freq: f, dur: 0.3, vol: 0.09, when: t + i * 0.04, pan }));
 }
 
+/**
+ * A power-up caught: its bubble bursts with a big round pop, into a sparkle, each a shade higher or lower. Until the
+ * clip has loaded, a synthesised one: a snap, a blip that leaps up in pitch and spatters, then a soft arpeggio.
+ */
 export function powerUpCue(audio: AudioEngine, x: number): void {
   const t = now(audio);
+  const pan = panOf(x);
+  if (audio.sample('bubblePop', { vol: 0.9, pan, rate: 0.97 + Math.random() * 0.06 })) return;
+  audio.noise({ dur: 0.014, vol: 0.45, filterType: 'highpass', filter: 4500, pan, when: t });
+  audio.tone({ freq: 480, endFreq: 1500, dur: 0.07, vol: 0.85, attack: 0.001, pan, when: t });
+  audio.tone({ freq: 260, endFreq: 800, dur: 0.08, vol: 0.4, attack: 0.001, type: 'triangle', pan, when: t });
+  for (const [after, freq] of [
+    [0.05, 2900],
+    [0.075, 3700],
+    [0.11, 3200],
+  ])
+    audio.tone({ freq, endFreq: freq * 1.3, dur: 0.018, vol: 0.045, attack: 0.001, pan, when: t + after });
   [0, 4, 7, 12].forEach((s, i) =>
     audio.tone({
       freq: 440 * Math.pow(2, s / 12),
-      dur: 0.12,
-      vol: 0.14,
-      type: 'square',
-      filter: 3200,
-      when: t + i * 0.055,
-      pan: panOf(x),
+      dur: 0.16,
+      vol: 0.12,
+      type: 'triangle',
+      when: t + 0.15 + i * 0.055,
+      pan,
     }),
   );
 }
