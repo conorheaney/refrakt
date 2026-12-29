@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { HDR_FORMAT } from './hdrFormat';
 
 /** The blur's two passes' directions (UnrealBloomPass.BlurDirectionX and Y, which three's types leave out). */
 const ACROSS = new THREE.Vector2(1, 0);
@@ -16,6 +17,15 @@ const DOWN = new THREE.Vector2(0, 1);
 export class Bloom extends UnrealBloomPass {
   private readonly quad = new FullScreenQuad();
   private readonly clearWas = new THREE.Color();
+
+  constructor(resolution: THREE.Vector2, strength: number, radius: number, threshold: number) {
+    super(resolution, strength, radius, threshold);
+    // UnrealBloomPass always makes its targets half float. Nothing has been drawn yet, so they can still change.
+    for (const target of [this.renderTargetBright, ...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) {
+      target.texture.type = HDR_FORMAT.type;
+      target.texture.format = HDR_FORMAT.format;
+    }
+  }
 
   /** The bloom of `input` (the frame, linear HDR): half its size, to be added to it. */
   renderBloom(gl: THREE.WebGLRenderer, input: THREE.Texture): THREE.Texture {

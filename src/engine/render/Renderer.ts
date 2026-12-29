@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Bloom } from './Bloom';
+import { HDR_FORMAT } from './hdrFormat';
 import { installBumpMapGuard } from './bumpMapGuard';
 import { SCREEN_FX_SHADER } from './shaders';
 import { ResolutionGovernor } from './ResolutionGovernor';
@@ -112,7 +113,7 @@ export class Renderer {
   }
 
   attach(scene: THREE.Scene, camera: THREE.Camera): void {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.profile.msaa });
+    const target = new THREE.WebGLRenderTarget(1, 1, { ...HDR_FORMAT, samples: this.profile.msaa });
     // Nothing reads the scene's depth after it is drawn: resolve only its colour.
     target.resolveDepthBuffer = false;
     const screenMaterial = new THREE.ShaderMaterial({
