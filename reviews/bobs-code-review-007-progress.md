@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-007.md`](bobs-code-review-007.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-12-29 (P1, P3, P4, P7, P8 and P10 done; P2 put off)
+**Last updated:** 2026-12-29 (closed: P1, P3, P4, P7, P8 and P10 done; P2 put off; P5, P6 and P9 left as they are)
 
 | # | Finding | Status | Where |
 |---|---|---|---|
@@ -12,11 +12,11 @@ section from here.
 | P2 | The backdrop is painted twice | **Revisit later** | Saves about 0.3 ms of GPU time a render, not noticeable at 60 fps. Worth doing for weaker hardware (a Steam Deck, say) or if heavier effects are added |
 | P3 | Looped sounds stall the main thread when first used | **Done** | The blend is stepped by rotation (`AudioEngine.crossfade`), and a clip already asked for as a loop is prepared as it loads (`AudioEngine.load`). `tests/audioEngine.test.ts` |
 | P4 | Frames missed just after Play, and on some first effects | **Done**, without delaying the level | The warm-up now covers the power-up console and the combo pips filling (`src/app/hud/prewarm.ts`). The audio context is made while the game loads (`AudioEngine.prepare`), silent until the first press. `tests/audioEngine.test.ts` |
-| P5 | 4× MSAA still costs 0.8 ms after P1 | Open, a choice about looks | |
-| P6 | The clearcoat layer costs 0.5 ms | Open, a choice about looks | |
+| P5 | 4× MSAA still costs 0.8 ms after P1 | **Closed, left as it is** | The smooth edges are worth more than the time: the game holds 60 fps with room to spare |
+| P6 | The clearcoat layer costs 0.5 ms | **Closed, left as it is** | It gives the glass its look; as P5 |
 | P7 | Bloom clears targets it is about to overwrite | **Done** | The 12 clears a frame are gone from `Bloom.renderBloom`. Frames with and without them are identical to the pixel (levels 15, 20, 50 and 60, as Refrakt starts). No speed is claimed: the review found it too small to measure |
 | P8 | Matrices updated for hundreds of hidden objects | **Done**, more simply than advised | `StageScene` (`src/engine/render/StageScene.ts`) skips hidden objects put straight into the scene, whatever they are; nothing is taken out of it. `tests/stageScene.test.ts`. Measured below |
-| P9 | The HUD's glass and glint | Open | |
+| P9 | The HUD's glass and glint | **Closed, left as it is** | At most about 0.2 ms of CPU time a frame, not noticeable at 60 fps |
 | P10 | Small per-frame waste | **Done** | `Stardust` hides its meteors, and sends nothing, while none are crossing (`tests/stardust.test.ts`). `GpuTimer` uses its queries again: none made or deleted in 8 s of play, one of each a frame before |
 
 ---
