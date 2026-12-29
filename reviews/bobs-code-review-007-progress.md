@@ -4,7 +4,7 @@ How the findings of [`bobs-code-review-007.md`](bobs-code-review-007.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-12-29 (P1, P3, P4 and P7 done; P2 put off)
+**Last updated:** 2026-12-29 (P1, P3, P4, P7, P8 and P10 done; P2 put off)
 
 | # | Finding | Status | Where |
 |---|---|---|---|
@@ -15,9 +15,9 @@ section from here.
 | P5 | 4× MSAA still costs 0.8 ms after P1 | Open, a choice about looks | |
 | P6 | The clearcoat layer costs 0.5 ms | Open, a choice about looks | |
 | P7 | Bloom clears targets it is about to overwrite | **Done** | The 12 clears a frame are gone from `Bloom.renderBloom`. Frames with and without them are identical to the pixel (levels 15, 20, 50 and 60, as Refrakt starts). No speed is claimed: the review found it too small to measure |
-| P8 | Matrices updated for hundreds of hidden objects | Open | |
+| P8 | Matrices updated for hundreds of hidden objects | **Done**, more simply than advised | `StageScene` (`src/engine/render/StageScene.ts`) skips hidden objects put straight into the scene, whatever they are; nothing is taken out of it. `tests/stageScene.test.ts`. Measured below |
 | P9 | The HUD's glass and glint | Open | |
-| P10 | Small per-frame waste | Open | |
+| P10 | Small per-frame waste | **Done** | `Stardust` hides its meteors, and sends nothing, while none are crossing (`tests/stardust.test.ts`). `GpuTimer` uses its queries again: none made or deleted in 8 s of play, one of each a frame before |
 
 ---
 
@@ -96,3 +96,14 @@ at 1920x1080 in a window. Before is `0bc3dca`, after is `1dff32a`. Another progr
 
 Neither lost a frame in 6 s of level 15. The audio context stays suspended, its clock at 0, until the first press, then runs.
 The packaged app itself passes `npm run smoke` in `deploy/`. Not checked: real full screen (F11), and long sessions.
+
+**P8.** Time to work out every object's place, ms a frame, in play at 60 fps, two runs of each build in turn, 8 s each:
+
+| Level | Before | After |
+|---|---|---|
+| 3 | 0.49, 0.54 | 0.12, 0.11 |
+| 15 | 0.47, 0.46 | 0.11, 0.12 |
+
+The machine was busier than for the review (all JavaScript took about twice as long), so trust the ratio, not the times.
+In 7 s of play on each of levels 15, 20, 30, 40, 45, 50, 60 and 70, with weather and Refrakt set off, every visible
+object's place was compared each frame with one worked out separately: about 206,000 comparisons, none different.

@@ -128,7 +128,11 @@ it('blows hard until its exit: a paused game hushes it, but does not run it down
 });
 
 it('blows a solar wind on each action, with silent meteors, then falls calm', () => {
-  const { ambience, audio, run } = stardust();
+  const { ambience, audio, scene, run } = stardust();
+  let streaks: THREE.LineSegments | undefined;
+  scene.traverse((o) => {
+    if (o instanceof THREE.LineSegments) streaks = o;
+  });
   run(3);
   expect(ambience.wind).toBe(0);
   expect(ambience.meteorCount).toBe(0);
@@ -138,6 +142,8 @@ it('blows a solar wind on each action, with silent meteors, then falls calm', ()
   const watch = () => {
     peak = Math.max(peak, ambience.wind);
     meteors = Math.max(meteors, ambience.meteorCount);
+    // Drawn only while some are crossing.
+    expect(streaks?.visible).toBe(ambience.meteorCount > 0);
   };
   run(6, true, watch);
   ambience.exit();

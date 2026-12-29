@@ -35,6 +35,7 @@ import { LossFx } from '../gameplay/balls/LossFx';
 import { RefraktFx } from '../gameplay/refrakt/RefraktFx';
 import { BrickFx } from '../gameplay/bricks/BrickFx';
 import type { FxKit } from '../gameplay/fx/FxKit';
+import { StageScene } from '../engine/render/StageScene';
 import { HAZARD_VISUALS, type HazardVisual } from '../gameplay/hazards/hazardVisuals';
 import { LightRays } from '../gameplay/entities/LightRays';
 import type { BackdropSource } from './backdrops';
@@ -48,7 +49,7 @@ const CELEBRATE_HUES: readonly number[] = [0.07, 0.6, 0.93];
  * mutates the World.
  */
 export class GameView {
-  readonly scene = new THREE.Scene();
+  readonly scene = new StageScene();
   readonly rig = new CameraRig();
   /** Scales how strong camera sway on impacts is (attract mode uses a calmer value). */
   intensity = 1;

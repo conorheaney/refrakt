@@ -262,6 +262,8 @@ export class Renderer {
 class GpuTimer {
   private static readonly MAX_PENDING = 4;
   private readonly pending: WebGLQuery[] = [];
+  /** Answered queries, to be used again. */
+  private readonly spare: WebGLQuery[] = [];
   private active: WebGLQuery | null = null;
   private latest: number | null = null;
 
@@ -283,7 +285,7 @@ class GpuTimer {
     this.collect();
     // Too many unanswered: skip timing this frame rather than pile them up.
     if (this.pending.length >= GpuTimer.MAX_PENDING) return;
-    const query = this.gl.createQuery();
+    const query = this.spare.pop() ?? this.gl.createQuery();
     if (!query) return;
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, query);
     this.active = query;
@@ -304,7 +306,7 @@ class GpuTimer {
 
   /** The context was lost: its queries went with it. */
   forget(): void {
-    this.pending.length = 0;
+    this.pending.length = this.spare.length = 0;
     this.active = null;
     this.latest = null;
   }
@@ -317,7 +319,7 @@ class GpuTimer {
       this.pending.shift();
       const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
       const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number;
-      gl.deleteQuery(query);
+      this.spare.push(query);
       if (!disjoint) this.latest = ns / 1e6;
     }
   }

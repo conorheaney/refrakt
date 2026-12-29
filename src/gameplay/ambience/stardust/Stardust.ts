@@ -191,6 +191,8 @@ export class Stardust extends Ambience {
   private readonly meteorPos = new Float32Array(METEORS * 2 * 3);
   private readonly meteorColor = new Float32Array(METEORS * 2 * 3);
   private readonly meteorGeometry = new THREE.BufferGeometry();
+  /** The meteors as drawn: hidden while none are crossing. */
+  private readonly streaks: THREE.LineSegments;
   private readonly meteors: Meteor[] = [];
   private time = 0;
   private drift = 0;
@@ -215,7 +217,7 @@ export class Stardust extends Ambience {
 
     this.meteorGeometry.setAttribute('position', new THREE.BufferAttribute(this.meteorPos, 3));
     this.meteorGeometry.setAttribute('color', new THREE.BufferAttribute(this.meteorColor, 3));
-    const meteors = new THREE.LineSegments(
+    this.streaks = new THREE.LineSegments(
       this.meteorGeometry,
       new THREE.LineBasicMaterial({
         vertexColors: true,
@@ -224,8 +226,9 @@ export class Stardust extends Ambience {
         blending: THREE.AdditiveBlending,
       }),
     );
-    meteors.frustumCulled = false;
-    meteors.renderOrder = 9;
+    this.streaks.frustumCulled = false;
+    this.streaks.renderOrder = 9;
+    this.streaks.visible = false;
     this.sky = new THREE.Mesh(
       new THREE.PlaneGeometry(110, 50),
       new THREE.ShaderMaterial({
@@ -240,7 +243,7 @@ export class Stardust extends Ambience {
     this.sky.position.z = AURORA_Z;
     this.sky.renderOrder = 1;
     this.sky.visible = false;
-    this.group.add(this.sky, specks, meteors);
+    this.group.add(this.sky, specks, this.streaks);
   }
 
   /** How strong the solar wind is right now, 0 (calm) to 1. */
@@ -408,6 +411,8 @@ export class Stardust extends Ambience {
   }
 
   private drawMeteors(): void {
+    this.streaks.visible = this.meteors.length > 0;
+    if (!this.streaks.visible) return;
     const pos = this.meteorPos;
     const col = this.meteorColor;
     pos.fill(0);
