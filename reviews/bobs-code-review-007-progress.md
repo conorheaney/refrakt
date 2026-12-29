@@ -4,17 +4,17 @@ How the findings of [`bobs-code-review-007.md`](bobs-code-review-007.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-12-29 (P1, P3 and P4 done)
+**Last updated:** 2026-12-29 (P1, P3, P4 and P7 done; P2 put off)
 
 | # | Finding | Status | Where |
 |---|---|---|---|
 | P1 | The scene and bloom use 64-bit colour | **Done** | `HDR_FORMAT` (`src/engine/render/hdrFormat.ts`), used by the scene's target (`Renderer.attach`) and all 11 bloom targets (`Bloom`'s constructor). `tests/hdrFormat.test.ts` |
-| P2 | The backdrop is painted twice | Open | |
+| P2 | The backdrop is painted twice | **Revisit later** | Saves about 0.3 ms of GPU time a render, not noticeable at 60 fps. Worth doing for weaker hardware (a Steam Deck, say) or if heavier effects are added |
 | P3 | Looped sounds stall the main thread when first used | **Done** | The blend is stepped by rotation (`AudioEngine.crossfade`), and a clip already asked for as a loop is prepared as it loads (`AudioEngine.load`). `tests/audioEngine.test.ts` |
 | P4 | Frames missed just after Play, and on some first effects | **Done**, without delaying the level | The warm-up now covers the power-up console and the combo pips filling (`src/app/hud/prewarm.ts`). The audio context is made while the game loads (`AudioEngine.prepare`), silent until the first press. `tests/audioEngine.test.ts` |
 | P5 | 4× MSAA still costs 0.8 ms after P1 | Open, a choice about looks | |
 | P6 | The clearcoat layer costs 0.5 ms | Open, a choice about looks | |
-| P7 | Bloom clears targets it is about to overwrite | Open | |
+| P7 | Bloom clears targets it is about to overwrite | **Done** | The 12 clears a frame are gone from `Bloom.renderBloom`. Frames with and without them are identical to the pixel (levels 15, 20, 50 and 60, as Refrakt starts). No speed is claimed: the review found it too small to measure |
 | P8 | Matrices updated for hundreds of hidden objects | Open | |
 | P9 | The HUD's glass and glint | Open | |
 | P10 | Small per-frame waste | Open | |
