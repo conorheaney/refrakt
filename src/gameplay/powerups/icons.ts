@@ -25,27 +25,33 @@ export function iconSvg(kind: PowerUpKind): string {
          <path d="M41 21 L62 62 L21 41 Z" fill="url(#${id}t)"/>
          <circle cx="30" cy="30" r="18" fill="url(#${id}b)"/>`,
       );
-    case PowerUpKind.Magnet:
+    case PowerUpKind.Magnet: // the paddle in its ring of light, as in play (MagnetView): the ring's back is behind it
       return wrap(
-        lin('r', '#ff6f7d', '#c8102e') + lin('t', '#ffffff', '#b8c6d8'),
-        `<path d="M12 10 L24 10 L24 34 A8 8 0 0 0 40 34 L40 10 L52 10 L52 34 A20 20 0 0 1 12 34 Z" fill="url(#${id}r)" stroke="#ffb3bb" stroke-width="1"/>
-         <rect x="12" y="6" width="12" height="9" rx="2" fill="url(#${id}t)"/>
-         <rect x="40" y="6" width="12" height="9" rx="2" fill="url(#${id}t)"/>
-         <path d="M14 16 L14 34 A18 18 0 0 0 22 49" stroke="#fff" stroke-width="2.5" fill="none" opacity="0.55" stroke-linecap="round"/>`,
+        lin('t', '#ffffff', '#d3d6de') +
+          lin('s', '#c3c8d4', '#8d94a6') +
+          `<radialGradient id="${id}h"><stop offset="0.45" stop-color="#b04dff" stop-opacity="0.6"/><stop offset="1" stop-color="#8a2be8" stop-opacity="0"/></radialGradient>`,
+        `<ellipse cx="32" cy="36" rx="32" ry="23" fill="url(#${id}h)"/>
+         <g fill="none" stroke-linecap="round">
+           <path d="M15 27 A27 15 0 1 0 49 27" stroke="#a63cff" stroke-width="7.5"/>
+           <path d="M15 27 A27 15 0 1 0 49 27" stroke="#f0d9ff" stroke-width="3"/>
+         </g>
+         <path d="M18 19 L46 19 L52 28 L52 40 L48 44 L16 44 L12 40 L12 28 Z" fill="url(#${id}s)"/>
+         <path d="M18 19 L46 19 L52 28 L48 31 L16 31 L12 28 Z" fill="url(#${id}t)"/>
+         <rect x="17" y="34" width="30" height="7.5" rx="1.5" fill="#12141c"/>
+         <rect x="24" y="36.6" width="16" height="2.4" rx="1.2" fill="#ff9d3c"/>`,
       );
-    case PowerUpKind.Multi: // dotted cluster
+    case PowerUpKind.Multi: // three balls flying apart, as one splits in play (BallPhysics.splitAll)
       return wrap(
-        `<radialGradient id="${id}c" cx="0.4" cy="0.35" r="0.65"><stop offset="0" stop-color="#e6fbff"/><stop offset="0.45" stop-color="#4fc3ff"/><stop offset="1" stop-color="#1557c9"/></radialGradient>`,
-        `<circle cx="32" cy="32" r="10" fill="url(#${id}c)"/>
-         ${[0, 1, 2, 3, 4, 5, 6, 7]
-           .map((i) => {
-             const a = (i / 8) * Math.PI * 2;
-             const r = i % 2 === 0 ? 20 : 19;
-             const s = i % 2 === 0 ? 5.2 : 3.6;
-             return `<circle cx="${(32 + Math.cos(a) * r).toFixed(1)}" cy="${(32 + Math.sin(a) * r).toFixed(1)}" r="${s}" fill="url(#${id}c)"/>`;
-           })
-           .join('')}
-         <circle cx="29" cy="28" r="4" fill="url(#${id}g)"/>`,
+        `<radialGradient id="${id}b" cx="0.4" cy="0.32" r="0.7"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#e9eef7"/><stop offset="1" stop-color="#93a3bf"/></radialGradient>
+         <linearGradient id="${id}t" gradientUnits="userSpaceOnUse" x1="32" y1="60" x2="32" y2="20"><stop offset="0" stop-color="#2be0ff" stop-opacity="0.1"/><stop offset="1" stop-color="#2be0ff" stop-opacity="0.9"/></linearGradient>`,
+        `<path d="M32 61 L4.5 29 L20 21 Z M32 61 L23 15 L41 15 Z M32 61 L44 21 L59.5 29 Z" fill="url(#${id}t)"/>
+         ${[
+           [12, 25],
+           [32, 14],
+           [52, 25],
+         ]
+           .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="url(#${id}b)"/>`)
+           .join('')}`,
       );
     case PowerUpKind.Slow: // stopwatch
       return wrap(

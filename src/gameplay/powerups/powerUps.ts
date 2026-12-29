@@ -7,7 +7,7 @@ import type { WorldContext } from '../WorldContext';
  * (`grants`, `ballSpeedScale`) instead of checking particular kinds.
  */
 export interface PowerUpModifiers {
-  /** Multiplies the ball's speed. */
+  /** Multiplies the ball's speed, easing back to normal over the last BALL.slowEase seconds. */
   readonly ballSpeedScale?: number;
   /** The ball smashes through bricks (not steel) without bouncing. */
   readonly pierce?: boolean;

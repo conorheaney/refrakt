@@ -38,6 +38,27 @@ describe('power-up table', () => {
   });
 });
 
+describe('slow', () => {
+  it('holds the ball slow, then eases it back to full speed over its last moments', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    const base = world.ballSpeed;
+    world.powerUps.collect(PowerUpKind.Slow, 0, 0);
+    let last = world.ballSpeed;
+    let biggest = 0;
+    while (world.hasEffect(PowerUpKind.Slow)) {
+      if (world.effectTime[PowerUpKind.Slow] >= BALL.slowEase)
+        expect(world.ballSpeed).toBeCloseTo(base * BALL.slowFactor, 9);
+      world.powerUps.updateEffects(SIM.step);
+      expect(world.ballSpeed).toBeGreaterThanOrEqual(last);
+      biggest = Math.max(biggest, world.ballSpeed - last);
+      last = world.ballSpeed;
+    }
+    expect(world.ballSpeed).toBeCloseTo(base, 9);
+    expect(biggest).toBeLessThan(base * 0.01); // no jump
+  });
+});
+
 describe('fireball', () => {
   /** A column of bricks above a ball fired straight up at them, `kinds` from the nearest up, with a fireball running. */
   function setup(kinds: readonly BrickKind[]) {

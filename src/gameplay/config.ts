@@ -74,6 +74,8 @@ export const BALL = {
   minVertical: 0.26,
   capacity: 24,
   slowFactor: 0.62,
+  /** Seconds over which the ball picks its speed back up as Slow runs out (its last ones). */
+  slowEase: 2,
   maxBouncesPerStep: 6,
   magnetHoldTime: 3,
 } as const;

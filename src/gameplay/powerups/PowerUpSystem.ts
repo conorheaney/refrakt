@@ -1,4 +1,5 @@
-import { DROP, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
+import { BALL, DROP, PADDLE, POWER_WARN, POWERUP_SCORE } from '../config';
+import { clamp, lerp } from '../../engine/core/math';
 import { Pool } from '../../engine/core/Pool';
 import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop } from '../types';
 import type { WorldContext } from '../WorldContext';
@@ -47,7 +48,8 @@ export class PowerUpSystem {
   get ballSpeedScale(): number {
     let scale = 1;
     for (let kind = 0; kind < POWERUP_KIND_COUNT; kind++) {
-      if (this.has(kind)) scale *= POWERUPS[kind as PowerUpKind].modifiers?.ballSpeedScale ?? 1;
+      const full = POWERUPS[kind as PowerUpKind].modifiers?.ballSpeedScale;
+      if (full !== undefined) scale *= lerp(1, full, clamp(this.effectTime[kind] / BALL.slowEase, 0, 1));
     }
     return scale;
   }
