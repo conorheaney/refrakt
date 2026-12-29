@@ -139,6 +139,7 @@ export class Game {
       this.onResize();
     };
     this.onResize();
+    this.audio.prepare();
     // Show the menu title while the first frame is prepared. Editor previews skip the menu.
     if (!options.editorPreview) this.uiRoot.classList.add('starting');
     const built = this.view.prewarm((scene, camera) => this.renderer.compile(scene, camera));

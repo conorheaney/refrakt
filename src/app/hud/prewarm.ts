@@ -1,4 +1,6 @@
 import { COMBO_PAYOUT } from '../../gameplay/moments';
+import { PowerUpKind } from '../../gameplay/types';
+import { pickCard } from '../screens/LoadoutPicker';
 import { fallShards, scoreShards } from '../scoreShards';
 import { TEMPLATE } from '../uiTemplate';
 import { CALL_IN } from './comboCallCurve';
@@ -66,9 +68,27 @@ export function prewarmCallouts(root: HTMLElement): Promise<void> {
   hud.querySelector('.readout.score b')!.textContent = '0123456789';
   const pips = hud.querySelector('.combo-pips');
   if (pips)
-    pips.innerHTML = '<i class="full"></i><i class="full held"></i><i class="cashed"></i><i class="drained"></i>';
+    pips.innerHTML =
+      '<i class="full"></i><i class="full held"></i><i class="full gained"></i><i class="cashed"></i><i class="drained"></i>';
+  // The power-up console, which Play opens: its cards as they are, picked and locked, and its glass part way up. Faded
+  // and off the pixel grid as it rises, the glass needs a program of its own, which the top bar's (at rest) isn't.
+  const picker = named('loadoutGrid').closest('.screen')!.cloneNode(true) as HTMLElement;
+  picker.classList.add('visible');
+  picker.style.opacity = '0.5';
+  picker.querySelector<HTMLElement>('.dock')!.style.transform = 'translateY(20.5px)';
+  const states = ['', 'on', 'locked'].map((state) => {
+    const card = pickCard(PowerUpKind.Magnet);
+    if (state) card.classList.add(state);
+    return card;
+  });
+  picker.querySelector('.dock-bay')!.append(...states);
+  picker.querySelector('.pips')!.innerHTML = '<i class="full" style="--c: #4fd1ff"></i><i></i>';
+  layer.append(picker);
   // Copies, so nothing in them may answer to a name the real overlay's parts look up.
-  for (const el of layer.querySelectorAll('[data-ref]')) el.removeAttribute('data-ref');
+  for (const el of layer.querySelectorAll('[data-ref], [data-screen]')) {
+    el.removeAttribute('data-ref');
+    el.removeAttribute('data-screen');
+  }
   root.append(layer);
   return new Promise((resolve) =>
     setTimeout(() => {

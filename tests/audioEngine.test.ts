@@ -113,6 +113,52 @@ function fakeFetch() {
   return { fetched, flush, pending };
 }
 
+describe('AudioEngine start', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The page's AudioContext, counting those made and noting what each is told to do. */
+  function stubContext(state: 'running' | 'suspended') {
+    const calls: string[] = [];
+    vi.stubGlobal('AudioContext', function () {
+      calls.push('create');
+      return Object.assign(fakeContext().ctx, {
+        state,
+        suspend: () => Promise.resolve(calls.push('suspend')),
+        resume: () => Promise.resolve(calls.push('resume')),
+      });
+    });
+    return calls;
+  }
+
+  it('is made ready while the game loads, and stays silent until the first gesture', () => {
+    // As in the desktop app, where a new context runs at once.
+    const calls = stubContext('running');
+    const audio = new AudioEngine();
+    audio.prepare();
+    expect(calls).toEqual(['create', 'suspend']);
+    audio.unlock();
+    expect(calls).toEqual(['create', 'suspend', 'resume']);
+  });
+
+  it('does not start sounding because the page was hidden and shown before any gesture', () => {
+    const calls = stubContext('suspended');
+    const audio = new AudioEngine();
+    audio.prepare();
+    audio.setSuspended(true);
+    audio.setSuspended(false);
+    expect(calls).not.toContain('resume');
+    audio.unlock();
+    audio.setSuspended(false);
+    expect(calls.filter((c) => c === 'resume')).toHaveLength(2);
+  });
+
+  it('is made by the gesture itself if it was not made ready', () => {
+    const calls = stubContext('suspended');
+    new AudioEngine().unlock();
+    expect(calls).toEqual(['create', 'resume']);
+  });
+});
+
 describe('AudioEngine recordings', () => {
   let audio: AudioEngine;
   let net: ReturnType<typeof fakeFetch>;

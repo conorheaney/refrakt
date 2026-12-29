@@ -88,9 +88,10 @@ interface LoopState {
 /**
  * Thin Web Audio wrapper. Most sound in Refrakt is synthesised at runtime; a few recorded effects
  * (listed in src/app/audio/samples.ts) are registered with `addSamples` and decoded once the context
- * exists. The context is created lazily on the first user gesture (browser autoplay policy) and every
- * call is a safe no-op until then or when Web Audio is unavailable. `sample` returns false while a clip
- * is still loading (or failed to), so callers can fall back to a synthesised sound.
+ * exists. The context is created by `prepare`, or on the first user gesture, and is silent until that
+ * gesture (browser autoplay policy); every call is a safe no-op until it exists or when Web Audio is
+ * unavailable. `sample` returns false while a clip is still loading (or failed to), so callers can fall back
+ * to a synthesised sound.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -121,6 +122,8 @@ export class AudioEngine {
   private failed = false;
   /** Share of the ambience volume that plays (lowered while the game is paused). */
   private ambienceDuck = 1;
+  /** The player has pressed something (unlock): sound may play. */
+  private unlocked = false;
   /** True while the page is hidden: the whole context is suspended (silent, and no CPU spent). */
   private suspended = false;
 
@@ -132,12 +135,32 @@ export class AudioEngine {
     return this.muted;
   }
 
-  /** Call from a user gesture. Creates or resumes the context. */
+  /**
+   * Creates the context ahead of the first gesture, silent until `unlock`: connecting to the system's sound can hold
+   * the page up for 15-100 ms, which is better spent while the game loads than in the press on Play (review 007 P4).
+   */
+  prepare(): void {
+    this.open(() => {
+      // Where a page may play sound unasked (the desktop app), it still waits for a press.
+      if (!this.unlocked) void this.ctx?.suspend();
+    });
+  }
+
+  /** Call from a user gesture. Resumes the context (creating it if need be). */
   unlock(): void {
+    this.unlocked = true;
+    this.open(() => {
+      // Even if it reads as running: prepare's suspend may still be on its way.
+      if (!this.suspended) void this.ctx?.resume();
+    });
+  }
+
+  /** Makes sure there is a context, then does `then`; if either fails, there is no sound from then on. */
+  private open(then: () => void): void {
     if (this.failed) return;
     try {
       if (!this.ctx) this.build();
-      if (this.ctx && this.ctx.state === 'suspended' && !this.suspended) void this.ctx.resume();
+      then();
     } catch (err) {
       this.failed = true;
       console.warn('[Audio] disabled:', err);
@@ -463,7 +486,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx) return;
     if (on && ctx.state === 'running') void ctx.suspend();
-    else if (!on && ctx.state === 'suspended') void ctx.resume();
+    else if (!on && this.unlocked && ctx.state === 'suspended') void ctx.resume();
   }
 
   /** Plays the ambience bus at `level` (0-1) of its volume, easing there (e.g. quieter while paused). */

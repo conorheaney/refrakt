@@ -4,14 +4,14 @@ How the findings of [`bobs-code-review-007.md`](bobs-code-review-007.md) have be
 Keep this up to date as findings are worked on. The next review starts its "progress since the last review"
 section from here.
 
-**Last updated:** 2026-12-29 (P1 and P3 done)
+**Last updated:** 2026-12-29 (P1, P3 and P4 done)
 
 | # | Finding | Status | Where |
 |---|---|---|---|
 | P1 | The scene and bloom use 64-bit colour | **Done** | `HDR_FORMAT` (`src/engine/render/hdrFormat.ts`), used by the scene's target (`Renderer.attach`) and all 11 bloom targets (`Bloom`'s constructor). `tests/hdrFormat.test.ts` |
 | P2 | The backdrop is painted twice | Open | |
 | P3 | Looped sounds stall the main thread when first used | **Done** | The blend is stepped by rotation (`AudioEngine.crossfade`), and a clip already asked for as a loop is prepared as it loads (`AudioEngine.load`). `tests/audioEngine.test.ts` |
-| P4 | Frames missed just after Play, and on some first effects | Open | |
+| P4 | Frames missed just after Play, and on some first effects | **Done**, without delaying the level | The warm-up now covers the power-up console and the combo pips filling (`src/app/hud/prewarm.ts`). The audio context is made while the game loads (`AudioEngine.prepare`), silent until the first press. `tests/audioEngine.test.ts` |
 | P5 | 4× MSAA still costs 0.8 ms after P1 | Open, a choice about looks | |
 | P6 | The clearcoat layer costs 0.5 ms | Open, a choice about looks | |
 | P7 | Bloom clears targets it is about to overwrite | Open | |
@@ -57,3 +57,30 @@ have. Not checked in the packaged Electron app.
 
 The blend matches the old one to within 2^-23 of full scale, so the loops sound the same. `currentRush` is still prepared
 when first heard.
+
+**P4.** Frames lost in the first 1.5 s after a real mouse press on Play, 1920x1080. "First run" is a new browser profile
+with nothing cached. Old and new builds alternated, one browser each; runs that overlapped another job are left out.
+
+| | Before | After |
+|---|---|---|
+| First run, to the power-up picker | 7, 9, 8 | 0, 0 (and 0, 0, 0, 1 in an earlier set) |
+| First run, autopilot (no picker) | 4, 4 | 0, 0 (and 0, 0, 1 in an earlier set) |
+
+On a busier machine earlier the same day the old build lost 15-18 frames on a first run, with one freeze of up to 167 ms.
+Later starts lost 0-5 frames then, but none or one when the machine was quiet, old build or new, so no gain is claimed
+for them.
+
+What the stalls were:
+
+- **The picker:** its glass, faded and part way up, needs a GPU program of its own (75-120 ms). The review missed this, as
+  its autopilot skips the picker.
+- **The first score:** a combo pip filling (`gained`) animates a brightness filter (two programs, 20-100 ms).
+- **The press on Play:** creating the audio context, 50-67 ms on a first run.
+
+Tried and left out: letting the menu fade before the level starts. Alone it still lost 1-3 frames on a first run, and with
+the audio made ready early there was nothing left for it to hide. A level opens just as it did.
+
+Cost: the menu was ready 0.2-0.4 s later on a first run (4.0-4.2 to 4.4 s, two runs each) and no later after that (1.4 s).
+Still built in play on a first run: the programs for combo pips draining, and sometimes for picking a card. They are built
+off the main path; no frozen frame was traced to them, but frames were not counted at those moments. Not checked in the
+packaged Electron app.

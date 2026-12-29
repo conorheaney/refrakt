@@ -16,6 +16,20 @@ function cardOf(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>('.pick') : null;
 }
 
+/** The card for `kind`, not yet picked. */
+export function pickCard(kind: PowerUpKind): HTMLButtonElement {
+  const info = POWERUPS[kind];
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'pick';
+  card.dataset.kind = String(kind);
+  card.setAttribute('aria-pressed', 'false');
+  card.style.setProperty('--c', hexColor(info.color));
+  card.setAttribute('aria-description', info.description);
+  card.innerHTML = `${iconSvg(kind)}<b>${info.name}</b>`;
+  return card;
+}
+
 /** What the picker asks of the rest of the game. */
 export interface LoadoutPickerCallbacks {
   /** A button was pressed (its sound). */
@@ -47,15 +61,7 @@ export class LoadoutPicker {
   ) {
     const grid = ref('loadoutGrid');
     for (const k of ORDER) {
-      const info = POWERUPS[k];
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'pick';
-      card.dataset.kind = String(k);
-      card.setAttribute('aria-pressed', 'false');
-      card.style.setProperty('--c', hexColor(info.color));
-      card.setAttribute('aria-description', info.description);
-      card.innerHTML = `${iconSvg(k)}<b>${info.name}</b>`;
+      const card = pickCard(k);
       ref(LEFT.includes(k) ? 'loadoutLeft' : 'loadoutRight').appendChild(card);
       this.cards.push(card);
     }
