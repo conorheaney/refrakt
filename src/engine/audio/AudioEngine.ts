@@ -111,7 +111,7 @@ export class AudioEngine {
   private readonly requested = new Map<string, number>();
   private nextRequest = 0;
   private readonly samples = new Map<string, AudioBuffer>();
-  /** The stretch of each looped sample that repeats seamlessly, prepared on first use (see loopRegion). */
+  /** The stretch of each looped sample that repeats seamlessly, prepared as it loads or on first use (see loopRegion). */
   private readonly loopRegions = new Map<string, LoopRegion>();
   private readonly loops = new Map<string, LoopState>();
   private ambienceVolume = 0.7;
@@ -279,6 +279,8 @@ export class AudioEngine {
         // Released (and perhaps asked for again) while it was on its way: this copy is no longer wanted.
         if (this.requested.get(name) !== token) return;
         this.samples.set(name, buffer);
+        // Known to be a loop already (even a silent one): made ready now, not in the middle of play.
+        if (this.loops.has(name)) this.loopRegion(name);
         this.applyLoop(name);
       })
       .catch((err) => {
@@ -416,17 +418,33 @@ export class AudioEngine {
     let region: LoopRegion;
     if (length <= xf) region = { buffer, start: 0, end: buffer.duration };
     else {
-      for (let c = 0; c < buffer.numberOfChannels; c++) {
-        const d = buffer.getChannelData(c);
-        for (let i = 0; i < xf; i++) {
-          const k = i / xf;
-          d[trim + i] = d[trim + i] * Math.sin((k * Math.PI) / 2) + d[trim + length + i] * Math.cos((k * Math.PI) / 2);
-        }
-      }
+      for (let c = 0; c < buffer.numberOfChannels; c++)
+        this.crossfade(buffer.getChannelData(c), trim, trim + length, xf);
       region = { buffer, start: trim / sr, end: (trim + length) / sr };
     }
     this.loopRegions.set(name, region);
     return region;
+  }
+
+  /**
+   * Blends `count` samples of `data` starting at `from` into those starting at `to`, in place, at equal power: the
+   * stretch at `to` begins as wholly the one at `from` and ends as wholly itself.
+   *
+   * The two gains are a quarter turn's sine and cosine, stepped round by rotation: working them out afresh for each
+   * of some 70,000 samples a channel held the game up for 4-20 ms (review 007 P3).
+   */
+  private crossfade(data: Float32Array, to: number, from: number, count: number): void {
+    const step = Math.PI / 2 / count;
+    const c = Math.cos(step);
+    const s = Math.sin(step);
+    let rise = 0;
+    let fall = 1;
+    for (let i = 0; i < count; i++) {
+      data[to + i] = data[to + i] * rise + data[from + i] * fall;
+      const next = rise * c + fall * s;
+      fall = fall * c - rise * s;
+      rise = next;
+    }
   }
 
   setVolumes(music: number, sfx: number, ambience: number): void {

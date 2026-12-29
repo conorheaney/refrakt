@@ -161,17 +161,35 @@ describe('AudioEngine recordings', () => {
     expect(loop.loopEnd).toBeCloseTo((trim + length) / sr, 9);
     expect(loop.offset).toBeGreaterThanOrEqual(loop.loopStart);
     expect(loop.offset).toBeLessThan(loop.loopEnd);
-    // The loop's first frame is wholly the tail it carries on from, half way through the blend is an equal-power
-    // mix, and past the blend the clip is untouched.
+    // The loop's first frame is wholly the tail it carries on from, the blend is an equal-power mix all the way, and
+    // past it the clip is untouched.
     const d = clip.getChannelData(1);
     expect(d[trim]).toBeCloseTo(trim + length, 3);
-    const h = xf / 2;
-    expect(d[trim + h]).toBeCloseTo((trim + h) * Math.SQRT1_2 + (trim + length + h) * Math.SQRT1_2, 0);
+    let worst = 0;
+    for (let i = 0; i < xf; i++) {
+      const a = ((i / xf) * Math.PI) / 2;
+      const mix = (trim + i) * Math.sin(a) + (trim + length + i) * Math.cos(a);
+      worst = Math.max(worst, Math.abs(d[trim + i] / mix - 1));
+    }
+    // Below what 24-bit audio can hold.
+    expect(worst).toBeLessThan(2 ** -23);
     expect(d[trim + xf]).toBe(trim + xf);
     // Played again, it is not blended twice.
     audio.setLoop('drone', 0);
     audio.setLoop('drone', 0.5);
     expect(d[trim]).toBeCloseTo(trim + length, 3);
+  });
+
+  it('makes a loop asked for in silence ready as its recording loads, not when it is first heard', async () => {
+    audio.setLoop('drone', 0);
+    audio.want(['core', 'drone']);
+    await net.flush();
+    const trim = Math.floor(0.06 * 8000);
+    const [core, drone] = decoded.map((clip) => clip.getChannelData(0)[trim]);
+    expect(drone).not.toBe(trim);
+    expect(sources.some((s) => s.loop)).toBe(false);
+    // One never asked to loop is left as it was recorded.
+    expect(core).toBe(trim);
   });
 
   it('fades a loop in from silence, not down from full volume', async () => {
