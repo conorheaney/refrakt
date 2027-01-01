@@ -11,10 +11,13 @@ export function worldFilesPlugin() {
     name: 'refrakt-world-files',
     // Saves must not trigger a full-page reload while the editor is awaiting its response.
     config() {
-      return { server: { watch: { ignored: ['**/public/worlds/**', '**/world-backups/**'] } } };
+      return { server: { watch: { ignored: ['**/public/worlds/**', '**/world-backups/**', '**/stats/**'] } } };
     },
     configResolved(config) {
       root = config.root;
+      // Vite has compiled the default deny list by this point. Preserve it for all other paths.
+      const denied = config.fsDenyGlob;
+      config.fsDenyGlob = (file) => /[/\\]stats[/\\](playtests\.json|replays[/\\])/i.test(file) || denied(file);
     },
     async configureServer(server) {
       // The schema is loaded afresh before each request (Vite caches it until a source file changes), so a dev

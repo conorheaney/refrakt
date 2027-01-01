@@ -40,12 +40,21 @@ function serve(store) {
     try {
       if (!isLocal(request.url)) return new Response(null, { status: 404 });
       const pathname = decodeURIComponent(new URL(request.url).pathname);
-      if (pathname === '/__world-files') {
-        if (request.method === 'GET') return json(await store.list());
+      const stats = pathname === '/__playtest-stats';
+      if (pathname === '/__playtest-replay') {
+        const id = new URL(request.url).searchParams.get('id');
+        if (request.method === 'GET') return json(await store.replay(id));
+        if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+        const body = await request.text();
+        if (Buffer.byteLength(body) > 16 * 1024 * 1024) return json({ error: 'Recording too large.' }, 413);
+        return json(await store.replay(id, JSON.parse(body)));
+      }
+      if (stats || pathname === '/__world-files') {
+        if (request.method === 'GET') return json(stats ? await store.stats() : await store.list());
         if (request.method === 'POST') {
           const body = await request.text();
           if (Buffer.byteLength(body) > 2 * 1024 * 1024) return json({ error: 'World file exceeds 2 MB.' }, 413);
-          return json(await store.save(JSON.parse(body)));
+          return json(stats ? await store.stats(JSON.parse(body)) : await store.save(JSON.parse(body)));
         }
         return json({ error: 'Method not allowed.' }, 405);
       }

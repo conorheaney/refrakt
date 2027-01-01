@@ -126,6 +126,27 @@ void test('backup creation failure stops the save before the world or manifest c
   assert.equal(await readFile(path.join(root, 'public/worlds/index.json'), 'utf8'), '[]\n');
 });
 
+void test('statistics merge across restarts without duplicating migration or replacing history', async () => {
+  const { root, store } = await setup();
+  const value = { stage: 0, seconds: 40, outcome: 'clear', returns: 5, losses: 1 };
+  const first = { key: 'refrakt.manual.verdant-hollow.abc.0.def', value: { ...value, legacyIndex: 0 } };
+  const second = { ...first, value: { ...value, legacyIndex: 1 } };
+  const run = {
+    key: 'refrakt.simulation.verdant-hollow',
+    value: { key: 'settings', label: 'Quick', runs: 9, rows: [{ score: 3, time: 20, clears: 7 }] },
+  };
+  await Promise.all([store.stats([first, second]), store.stats([run])]);
+  const restarted = createWorldStore(root, validateWorld, isPlayable);
+  const archive = await restarted.stats([first, second, run]);
+  assert.deepEqual(archive.records, [first, second, run]);
+  const filename = path.join(root, 'stats', 'playtests.json');
+  await assert.rejects(restarted.stats([{ ...first, key: '../other.json' }]), /Unknown statistics/);
+  assert.deepEqual(JSON.parse(await readFile(filename, 'utf8')), archive);
+  await writeFile(filename, 'broken');
+  await assert.rejects(restarted.stats([first]));
+  assert.equal(await readFile(filename, 'utf8'), 'broken');
+});
+
 void test('HTTP API persists real world data and refuses cross-origin saves; backups cannot be fetched', async () => {
   const { store, world } = await setup();
   const middleware = worldFileMiddleware(store);
@@ -148,6 +169,25 @@ void test('HTTP API persists real world data and refuses cross-origin saves; bac
       headers: { ...options.headers, Origin: 'https://other.example' },
     });
     assert.equal(denied.status, 403);
+    const stats = origin + '/__playtest-stats';
+    const attempt = {
+      key: 'refrakt.manual.demo.123.0.456',
+      value: { stage: 0, seconds: 5, outcome: 'timeout', returns: 1, losses: 0 },
+    };
+    const post = { ...options, body: JSON.stringify([attempt]) };
+    assert.equal(
+      (await fetch(stats, { ...post, headers: { ...post.headers, Origin: 'https://other.example' } })).status,
+      403,
+    );
+    assert.equal((await fetch(stats, post)).status, 200);
+    assert.deepEqual((await (await fetch(stats)).json()).records, [attempt]);
+    const replay = origin + '/__playtest-replay?id=12345678-1234-1234-1234-123456789abc';
+    const tape = { version: 1, ticks: 2, seeds: [1, 2, 3], changes: [[0, 0, 0, true]] };
+    const recording = { ...options, body: JSON.stringify(tape) };
+    assert.equal((await fetch(replay, recording)).status, 200);
+    assert.deepEqual(await (await fetch(replay)).json(), tape);
+    assert.equal((await fetch(replay, recording)).status, 409);
+    assert.equal((await fetch(origin + '/__playtest-replay?id=../other')).status, 400);
     const response = await fetch(`${origin}/__world-files`, options);
     assert.equal(response.status, 200);
     const saved = await response.json();

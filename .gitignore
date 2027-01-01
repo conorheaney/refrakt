@@ -8,6 +8,7 @@ dist/
 
 # Local world data: the editor's backups and hand exports (the game's worlds are public/worlds/)
 world-backups/
+/stats/
 exports/
 
 # Scratch space

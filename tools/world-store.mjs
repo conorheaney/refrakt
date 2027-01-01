@@ -112,7 +112,85 @@ export function createWorldStore(root, validate, isComplete, place) {
     }
     return { worlds: result, warnings };
   }
+  const statsDir = path.join(root, 'stats');
+  const statsFile = path.join(statsDir, 'playtests.json');
+  function validateRecord(record) {
+    const { key, value } = record ?? {};
+    if (typeof key !== 'string') fail('Missing statistics key.');
+    if (/^refrakt\.manual\.[\w-]{1,100}\.[a-f0-9]+\.\d+\.[a-f0-9]+$/.test(key)) {
+      if (
+        !['clear', 'timeout', 'lost'].includes(value?.outcome) ||
+        ![value.stage, value.returns, value.losses].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+        !Number.isFinite(value.seconds) ||
+        value.seconds < 0
+      )
+        fail('Invalid manual attempt.');
+    } else if (/^refrakt\.simulation\.[\w-]{1,100}$/.test(key)) {
+      if (
+        value?.reset !== true &&
+        (typeof value?.key !== 'string' ||
+          typeof value.label !== 'string' ||
+          !Number.isInteger(value.runs) ||
+          !Array.isArray(value.rows) ||
+          !value.rows.length ||
+          !value.rows.every((r) => Number.isFinite(r?.score) && Number.isFinite(r.time) && Number.isInteger(r.clears)))
+      )
+        fail('Invalid simulation.');
+    } else fail('Unknown statistics key.');
+  }
   return {
+    replay: (id, tape) =>
+      serial(async () => {
+        if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) fail('Invalid replay id.');
+        const directory = path.join(statsDir, 'replays');
+        await noLink(statsDir);
+        await noLink(directory);
+        const file = path.join(directory, id + '.json');
+        const raw = await optionalRead(file);
+        if (tape === undefined) {
+          if (!raw) fail('Recording not found.', 404);
+          return JSON.parse(raw);
+        }
+        if (
+          tape?.version !== 1 ||
+          !Number.isSafeInteger(tape.ticks) ||
+          tape.ticks < 1 ||
+          !Array.isArray(tape.seeds) ||
+          tape.seeds.length !== 3 ||
+          !Array.isArray(tape.changes) ||
+          !tape.changes.length
+        )
+          fail('Invalid recording.');
+        if (raw) fail('Recording already exists.', 409);
+        await mkdir(directory, { recursive: true });
+        await atomicWrite(file, JSON.stringify(tape));
+        return { id };
+      }),
+    stats: (incoming = []) =>
+      serial(async () => {
+        if (!Array.isArray(incoming)) fail('Expected statistics records.');
+        incoming.forEach(validateRecord);
+        await noLink(statsDir);
+        const raw = await optionalRead(statsFile);
+        const archive = raw === null ? { version: 1, records: [] } : JSON.parse(raw);
+        if (archive?.version !== 1 || !Array.isArray(archive.records)) fail('Unsupported playtest file.');
+        archive.records.forEach(validateRecord);
+        if (incoming.length) {
+          const seen = new Set(archive.records.map((r) => hash(JSON.stringify(r))));
+          const before = archive.records.length;
+          for (const record of incoming) {
+            const id = hash(JSON.stringify(record));
+            if (seen.has(id)) continue;
+            seen.add(id);
+            archive.records.push(record);
+          }
+          if (archive.records.length !== before) {
+            await mkdir(statsDir, { recursive: true });
+            await atomicWrite(statsFile, JSON.stringify(archive, null, 2) + '\n');
+          }
+        }
+        return archive;
+      }),
     list: () =>
       serial(async () => {
         await prepare();
@@ -178,7 +256,10 @@ export function createWorldStore(root, validate, isComplete, place) {
 export function worldFileMiddleware(store) {
   return async (req, res, next) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
-    if (pathname !== '/__world-files' && !pathname.startsWith('/worlds/')) return next();
+    const stats = pathname === '/__playtest-stats';
+    const replay = pathname === '/__playtest-replay';
+    const id = replay ? new URL(req.url, 'http://localhost').searchParams.get('id') : null;
+    if (!stats && !replay && pathname !== '/__world-files' && !pathname.startsWith('/worlds/')) return next();
     const send = (status, value) => {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(typeof value === 'string' ? value : JSON.stringify(value));
@@ -198,7 +279,8 @@ export function worldFileMiddleware(store) {
         fail('World editing is only available on this computer.', 403);
       if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)
         fail('Cross-origin access denied.', 403);
-      if (req.method === 'GET') return send(200, await store.list());
+      if (replay && req.method === 'GET') return send(200, await store.replay(id));
+      if (req.method === 'GET') return send(200, stats ? await store.stats() : await store.list());
       if (req.method !== 'POST') return send(405, { error: 'Method not allowed.' });
       if (!req.headers.origin || !req.headers['content-type']?.startsWith('application/json'))
         fail('Same-origin JSON requests are required.', 403);
@@ -206,10 +288,12 @@ export function worldFileMiddleware(store) {
       let bytes = 0;
       for await (const chunk of req) {
         bytes += chunk.length;
-        if (bytes > 2 * 1024 * 1024) fail('World files must be smaller than 2 MB.', 413);
+        if (bytes > (replay ? 16 : 2) * 1024 * 1024) fail('File exceeds the upload limit.', 413);
         chunks.push(chunk);
       }
-      return send(200, await store.save(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+      const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (replay) return send(200, await store.replay(id, data));
+      return send(200, stats ? await store.stats(data) : await store.save(data));
     } catch (error) {
       send(error.status ?? 400, { error: error.message });
     }
