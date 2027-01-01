@@ -1,9 +1,15 @@
 import { expect, it } from 'vitest';
 import forest from '../public/worlds/verdant-hollow.json';
+import space from '../public/worlds/outer-space.json';
 import tomb from '../public/worlds/pharoughs-tomb.json';
 import { buildCampaign, loadFileWorlds } from '../src/content/fileWorlds';
 import { parseLevel } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
+
+it('aligns the bottom of each Verdant Hollow formation with its Outer Space counterpart', () => {
+  const bottom = (level: { rows: string[] }) => level.rows.reduce((last, row, i) => (/[^.]/.test(row) ? i : last), -1);
+  expect(forest.levels.map(bottom)).toEqual(space.levels.map(bottom));
+});
 
 it('loads Verdant Hollow from JSON with its painted background and its levels', async () => {
   const levels = forest.levels;
@@ -26,10 +32,10 @@ it('loads Verdant Hollow from JSON with its painted background and its levels', 
   expect(files.worlds[0].backgroundImage).toMatch(/^data:image\/jpeg;base64,/);
   const campaign = buildCampaign(files.worlds);
   expect(campaign.worlds.map((world) => world.def.name)).toEqual(['Verdant Hollow', 'Pharoughs Tomb']);
-  expect(campaign.levels).toHaveLength(20);
-  expect(campaign.runEndLevel(0)).toBe(10);
+  expect(campaign.levels).toHaveLength(15 + tomb.levels.length);
+  expect(campaign.runEndLevel(0)).toBe(15);
   const sim = new World(campaign);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < levels.length; i++) {
     sim.newGame(123, i);
     expect(sim.bricksRemaining).toBeGreaterThan(0);
     // The ball bounces off the world's drawn ball area.

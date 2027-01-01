@@ -17,10 +17,17 @@ the glass, ceramic, armoured and phase bricks destroyed. Include at least that
 many eligible bricks. Explosions count when they destroy eligible bricks.
 The loadout still determines which pickups appear. Omitting the field keeps
 the random drop rules.
-Every world shares one arena, camera, brick grid and paddle; its look comes from
-its embedded background image. `verdant-hollow.json` is the original forest
-formations under the name **Verdant Hollow**, with the tree-arch painting as
-its background.
+
+**Outer Space** and **Verdant Hollow** each have 15 levels. The five-level
+bands allow 60, 90 and 120 seconds. Pickups start at one per level, rise to two
+on level 6, three on level 12 and four on level 14. Glass appears from the start.
+Ceramic joins on level 3, two explosives on 4, a prism on 5, phase on 8,
+armour on 10 and steel on 12. Each type stays in all later formations.
+
+`verdant-hollow.json` runs from First Leaves to Heartwood in the painted
+tree arch, with fog and wisps. Open
+[the Verdant Hollow playtest page](../../reviews/verdant-hollow-playtest.html)
+with the development server running to preview or launch any formation.
 
 `frozen-sanctuary.json` adds a new ten-level campaign using its exported artwork
 and custom collision arena. Its formations progress from First Snow to The

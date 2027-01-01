@@ -634,26 +634,30 @@ describe('GameFlow', () => {
     expect(world.levelIndex).toBe(1);
   });
 
-  it('continues past Outer Space 10, records stages 10–15 and ends before Verdant Hollow', () => {
-    const { flow, world, store, run, clearLevel, skipRewards } = harness(
-      { level: 10 },
-      emptyRecords(),
-      SHIPPED_CAMPAIGN,
-    );
-    flow.start();
-    flow.onUiAction('play');
-    for (let n = 10; n <= 15; n++) {
-      expect(flow.state).toBe('loadout');
-      flow.confirmLoadout(PICKS);
-      expect(world.levelIndex).toBe(n - 1);
-      expect(world.timeLimit).toBe(n === 10 ? 90 : 120);
-      clearLevel();
-      run(2);
-      skipRewards();
-      expect(store.records.times[levelKey('Outer Space', n)]).toBeGreaterThanOrEqual(0);
-    }
-    expect(flow.state).toBe('victory');
-  });
+  it.each(['Outer Space', 'Verdant Hollow'])(
+    'continues past %s 10, records stages 10–15 and ends in victory',
+    (name) => {
+      const first = SHIPPED_CAMPAIGN.firstLevel(SHIPPED_CAMPAIGN.worlds.findIndex((entry) => entry.def.name === name));
+      const { flow, world, store, run, clearLevel, skipRewards } = harness(
+        { level: first + 10 },
+        emptyRecords(),
+        SHIPPED_CAMPAIGN,
+      );
+      flow.start();
+      flow.onUiAction('play');
+      for (let n = 10; n <= 15; n++) {
+        expect(flow.state).toBe('loadout');
+        flow.confirmLoadout(PICKS);
+        expect(world.levelIndex).toBe(first + n - 1);
+        expect(world.timeLimit).toBe(n === 10 ? 90 : 120);
+        clearLevel();
+        run(2);
+        skipRewards();
+        expect(store.records.times[levelKey(name, n)]).toBeGreaterThanOrEqual(0);
+      }
+      expect(flow.state).toBe('victory');
+    },
+  );
 
   it('ends a run that reaches its last level in victory, keeping a new best score', () => {
     // ?level=19: the second-last level of the main campaign (20 levels).
