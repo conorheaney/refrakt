@@ -10,8 +10,9 @@ export interface LaunchOptions {
   /**
    * `?editorPreview&stage=N`: the editor's test play. The world comes from session storage (main.ts) and a
    * run starts straight away on its level N (0-based; 0 when missing or invalid) and lasts that level only.
+   * Adding `manualRun` starts a recorded world run at level 1 instead.
    */
-  readonly editorPreview: { readonly stage: number } | null;
+  readonly editorPreview: { readonly stage: number; manualRun?: boolean } | null;
   /**
    * `?debug`: debug mode. Debug tools (app/debug/) are available, each with its own switch in the settings
    * screen: the performance readout. On by default under `npm run dev` (`?debug=0` turns it off there);
@@ -49,7 +50,11 @@ export function parseLaunchOptions(search: string, dev = false): LaunchOptions {
   return {
     level: integer('level'),
     autopilot: params.has('autopilot'),
-    editorPreview: params.has('editorPreview') ? { stage: stage !== null && stage >= 0 ? stage : 0 } : null,
+    editorPreview: params.has('editorPreview')
+      ? params.has('manualRun')
+        ? { stage: 0, manualRun: true }
+        : { stage: stage !== null && stage >= 0 ? stage : 0 }
+      : null,
     debug: params.get('debug') === '0' ? false : dev || params.has('debug'),
     debugArena: params.has('debugArena'),
     debugWisps: params.has('debugWisps'),

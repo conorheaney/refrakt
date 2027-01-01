@@ -559,7 +559,8 @@ export class GameFlow {
     this.paddle.reset();
     this.pendingState = null;
     const start = startLevelFromOptions(this.options, this.campaign) ?? this.campaign.firstLevel(this.startWorld);
-    this.runEnd = this.options.editorPreview ? start + 1 : this.campaign.runEndLevel(start);
+    const preview = this.options.editorPreview;
+    this.runEnd = preview && !preview.manualRun ? start + 1 : this.campaign.runEndLevel(start);
     world.newGame(this.seed(), start);
     this.ui.resetRun();
     this.beginLevel();

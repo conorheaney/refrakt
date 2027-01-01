@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recordAttempts } from './recordAttempts';
 import { AudioDirector } from './audio/AudioDirector';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { Music } from './audio/Music';
@@ -12,6 +13,7 @@ import { Renderer } from '../engine/render/Renderer';
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import { POWERUP_KINDS, type PowerUpKind } from '../gameplay/types';
 import { World } from '../gameplay/World';
+import { RecordingWorld } from '../gameplay/Replay';
 import type { LaunchOptions } from './launchOptions';
 import { workWhenIdle } from '../engine/lateWork';
 import { layoutStage } from '../engine/Stage';
@@ -62,7 +64,13 @@ export class Game {
     options: LaunchOptions,
     callouts: Promise<void>,
   ) {
-    this.world = new World(campaign);
+    if (options.editorPreview?.manualRun && !options.autopilot && window.parent !== window) {
+      const recorder = new RecordingWorld(campaign);
+      this.world = recorder;
+      recordAttempts(recorder, (attempt) =>
+        window.parent.postMessage({ type: 'refrakt-attempt', attempt, recording: recorder.recording }, location.origin),
+      );
+    } else this.world = new World(campaign);
     if (import.meta.env.MODE === 'calibration' && !options.autopilot && !options.editorPreview && !options.debug) {
       void import('../../tools/difficulty/observe').then(({ observe }) => observe(this.world));
     }

@@ -771,6 +771,17 @@ describe('GameFlow', () => {
     expect(flow.state).toBe('gameover');
   });
 
+  it('continues a recorded editor run through the next level', () => {
+    const { flow, world, run, clearLevel, skipRewards } = harness({ editorPreview: { stage: 0, manualRun: true } });
+    flow.start();
+    flow.confirmLoadout(PICKS);
+    clearLevel();
+    run(2);
+    skipRewards();
+    expect(flow.state).toBe('loadout');
+    expect(world.levelIndex).toBe(1);
+  });
+
   it("plays only the editor's test level, starting straight away", () => {
     const { flow, world, run, clearLevel, skipRewards } = harness({ editorPreview: { stage: 2 } });
     flow.start();
