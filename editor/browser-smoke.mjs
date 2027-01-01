@@ -44,21 +44,32 @@ try {
     () => evaluate('document.querySelector("#status").textContent.includes("Draft saved")'),
     'draft disk save',
   );
-  // The viewer works on drafts and jumps to an editable level without marking the world changed.
-  await evaluate('document.querySelector("#layouts").click()');
-  assert.equal(await evaluate('document.querySelectorAll(".layout-actions button:disabled").length'), 15);
+  // Layouts works on drafts: selecting a level there, and going on to edit it, leaves the world unchanged.
+  const design = (view) =>
+    evaluate(
+      `{const intent=document.querySelector('#intent');intent.value='${view}';intent.dispatchEvent(new Event('change'));}`,
+    );
+  await until(() => evaluate('document.querySelector("#level-difficulty").textContent !== ""'), 'statistics');
+  await design('layouts');
+  await until(() => evaluate('document.querySelectorAll(".layout-card").length === 15'), 'layout cards');
+  assert.equal(await evaluate('document.querySelectorAll(".layout-actions [data-do=test]:disabled").length'), 15);
+  await design('difficulty');
   assert.equal(await evaluate('document.querySelector("#run-simulation").disabled'), true);
+  await design('layouts');
   await evaluate('document.querySelectorAll(".layout-edit")[5].click()');
   assert.equal(await evaluate('document.querySelector("#level-select").value'), '5');
   assert.match(await evaluate('document.querySelector("#dirty").textContent'), /^Saved/);
-  assert.equal(await evaluate('document.querySelector("#layout-dialog").open'), false);
-  await evaluate('document.querySelector("#fill").click();document.querySelector("#layouts").click()');
-  assert.equal(await evaluate('document.querySelectorAll(".layout-brick").length'), 13);
+  assert.equal(await evaluate('document.querySelector("#layouts-select").value'), '5');
+  await evaluate('document.querySelector("#layouts-edit").click()');
+  assert.equal(await evaluate('document.querySelector("#intent").value'), 'level');
+  assert.equal(await evaluate('document.querySelector("#layouts-board").hidden'), true);
+  await evaluate('document.querySelector("#fill").click()');
+  await design('layouts');
+  assert.equal(await evaluate('document.querySelectorAll("#layout-list .layout-brick").length'), 13);
   assert.equal(await evaluate('document.querySelector(".layout-edit[aria-current] time").textContent'), '1:30');
-  assert.equal(await evaluate('document.querySelectorAll(".layout-actions button:enabled").length'), 1);
-  await evaluate(
-    'document.querySelector("#layout-dialog .dialog-head button").click();document.querySelector("#undo").click()',
-  );
+  assert.equal(await evaluate('document.querySelectorAll(".layout-actions [data-do=test]:enabled").length'), 1);
+  await design('level');
+  await evaluate('document.querySelector("#undo").click()');
   await evaluate(`for(let i=0;i<15;i++){const s=document.querySelector('#level-select');s.value=String(i);s.dispatchEvent(new Event('change'));document.querySelector('#fill').click();}
     document.querySelector('#clear').click(); document.querySelector('#undo').click();`);
   assert.equal(
@@ -219,9 +230,9 @@ try {
   await writeFile(path.join(artifacts, 'playtest.png'), Buffer.from(play.data, 'base64'));
   await evaluate('document.querySelector("#close-preview").click()');
   await until(() => evaluate('document.querySelector("#game-preview").src === "about:blank"'), 'playtest cleanup');
-  // Testing from the overview returns to the same cards, with the original level still selected for editing.
-  await evaluate(`{const intent=document.querySelector('#intent'); intent.value='level';intent.dispatchEvent(new Event('change'));
-    document.querySelector('#layouts').click(); document.querySelectorAll('.layout-actions button')[14].click();}`);
+  // Testing from Layouts returns to the same cards, with the original level still selected for editing.
+  await design('layouts');
+  await evaluate("document.querySelectorAll('.layout-actions [data-do=test]')[14].click()");
   await until(
     () =>
       evaluate(
@@ -235,8 +246,13 @@ try {
     () => evaluate('document.querySelector("#game-preview").src === "about:blank"'),
     'viewer playtest cleanup',
   );
-  assert.equal(await evaluate('document.querySelector("#layout-dialog").open'), true);
+  assert.equal(await evaluate('document.querySelector("#layouts-board").hidden'), false);
   assert.equal(await evaluate('document.querySelector("#level-select").value'), '0');
+  await writeFile(
+    path.join(artifacts, 'layouts.png'),
+    Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+  );
+  await design('difficulty');
   const timing = path.join(artifacts, 'timing.json');
   await writeFile(timing, JSON.stringify({ delayMs: 200, jitterMs: 75 }));
   await upload('#simulation-file', timing);
@@ -247,11 +263,53 @@ try {
     'quick simulation',
     60000,
   );
+  await design('layouts');
   assert.equal(
     await evaluate(
-      'Array.from(document.querySelectorAll(".layout-results")).every(r=>r.textContent.includes("/9 clears"))',
+      'Array.from(document.querySelectorAll(".layout-results")).every(r=>/^Difficulty [3-9]\\.\\d · \\d+% clear$/.test(r.textContent))',
     ),
     true,
+  );
+  // Tuning a level in the Difficulty view: only it is simulated again, and it is compared with the baseline. A real one
+  // takes a Full run, so the quick one stands in for it.
+  await until(async () => (await store.stats()).records.length === 2, 'stored simulation');
+  const quick = (await store.stats()).records[1];
+  assert.equal(quick.value.slot, 'latest');
+  await store.stats([
+    { ...quick, value: { ...quick.value, slot: 'baseline', recordedAt: '2020-01-01T00:00:00.000Z' } },
+  ]);
+  await design('difficulty');
+  assert.equal(await count('#review-table tbody tr'), 15);
+  assert.equal(await count('#review-chart .chart-line'), 1);
+  assert.equal(
+    await evaluate(
+      "Array.from(document.querySelectorAll('#review-table tbody tr')).every(r=>/^(Danger|Wasted shots|Low rebounds|Slow finish|Brick count) /.test(r.cells[4].textContent)&&/^\\d+%$/.test(r.cells[5].textContent))",
+    ),
+    true,
+  );
+  await evaluate(
+    `{const time=document.querySelector('#review-time');time.value='0:50';time.dispatchEvent(new Event('change'));}`,
+  );
+  assert.equal(await evaluate('document.querySelector("#run-simulation").textContent'), 'Update level 1');
+  assert.equal(await count('#review-table tr.stale'), 1);
+  await evaluate('document.querySelector("#run-simulation").click()');
+  await until(
+    () => evaluate('document.querySelector("#run-simulation").textContent === "Run simulation"'),
+    'one level simulated again',
+    60000,
+  );
+  assert.equal(await count('#review-table tr.stale'), 0);
+  // The save brings back the records on disk, with the baseline; the run replaced the quick one.
+  await until(async () => {
+    await design('difficulty');
+    return (await count('#review-chart .chart-before')) === 1;
+  }, 'comparison with the baseline');
+  const both = (await store.stats()).records.filter((r) => r.value.rows).map((r) => r.value);
+  assert.deepEqual(both.map((v) => v.slot).sort(), ['baseline', 'latest']);
+  assert.deepEqual(both[0].rows[5].comparisons, both[1].rows[5].comparisons);
+  await writeFile(
+    path.join(artifacts, 'difficulty.png'),
+    Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
   );
   // Replay labels must come from the browser recordings, even when the report already lists failed seeds.
   await evaluate(`{
@@ -259,38 +317,65 @@ try {
     window.checkedReplays=[];
     window.Worker=class extends Original{
       constructor(...args){super(...args);this.addEventListener('message',({data})=>{
-        if(data.tape)window.checkedReplays.push(data.cleared);
+        if(data.tape)window.checkedReplays.push(data.trace.outcome==='clear');
       })}
     };
     document.querySelector('#replays').click();
-    window.Worker=Original;
   }`);
   await until(
-    () => evaluate("window.checkedReplays.length===3 && !document.querySelector('#replay-seed').disabled"),
+    () => evaluate("window.checkedReplays.length===3 && document.querySelectorAll('#replay-list button').length===3"),
     'browser replay labels',
   );
   assert.deepEqual(
-    await evaluate("Array.from(document.querySelector('#replay-seed').options,o=>o.text.endsWith('Cleared'))"),
+    await evaluate("Array.from(document.querySelectorAll('#replay-list .outcome'),o=>o.textContent==='Cleared')"),
     await evaluate('window.checkedReplays'),
   );
-  await evaluate("document.querySelector('#replay-failed').click()");
-  assert.deepEqual(
-    await evaluate(
-      "Array.from(document.querySelector('#replay-seed').options).filter(o=>o.value).map(o=>Number(o.value))",
-    ),
-    await evaluate('window.checkedReplays.flatMap((clear,i)=>clear?[]:[i])'),
+  await evaluate("document.querySelector('#replay-filter [data-show=failed]').click()");
+  assert.equal(
+    await count('#replay-list button'),
+    await evaluate('window.checkedReplays.filter((clear)=>!clear).length'),
   );
-  await evaluate("document.querySelector('#replay-close').click()");
-  await evaluate(`{const skill=document.querySelector('#simulation-skill');skill.value='expert';skill.dispatchEvent(new Event('change',{bubbles:true}));
-    const run=document.querySelector('#run-simulation');run.click();run.click();}`);
-  assert.equal(await evaluate('document.querySelector(".layout-results").textContent.includes("/3 clears")'), true);
+  // Watch one, then jump into it: the real game shows the recording there.
+  await evaluate("document.querySelector('#replay-filter [data-show=all]').click()");
+  await evaluate("document.querySelector('#replay-list button').click()");
+  const position = () => evaluate("Number(document.querySelector('#replay-seek').value)");
+  await until(
+    async () => (await evaluate("document.querySelector('#replay-message').hidden")) && (await position()) > 0,
+    'replay playing',
+    60000,
+  );
+  await evaluate("document.querySelector('#replay-play').click()");
+  await evaluate(
+    "{const bar=document.querySelector('#replay-seek');bar.value='1200';bar.dispatchEvent(new Event('input'));}",
+  );
+  await sleep(1500);
+  assert.equal(await position(), 1200);
+  assert.equal(await count('#replay-track .track-line'), 1);
+  await writeFile(
+    path.join(artifacts, 'replay.png'),
+    Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+  );
+  // Leaving stops the game; its attempt and place are kept for coming back.
+  await design('difficulty');
+  assert.equal(await evaluate("document.querySelector('#replay-game').getAttribute('src')"), 'about:blank');
+  await design('replays');
+  assert.equal(await position(), 1200);
+  assert.equal(await count('#replay-list button'), 3);
+  await design('difficulty');
+  await evaluate('document.querySelector("#run-simulation").click();document.querySelector("#run-simulation").click()');
+  assert.match(await evaluate('document.querySelector("#simulation-status").textContent'), /^Cancelled/);
+  await design('layouts');
+  assert.equal(await evaluate('document.querySelector(".layout-results").textContent.includes("% clear")'), true);
+  assert.equal(await evaluate('document.querySelector("#reset-simulation").textContent'), 'Back to baseline');
   await evaluate('document.querySelector("#reset-simulation").click()');
+  assert.equal(await evaluate('document.querySelector(".layout-results").textContent.includes("% clear")'), true);
+  await evaluate('document.querySelector("#reset-simulation").click()');
+  // Redrawn by the reset itself, while the board shows.
   assert.equal(await evaluate('document.querySelector(".layout-results").textContent'), '');
-  await until(async () => (await store.stats()).records.length === 3, 'stored simulation and reset');
-  const stats = (await store.stats()).records;
-  assert.equal(stats[0].value.returns, 4);
-  assert.equal(stats[1].value.rows.length, 15);
-  assert.equal(stats[2].value.reset, true);
+  await until(async () => !(await store.stats()).records.some((r) => r.value.rows), 'reset');
+  const kept = (await store.stats()).records;
+  assert.equal(kept[0].value.returns, 4);
+  assert.ok(kept.slice(1).every((r) => r.value.reset));
   await evaluate('document.querySelector("#manual-run").click()');
   await until(
     () =>
@@ -304,14 +389,14 @@ try {
   // Deliver an attempt through the actual preview window, without relying on random ball motion.
   await evaluate(`document.querySelector('#game-preview').contentWindow.eval(
     "parent.postMessage({type:'refrakt-attempt',attempt:{stage:0,seconds:30,outcome:'clear',losses:0,returns:12}},location.origin)")`);
-  await until(async () => (await store.stats()).records.length === 4, 'manual attempt saved to disk');
-  const manual = (await store.stats()).records[3].value;
+  await until(async () => (await store.stats()).records.length === kept.length + 1, 'manual attempt saved to disk');
+  const manual = (await store.stats()).records.at(-1).value;
   assert.equal(manual.summary.clears, 1);
   assert.equal(manual.returns, 12);
   await evaluate('document.querySelector("#close-preview").click()');
   await until(() => evaluate('document.querySelector("#game-preview").src === "about:blank"'), 'end manual run');
   assert.equal(await evaluate('document.querySelector(".manual-results").textContent.includes("1/1 clears")'), true);
-  await evaluate('document.querySelector("#layout-dialog .dialog-head button").click()');
+  await design('level');
   await upload('#import-file', backup);
   await until(
     () => evaluate('document.querySelector("#status").textContent.includes("imported as a new copy")'),

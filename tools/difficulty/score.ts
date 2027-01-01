@@ -5,6 +5,7 @@ import { BALL, GRID, PADDLE } from '../../src/gameplay/config';
 import { BrickKind } from '../../src/gameplay/types';
 import { World } from '../../src/gameplay/World';
 import { conditions, profiles, type Condition } from './player';
+import { averagePlay, type Play } from './play';
 import type { Batch } from './simulate';
 
 type Runs = Batch[number];
@@ -66,21 +67,70 @@ function bySkill(runs: Runs) {
   );
 }
 
-export function score({ file, rounds, batches }: Experiment) {
+/** What the overall score is made of: each part's share, before the world's levels are spread over 3 to 9. */
+export const weights = { failure: 0.3, pressure: 0.25, hp: 0.15, speed: 0.1, hazard: 0.1, blocked: 0.1 } as const;
+export type Part = keyof typeof weights;
+export type Components = Record<Part, number>;
+
+/** Rates a whole world's levels against each other. `parts` are each level's inputs scaled to their full weight. */
+export function rate(rows: readonly Components[]): { score: number; parts: Components }[] {
+  const maxHP = Math.max(...rows.map((r) => r.hp)) || 1;
+  const speeds = rows.map((r) => r.speed);
+  const minSpeed = Math.min(...speeds);
+  const span = Math.max(...speeds) - minSpeed || 1;
+  const scaled = rows.map((r) => ({ ...r, hp: r.hp / maxHP, speed: (r.speed - minSpeed) / span }));
+  const raw = scaled.map((parts) =>
+    (Object.keys(weights) as Part[]).reduce((sum, part) => sum + weights[part] * parts[part], 0),
+  );
+  const low = Math.min(...raw);
+  const spread = Math.max(...raw) - low || 1;
+  return scaled.map((parts, i) => ({ score: +(3 + (6 * (raw[i] - low)) / spread).toFixed(1), parts }));
+}
+
+/** How the Fresh attempts ended. `times`: every clear's time in order, so a shorter time goal can be estimated. */
+function outcomes(runs: Runs) {
+  const failed = runs.filter((r) => !r.clear);
+  const left = failed.map((r) => r.remaining).sort((a, b) => a - b);
+  return {
+    clock: failed.filter((r) => !r.out).length,
+    lives: failed.filter((r) => r.out).length,
+    left: left.length ? left[Math.floor(left.length / 2)] : 0,
+    losses: +(runs.reduce((sum, r) => sum + r.losses, 0) / runs.length).toFixed(2),
+    times: runs
+      .filter((r) => r.clear)
+      .map((r) => +r.time.toFixed(1))
+      .sort((a, b) => a - b),
+  };
+}
+
+/** How the Fresh attempts were played, over all skills and by each. */
+function played(runs: Runs): Record<string, Play> | undefined {
+  if (runs.some((r) => !r.play)) return undefined;
+  return Object.fromEntries(
+    ['all', ...Object.keys(profiles)].map((skill) => [
+      skill,
+      averagePlay(runs.filter((r) => skill === 'all' || r.skill === skill).map((r) => r.play!)),
+    ]),
+  );
+}
+
+/** Summarises each simulated level. `stages`: which levels the batches hold (all of them unless given). */
+export function measure({ file, rounds, batches }: Experiment, stages?: readonly number[]) {
   const entry = authoredEntry(validateWorld(file));
   const world = new World(new Campaign([entry]));
   const n = rounds * Object.keys(profiles).length;
-  const rows = entry.levels.map((level, stage) => {
+  return (stages ?? entry.levels.map((_, stage) => stage)).map((stage, at) => {
+    const level = entry.levels[stage];
     world.newGame(1, stage);
-    const fresh = batches.fresh[stage];
+    const fresh = batches.fresh[at];
     for (const condition of conditions) {
-      const runs = batches[condition][stage];
+      const runs = batches[condition][at];
       if (runs.length !== n || runs.some((r, i) => r.seed !== fresh[i].seed || r.skill !== fresh[i].skill))
         throw new Error('Unmatched trials on ' + level.name);
     }
     const hp = world.bricks.reduce((sum, b) => sum + (b.alive && b.kind !== BrickKind.Steel ? b.hp : 0), 0);
     const { clears, time } = summary(fresh);
-    const comparisons = Object.fromEntries(conditions.map((key) => [key, bySkill(batches[key][stage])]));
+    const comparisons = Object.fromEntries(conditions.map((key) => [key, bySkill(batches[key][at])]));
     return {
       hp,
       speed: world.ballSpeed,
@@ -90,25 +140,17 @@ export function score({ file, rounds, batches }: Experiment) {
       // Signed change in failure rate. A helpful deflection can reduce difficulty.
       hazard: (comparisons.noWisps.all.clears - clears) / n,
       comparisons,
+      outcomes: outcomes(fresh),
+      play: played(fresh),
     };
   });
-  const maxHP = Math.max(...rows.map((r) => r.hp));
-  const speeds = rows.map((r) => r.speed);
-  const minSpeed = Math.min(...speeds);
-  const span = Math.max(...speeds) - minSpeed;
-  const raw = rows.map(
-    (r) =>
-      0.3 * r.failure +
-      0.25 * r.pressure +
-      (0.15 * r.hp) / maxHP +
-      (0.1 * (r.speed - minSpeed)) / span +
-      0.1 * r.hazard +
-      0.1 * r.blocked,
-  );
-  const low = Math.min(...raw),
-    spread = Math.max(...raw) - low;
+}
+
+export function score(experiment: Experiment) {
+  const rows = measure(experiment);
+  const rated = rate(rows);
   return rows.map((r, i) => ({
-    score: +(3 + (6 * (raw[i] - low)) / spread).toFixed(1),
+    score: rated[i].score,
     ...r.comparisons.fresh.all,
     comparisons: r.comparisons,
     blocked: +r.blocked.toFixed(3),

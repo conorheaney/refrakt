@@ -18,7 +18,8 @@ export async function publish(server, experiment) {
   const archivePath = 'editor/src/playtests.json';
   const pagePath = 'reviews/verdant-hollow-playtest.html';
   const archive = JSON.parse(await readFile(archivePath, 'utf8'));
-  const old = archive.find((test) => test.world === world.key);
+  let old = archive.find((test) => test.world === world.key);
+  if (!old) archive.push((old = { world: world.key }));
   old.settings = worldFingerprint(world);
   old.runs = runs;
   old.levels = cards.map(({ level, seconds }, i) => ({ layout: levelFingerprint(level, seconds), ...results[i] }));

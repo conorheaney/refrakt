@@ -130,6 +130,13 @@ export class EditorModel {
       seconds === defaultTimeLimit(this.selected, this.data.levels.length) ? level : { ...level, timeLimit: seconds };
   }
 
+  /** How many power-ups the selected level drops, spaced through it (undefined: at random). */
+  setDrops(drops: number | undefined): void {
+    this.snapshot();
+    const { powerUpDrops: _old, ...level } = this.level;
+    this.data.levels[this.selected] = drops === undefined ? level : { ...level, powerUpDrops: drops };
+  }
+
   setMusic(music: MusicTrackId): void {
     this.snapshot();
     this.data.world = { ...this.data.world, music };

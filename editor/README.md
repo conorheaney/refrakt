@@ -32,35 +32,72 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 ### Level
 
-**Layouts** opens the current world's formations side by side, including unsaved edits. Select a diagram to edit that level. Hover over it for a count of each brick type. **Test** plays that formation in the game and returns to the viewer when you close the playtest. Blank levels and levels containing only steel need a breakable brick first.
+**Layouts** in the design menu lays the current world's formations out side by side, including unsaved edits. Click a diagram to select that level; its details show in the panel. **Edit**, or a double-click, goes to its bricks. Hover over a diagram for a count of each brick type. **Test** plays that formation in the game and returns here when you close the playtest. Blank levels and levels containing only steel need a breakable brick first.
 
-**Show stats** displays breakable HP, starting ball speed and pickups. The mint line shows recorded difficulty, median time and timed clears. Changing the layout, timer or pickup count hides that level's recorded results. Changing the arena, tier, ambience or hazards hides them across the world.
+Each card shows breakable HP, starting ball speed and pickups, the simulated difficulty and clear rate in mint, and your own attempts in gold.
 
-Use **Manual run** in **Layouts** to play the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the cards. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button still plays one level without recording.
+### Difficulty
 
-With **Show stats** enabled, the gold **You** line shows a personal estimate, median time and clears. Hover for the last outcome, elapsed time, paddle returns and balls lost. The personal estimate uses just the two directly observed difficulty inputs. It scales the failure rate and median fraction of time used in a 30 to 25 ratio onto 3–9. Failed attempts count as the time limit. A single attempt is provisional. The browser keeps the latest 100 attempts per matching level and world settings.
+**Difficulty** in the design menu, also reached from the **Difficulty** line in the Level and Layouts panels. The board compares every level; the panel on the left holds the selected level's settings and results and the simulation. The selected level is the same one in every view.
 
-Use **Run simulation** for the whole draft. Choose **Quick** for three seeds or **Full** for 41 per skill, condition and level. **Load timing profile** accepts the local `.tmp/intermediate.json` from calibration. The default uses standard timing. The skill and condition filters change time and clears. The mint score uses all three skills under **Fresh** conditions and the hazard comparison where applicable. Difficulty is relative to the world, so even one edited level requires rescoring the whole set.
+- **The chart** has one point a level: the difficulty score, each player's clear rate, or the share of the clock the median attempt uses. The dashed line is an even climb from 3 to 9. Hover for values, click to select a level.
+- **The table** lists the same results, with the beginner, intermediate and expert clear rates as dots along one track, and what stands out: dips, jumps, levels where most beginners stop, and levels where experts do worse than beginners.
+- **The panel on the right** explains the selected level: the parts of its score, each player's clear rate with the range it most likely lies in, what reaction time, lapses, tiredness and the hazard cost in clears, how attempts fail, and your last attempts.
+- **Players** picks the simulated players' state for clear rates and times. The score always uses **Fresh**, and the hazard comparison where there is a hazard.
 
-Closing Layouts cancels an active simulation. Only the latest completed simulation per world is displayed, and only on a matching draft. **Reset results** restores the published simulation where available and keeps the history. Neither type of run saves the world or publishes ratings.
+Scores are relative to the world: its easiest level is 3 and its hardest 9. Changing one level can therefore move the others' scores, so judge an edit by its clear rate and median time.
+
+**Tuning a level**
+
+1. Change its **Time goal** or **Pickups** in the panel, or its bricks with **Edit layout**. These are ordinary edits: undo covers them and nothing is saved until you save the world. As you type a shorter time goal, the panel estimates the clear rate from when the simulated attempts cleared. A longer one needs a new simulation.
+2. The level's results stay, marked as edited. **Update level** simulates only the levels changed since the last run and rates the world again; the result is the same as running every level (**Run all**). Changing the arena, tier, ambience, hazard, seeds or timing needs every level.
+3. **Compare with** shows the changes from the baseline or the shipped report. It picks the last different version by itself. A change that could be chance is grey, and the panel says so.
+
+#### Why a level is hard
+
+The simulation also follows how its Fresh attempts are played. These need one run in the editor: shipped reports and older results lack them.
+
+- **Wasted**: the share of serves and returns that came back, or were lost, without hitting a breakable brick.
+- **Gap**: the longest spell without hitting one, in the median attempt.
+- **Lives**: lives lost to a dropped ball, in an average attempt.
+- **Low rebounds** (in the panel): a falling ball turned back up by a wall below the halfway height between the paddle and the lowest brick, so the player never got to play it.
+
+**Where the time goes** splits the average attempt's clock, counting each second once: hitting bricks, wasted shots, low rebounds, the last 3 bricks and the magnet holding the ball. With several balls in play, the time counts as hitting bricks. The clock stops between losing a ball and the next serve, so a lost life costs no time of its own.
+
+**Main cause** is whichever goes furthest past what would be a lot of it: one life lost an attempt (**Danger**), 10% of the time on **Wasted shots** or **Low rebounds**, or 20% on the last 3 bricks (**Slow finish**). If none does, it says **Brick count**. These limits are judgements, set from two worlds, and do not affect the score.
+
+**You and the simulation** compares your recorded attempts (the latest 20) with the simulated player nearest to you in time, lives lost and wasted shots, and splits the difference in time the same way. It needs recordings, which **Manual run** makes. Your lives carry over between levels in a manual run and your power-ups may differ from the simulation's Barrier, Extra Life and Magnet, so treat small differences as noise.
+
+**Quick** runs three seeds per skill, condition and level, enough for the rough shape only. **Full** runs 100, and a Full run of every level is the world's **baseline**. **Load profile…** under **Timing** accepts the local `.tmp/intermediate.json` from calibration. A simulation carries on while you use other views, and measures the world as it was when it started; opening another world cancels it. Each world keeps one baseline, which the next **Run baseline** overwrites, and the latest other run since: a Quick one, or **Update level** after an edit. **Compare with** shows the latest against the baseline. **Back to baseline** drops the latest run; **Reset** then clears the baseline too. Overwritten and cleared runs are gone from the file. Simulations never save the world or publish ratings.
+
+**Manual run** plays the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the editor. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button plays one level without recording.
+
+The gold **You** score is a personal estimate from the two difficulty inputs seen directly. It scales the failure rate and median fraction of time used in a 30 to 25 ratio onto 3–9. Failed attempts count as the time limit. A single attempt is provisional. It uses the latest 100 attempts on the matching level and world settings.
 
 ### Replays
 
-Open **Layouts → Replays**, choose a level and an attempt, then press **Watch**. **Pause**, **Restart** and the speed selector control playback. Closing the viewer returns to the layout cards.
+**Replays** in the design menu, also reached from **Replays**, **Watch failures** and **Watch** in the Difficulty panel. The panel lists the attempts at the selected level: choose whose to see and the simulated player's state, and narrow the list with **Failed** and **Cleared**. Click an attempt to play it on the board. Going to another view stops it; coming back, **Play** carries on from there.
 
-For a simulated attempt, choose the skill and condition. Each seed shows **Failed** or **Cleared**. Check **Failed only** to narrow the list. The count shows failures out of all seeds for this selection. The viewer preselects the first failure if there is one. Seed numbers always refer to the unfiltered list.
+The timeline under the game shows the bricks left over the attempt, pickups (gold), lost lives (red) and the longest spell without hitting a brick (shaded, from 5 seconds). The two strips below mark low rebounds and wasted shots; their names light up while one is happening. Click or drag on it to jump. **Next moment** goes to just before the next lost life, low rebound, that spell or the end. Above it are the attempt's totals, including how long the last three bricks took.
 
-The viewer runs the selected level, skill and condition in a browser worker. It labels each seed from the same recording that **Watch** plays. It uses the current simulation result's seed count and timing profile when available, otherwise the standard 41 seeds. The browser and the command-line simulator can produce different outcomes with the same seed. The filter counts browser outcomes and leaves saved reports unchanged.
+| Key | |
+|---|---|
+| Space | Play or pause |
+| ← → | Back or forward 5 seconds |
+| N, P | Next or previous attempt |
+| M | Next moment |
 
-New **Manual run** attempts save the starting state, random streams, loadout and changes to the paddle and launch inputs. At 120 physics steps per second these reproduce the ball motion, brick events and hazards. Choose a dated entry under **You** for a matching formation. Each recording ends at the original deadline, a clear or game over. Abandoned levels, old summaries, ordinary gameplay and one-level **Test** sessions have no recording.
+Simulated attempts are played out in a browser worker when you choose them, so each label comes from the recording you watch. They use the last simulation's seed count and timing profile, otherwise 100 seeds. The browser and the command-line simulator can produce different outcomes with the same seed, so counts can differ from the shipped report's.
+
+**Manual run** attempts save the starting state, random streams, loadout and changes to the paddle and launch inputs. At 120 physics steps per second these reproduce the ball motion, brick events and hazards. Each recording ends at the original deadline, a clear or game over. Abandoned levels, old summaries, ordinary gameplay and one-level **Test** sessions have no recording.
 
 Replay uses a separate silent game view. It skips menus, pauses and presentation slow motion. It never writes scores or counts another attempt. The recordings rely on matching game physics and world settings. Back up the world and the entire `stats` folder together. **Download stats** includes references to manual recordings. The recording files themselves live in `stats/replays/`.
 
 ### Playtest files
 
-The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps history beyond the 100 attempts used to calculate the personal estimate.
+The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps attempts beyond the 100 used to calculate the personal estimate, but only each world's current simulations.
 
-Opening the editor imports available browser records automatically. For results held on another browser, port or hostname, open the updated editor there once. Previously saved attempts lack timestamps. Layouts shows the file status, and **Download stats** exports the current archive to a separate JSON file. If disk access fails, the editor keeps a browser cache and you can download the records currently available.
+Opening the editor imports available browser records automatically. For results held on another browser, port or hostname, open the updated editor there once. Previously saved attempts lack timestamps. The Difficulty view shows the file status, and **Download stats** exports the current archive to a separate JSON file. If disk access fails, the editor keeps a browser cache and you can download the records currently available.
 
 See the [simulation method](../tools/difficulty/README.md) for the controls, scoring and how to repeat the measurement. Outer Space retains its earlier 41-run assessment with the original scoring method.
 

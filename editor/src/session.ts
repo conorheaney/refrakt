@@ -1,6 +1,14 @@
-/** What is being designed (the design menu): the level's bricks, the play areas, the ambience, the hazard or the lighting. */
-export type Intent = 'level' | 'arena' | 'ambience' | 'hazard' | 'lighting';
-export const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard', 'lighting'];
+/** The views with a board, which covers the scene; the panel beside it shows the selected level. */
+export const OVERVIEWS = ['layouts', 'difficulty', 'replays'] as const;
+export type Overview = (typeof OVERVIEWS)[number];
+/**
+ * What is being worked on (the design menu): the level's bricks, the play areas, the ambience, the hazard or the
+ * lighting; or how the levels play: all of them side by side, by their layouts or their difficulty, or the attempts
+ * at one.
+ */
+export type Intent = 'level' | 'arena' | 'ambience' | 'hazard' | 'lighting' | Overview;
+export const INTENTS: readonly Intent[] = ['level', 'arena', 'ambience', 'hazard', 'lighting', ...OVERVIEWS];
+export const isOverview = (intent: Intent): intent is Overview => (OVERVIEWS as readonly Intent[]).includes(intent);
 
 /**
  * What was being worked on when the editor was last open (this browser): the world (by its file), the level, the

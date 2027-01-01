@@ -46,7 +46,7 @@ The fatigue factor is minutes of prior and current play divided by 20, capped at
 
 ## Reading the results
 
-The two selectors change the median and timed clears. The overall score always uses all three Fresh profiles equally, with the no-wisp comparison for hazard impact. Failures count as the full time limit in medians. When fewer than half the attempts clear, the median reaches the time limit. Use clear rates to distinguish those levels.
+The editor's **Players** selector changes the median and timed clears. The overall score always uses all three Fresh profiles equally, with the no-wisp comparison for hazard impact. Failures count as the full time limit in medians. When fewer than half the attempts clear, the median reaches the time limit. Use clear rates to distinguish those levels.
 
 | Weight | Input |
 |---:|---|
@@ -60,6 +60,10 @@ The two selectors change the median and timed clears. The overall score always u
 The obstruction check sweeps a ball from 17 positions across the paddle lane towards each breakable brick centre, within the paddle's launch angle. Steel blocks shots. Phase bricks are treated as solid for this check only. The game simulation handles real phase timing and indirect shots.
 
 The lowest and highest weighted totals map to 3 and 9 within Verdant Hollow. Intermediate scores can tie or fall. The world rating is the mean of the 15 scores. This scale is relative to the measured formations. Outer Space still uses its earlier rubric.
+
+## How attempts are played
+
+[play.ts](play.ts) follows each Fresh attempt and the editor's recordings alike: shots and wasted shots, low rebounds, the longest gap, lives lost, and the clock split into what it was spent on. It only observes, so results with and without it are the same, and nothing in it feeds the score. The [editor guide](../../editor/README.md) defines each figure.
 
 ## Interpreting the model
 

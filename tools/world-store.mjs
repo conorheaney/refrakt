@@ -9,6 +9,27 @@ function fail(message, status = 400) {
 }
 
 /**
+ * Drops the simulations that a later one replaced. A world keeps one in each slot: its baseline, and the latest run
+ * made since. A reset empties its slot, or both without one, and stays so that a browser's older copy cannot bring the
+ * simulation back. The editor reads its own records by the same rules (PlaytestStats.simulations).
+ */
+function currentSimulations(records) {
+  const newest = new Map();
+  const time = (record) => record?.value.recordedAt ?? '';
+  const isSimulation = (record) => record.key.startsWith('refrakt.simulation.');
+  const place = ({ key, value }) => `${key} ${value.slot ?? (value.reset ? 'all' : 'latest')}`;
+  for (const record of records)
+    if (isSimulation(record) && time(record) >= time(newest.get(place(record)))) newest.set(place(record), record);
+  return records.filter((record) => {
+    if (!isSimulation(record)) return true;
+    if (newest.get(place(record)) !== record) return false;
+    const over = [`${record.key} all`, `${record.key} baseline`].map((at) => newest.get(at));
+    const replaced = (by) => by && by !== record && time(by) > time(record);
+    return !replaced(over[0]) && !(place(record).endsWith(' latest') && replaced(over[1]));
+  });
+}
+
+/**
  * One serialized store per server. Backups deliberately live outside public/. `place` says where saves go, for the
  * editor to show: { kind: 'project' } for the project's own public/worlds (npm run dev and preview), or
  * { kind: 'app' } for the desktop app's library in the player's profile. Its folder is this store's.
@@ -127,13 +148,16 @@ export function createWorldStore(root, validate, isComplete, place) {
         fail('Invalid manual attempt.');
     } else if (/^refrakt\.simulation\.[\w-]{1,100}$/.test(key)) {
       if (
-        value?.reset !== true &&
-        (typeof value?.key !== 'string' ||
-          typeof value.label !== 'string' ||
-          !Number.isInteger(value.runs) ||
-          !Array.isArray(value.rows) ||
-          !value.rows.length ||
-          !value.rows.every((r) => Number.isFinite(r?.score) && Number.isFinite(r.time) && Number.isInteger(r.clears)))
+        (value?.slot !== undefined && !['baseline', 'latest'].includes(value.slot)) ||
+        (value?.reset !== true &&
+          (typeof value?.key !== 'string' ||
+            typeof value.label !== 'string' ||
+            !Number.isInteger(value.runs) ||
+            !Array.isArray(value.rows) ||
+            !value.rows.length ||
+            !value.rows.every(
+              (r) => Number.isFinite(r?.score) && Number.isFinite(r.time) && Number.isInteger(r.clears),
+            )))
       )
         fail('Invalid simulation.');
     } else fail('Unknown statistics key.');
@@ -177,16 +201,17 @@ export function createWorldStore(root, validate, isComplete, place) {
         archive.records.forEach(validateRecord);
         if (incoming.length) {
           const seen = new Set(archive.records.map((r) => hash(JSON.stringify(r))));
-          const before = archive.records.length;
           for (const record of incoming) {
             const id = hash(JSON.stringify(record));
             if (seen.has(id)) continue;
             seen.add(id);
             archive.records.push(record);
           }
-          if (archive.records.length !== before) {
+          archive.records = currentSimulations(archive.records);
+          const text = JSON.stringify(archive, null, 2) + '\n';
+          if (text !== raw) {
             await mkdir(statsDir, { recursive: true });
-            await atomicWrite(statsFile, JSON.stringify(archive, null, 2) + '\n');
+            await atomicWrite(statsFile, text);
           }
         }
         return archive;

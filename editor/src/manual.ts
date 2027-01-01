@@ -2,7 +2,7 @@ import type { Attempt } from '../../src/app/recordAttempts';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { timeLimitOf } from '../../src/content/levels';
 import { levelFingerprint, worldFingerprint } from './layouts';
-import { el, input } from './dom';
+import { el } from './dom';
 import { attempts, saveStats } from './PlaytestStats';
 
 export function manualKey(file: AuthoredWorld, stage: number) {
@@ -26,30 +26,8 @@ export function manualStats(rows: Attempt[], limit: number) {
   return { time, clears, score };
 }
 
-export function displayManual(file: AuthoredWorld) {
-  el('layout-list')
-    .querySelectorAll<HTMLElement>('.manual-results')
-    .forEach((line, i) => {
-      const rows = attempts(manualKey(file, i));
-      if (!rows.length) return;
-      const { time, clears, score } = manualStats(rows, timeLimitOf(file.levels[i], i, file.levels.length));
-      line.textContent =
-        'You · ' + score.toFixed(1) + '/10 · ' + time.toFixed(1) + ' s · ' + clears + '/' + rows.length + ' clears';
-      const last = rows[rows.length - 1];
-      line.title =
-        'Personal estimate from failures and median clock use. Last attempt · ' +
-        last.outcome +
-        ' · ' +
-        last.seconds.toFixed(1) +
-        ' s · ' +
-        last.returns +
-        ' returns · ' +
-        last.losses +
-        ' balls lost';
-    });
-}
-
-export function collectManual(file: AuthoredWorld) {
+/** Saves the attempts made in the open manual run, and their recordings. `counted` is called after each, `failed` if its recording is lost. */
+export function collectManual(file: AuthoredWorld, counted: () => void, failed: (message: string) => void) {
   const frame = el<HTMLIFrameElement>('game-preview');
   const receive = (event: MessageEvent) => {
     if (
@@ -73,8 +51,7 @@ export function collectManual(file: AuthoredWorld) {
           if (!response.ok) throw Error('Replay save failed');
         })
         .catch(() => {
-          el('layout-error').textContent = 'Replay unavailable. The attempt was still counted.';
-          el('layout-error').hidden = false;
+          failed('This attempt could not be recorded for replay. It was still counted.');
         });
     }
     const level = file.levels[attempt.stage];
@@ -94,8 +71,7 @@ export function collectManual(file: AuthoredWorld) {
         score: +stats.score.toFixed(1),
       },
     });
-    input('layout-stats').checked = true;
-    displayManual(file);
+    counted();
   };
   window.addEventListener('message', receive);
   el('preview').addEventListener('close', () => window.removeEventListener('message', receive), { once: true });

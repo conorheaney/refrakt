@@ -1,258 +1,346 @@
 import { validateWorld, type AuthoredWorld } from '../../src/content/authoredWorlds';
-import { SIM } from '../../src/gameplay/config';
-import type { Playback } from '../../src/app/ReplayView';
+import type { Recording } from '../../src/gameplay/Replay';
+import { clock } from '../../src/app/clock';
+import type { Attempt } from '../../src/app/recordAttempts';
 import type { Condition, Skill } from '../../tools/difficulty/player';
-import { button, el, input } from './dom';
-import type { Request, ReplayReply, ReplaySeed } from './simulation.worker';
+import { outcomeName, shortDate } from './assessment';
+import { button, el, make } from './dom';
 import { manualKey } from './manual';
-import { attempts } from './PlaytestStats';
-import type { Results } from './SimulationRunner';
+import { attempts, latestSimulation } from './PlaytestStats';
+import { ReplayPlayer } from './ReplayPlayer';
+import { tailSeconds } from './runTrace';
+import { showReadout, type ReviewHost } from './DifficultyView';
+import { FULL_SEEDS, resultsKey, simulationKey } from './SimulationRunner';
+import type { Request, ReplayReply, ReplaySeed } from './simulation.worker';
 
-export function openReplays(file: AuthoredWorld, stage: number, results?: Results) {
-  const dialog = el<HTMLDialogElement>('replay-dialog');
-  const frame = el<HTMLIFrameElement>('replay-game');
-  const status = el('replay-status');
-  const progress = el<HTMLProgressElement>('replay-progress');
-  const select = (name: string) => el<HTMLSelectElement>('replay-' + name);
-  const level = select('level'),
-    source = select('source'),
-    condition = select('condition'),
-    seed = select('seed'),
-    speed = select('speed');
-  const watch = button('replay-start'),
-    pause = button('replay-pause'),
-    restart = button('replay-restart');
-  const rounds = results ? results.runs / 3 : 41;
-  const failed = input('replay-failed');
-  const filter = el('replay-filter');
-  const count = el('replay-count');
-  const checked = new Map<string, ReplaySeed[]>();
-  let trials: ReplaySeed[] = [];
+/** What to show. */
+export interface Watch {
+  skill?: Skill;
+  condition?: Condition;
+  /** List only failures, and play the first. */
+  failed?: boolean;
+  /** One of your own recordings, to play at once. */
+  recording?: string;
+}
+interface Item {
+  name: string;
+  outcome: Attempt['outcome'];
+  seconds: number;
+  detail: string;
+  /** A simulated attempt, or the id of a recording of yours (undefined: it was not recorded). */
+  seed?: ReplaySeed;
+  recording?: string;
+}
+type Show = 'all' | 'failed' | 'cleared';
+
+const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+/** Names the hazard in a list of players' states, and offers playing without it only where there is one. */
+export function hazardOption(states: HTMLSelectElement, file: AuthoredWorld): void {
+  const option = states.querySelector<HTMLOptionElement>('[value=noWisps]')!;
+  option.hidden = option.disabled = !file.hazard;
+  option.textContent = file.hazard === 'wisps' ? 'Fresh, no wisps' : 'Fresh, no hazard';
+  if (!file.hazard && states.value === 'noWisps') states.value = 'fresh';
+}
+
+/**
+ * Replays in the design menu: the attempts at the selected level in the panel, and the chosen one on the board. The
+ * attempts listed and the one playing are kept until the level is edited or another is selected.
+ */
+export function replaysView(host: ReviewHost) {
+  const source = el<HTMLSelectElement>('replay-source');
+  const condition = el<HTMLSelectElement>('replay-condition');
+  const list = el('replay-list');
+  const summary = el('replay-summary');
+  const filters = el('replay-filter').querySelectorAll('button');
+  const player = new ReplayPlayer();
+  const checked = new Map<string, Item[]>();
+  /** The world and level whose attempts are listed, and what they were listed for. */
+  let file = host.world();
+  let at = 0;
+  let listedFor: string | undefined;
+  let items: Item[] = [];
+  let current = -1;
+  let show: Show = 'all';
   let scan: Worker | undefined;
-  failed.checked = false;
-  const message = (payload: object) =>
-    frame.contentWindow?.postMessage({ type: 'replay', ...payload }, location.origin);
-  let playing = true;
-  let generation = 0;
-  let playback: Playback | undefined;
-  function reset() {
-    generation++;
-    playback = undefined;
-    frame.src = 'about:blank';
-    pause.disabled = restart.disabled = true;
-    playing = true;
-    pause.textContent = 'Pause';
-    progress.value = 0;
-    status.textContent = 'Choose an attempt and press Watch';
-  }
-  level.replaceChildren(...file.levels.map((l, i) => new Option(i + 1 + ' · ' + l.name, String(i))));
-  level.value = String(stage);
-  condition.replaceChildren(
-    ...Array.from(selectOptions())
-      .filter((o) => file.hazard || o.value !== 'noWisps')
-      .map((o) => new Option(o.text, o.value)),
-  );
-  function selectOptions() {
-    return el<HTMLSelectElement>('simulation-condition').options;
-  }
-  condition.value = el<HTMLSelectElement>('simulation-condition').value;
-  function showSeed() {
-    reset();
-    seed.dataset.failed = String(!seed.disabled && !trials[Number(seed.value)].cleared);
-    watch.disabled = seed.disabled;
-    status.textContent = seed.disabled
-      ? 'All seeds cleared. Uncheck Failed only to watch a clear.'
-      : 'Browser replay · ' + (results?.label ?? 'Standard timing') + ' · ' + seed.selectedOptions[0].text;
-  }
-  function listSeeds() {
-    const previous = seed.value;
-    const options = [];
-    const failures: number[] = [];
-    for (let i = 1; i <= rounds; i++) {
-      const missed = !trials[i - 1].cleared;
-      if (missed) failures.push(i);
-      if (failed.checked && !missed) continue;
-      const label = missed ? ' · Failed' : ' · Cleared';
-      options.push(new Option('Seed ' + i + label, String(i - 1)));
-    }
-    seed.replaceChildren(...options);
-    seed.disabled = !options.length;
-    if (!options.length) seed.add(new Option('No failures', ''));
-    else if (options.some((o) => o.value === previous)) seed.value = previous;
-    else if (failures.length) seed.value = String(failures[0] - 1);
-    failed.disabled = false;
-    count.textContent = '(' + failures.length + '/' + rounds + ')';
-    showSeed();
-  }
-  function choose() {
-    reset();
+  let choice = 0;
+  /** Play the first attempt listed, or this recording, as soon as it is known. */
+  let playFirst = false;
+  let recording: string | undefined;
+
+  /** The world as these attempts are played: without its hazard for the no-hazard players. */
+  const played = (): AuthoredWorld =>
+    isManual() || condition.value !== 'noWisps'
+      ? file
+      : { ...file, hazard: undefined, hazards: undefined, hazardCues: undefined };
+  const isManual = () => source.value === 'manual';
+  const shown = (item: Item) => show === 'all' || (item.outcome === 'clear') === (show === 'cleared');
+
+  function stopScan(): void {
     scan?.terminate();
     scan = undefined;
-    const manual = source.value.startsWith('manual:');
-    seed.hidden = condition.hidden = filter.hidden = manual;
-    watch.disabled = !manual && !file.levels[+level.value].rows.some((row) => /[^.S]/.test(row));
-    if (manual) return;
-    seed.replaceChildren();
-    count.textContent = '';
-    seed.disabled = failed.disabled = true;
-    if (watch.disabled) {
-      status.textContent = 'Add breakable bricks first';
+  }
+
+  function drawList(): void {
+    const focused = list.contains(document.activeElement);
+    list.replaceChildren(
+      ...items.flatMap((item, i) => {
+        if (!shown(item)) return [];
+        const open = make(
+          'button',
+          '',
+          make('span', '', item.name),
+          make('span', item.outcome === 'clear' ? 'outcome clear' : 'outcome', outcomeName(item.outcome)),
+          make('small', '', item.detail),
+          make('small', '', clock(item.seconds)),
+        );
+        open.disabled = !item.seed && !item.recording;
+        if (open.disabled) open.title = 'This attempt was made before recordings were kept';
+        if (i === current) open.setAttribute('aria-current', 'true');
+        open.addEventListener('click', () => void pick(i, true));
+        return [open];
+      }),
+    );
+    const now = list.querySelector<HTMLElement>('[aria-current]');
+    now?.scrollIntoView({ block: 'nearest' });
+    if (focused) now?.focus();
+    const watchable = items.filter((item) => shown(item) && (item.seed || item.recording)).length;
+    button('replay-prev').disabled = button('replay-next').disabled = watchable < 2;
+  }
+
+  function summarise(): void {
+    const failures = items.filter((item) => item.outcome !== 'clear').length;
+    const counts = { all: items.length, failed: failures, cleared: items.length - failures };
+    filters.forEach((b) => {
+      const key = b.dataset.show as Show;
+      b.textContent = `${key[0].toUpperCase() + key.slice(1)} ${counts[key]}`;
+      b.setAttribute('aria-pressed', String(key === show));
+    });
+    if (!items.length) {
+      summary.textContent = isManual()
+        ? 'No attempts on this version of the level. Manual run, in Difficulty, records them.'
+        : '';
       return;
     }
-    const stage = Number(level.value),
-      skill = source.value as Skill,
-      control = condition.value as Condition;
-    const key = [stage, skill, control].join('/');
-    trials = checked.get(key) ?? [];
-    if (trials.length) {
-      listSeeds();
-      return;
-    }
-    // Generate once for this selection. Watch uses the resulting input stream directly.
-    watch.disabled = true;
-    seed.add(new Option('Checking seeds…', ''));
-    status.textContent = 'Checking ' + rounds + ' seeds for this level…';
-    const worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
-    scan = worker;
-    const finish = (error?: string) => {
-      if (worker !== scan) return;
-      worker.terminate();
-      scan = undefined;
-      if (error) {
-        seed.replaceChildren(new Option('Unavailable', ''));
-        status.textContent = error;
+    const tails = items.flatMap((item) => (item.seed ? (tailSeconds(item.seed.trace) ?? []) : []));
+    summary.textContent =
+      (failures ? `${failures} of ${items.length} failed.` : `All ${items.length} cleared.`) +
+      (tails.length ? ` The last 3 bricks typically take ${middle(tails).toFixed(1)} s.` : '');
+    if (items.length && !items.some(shown)) summary.textContent += ` None ${show}.`;
+  }
+
+  function listed(): void {
+    summarise();
+    // Open on a failure: that is what there is to learn from.
+    const usable = items
+      .map((item, i) => (shown(item) && (item.seed || item.recording) ? i : -1))
+      .filter((i) => i >= 0);
+    const wanted = items.findIndex((item) => item.recording && item.recording === recording);
+    const first = wanted >= 0 ? wanted : (usable.find((i) => items[i].outcome !== 'clear') ?? usable[0] ?? -1);
+    const play = wanted >= 0 || playFirst;
+    recording = undefined;
+    playFirst = false;
+    if (first < 0) {
+      current = -1;
+      player.clear(items.length ? 'No attempt here to watch' : 'No attempts yet');
+      drawList();
+    } else void pick(first, play);
+  }
+
+  async function pick(i: number, play: boolean): Promise<void> {
+    const item = items[i];
+    const request = ++choice;
+    current = i;
+    drawList();
+    try {
+      const draft = validateWorld(played());
+      const world = resultsKey(draft) + (draft.backgroundImage ?? '');
+      if (item.seed) {
+        player.show(draft, world, item.seed.tape, item.seed.trace, play);
         return;
       }
-      // Keep at most two selections in memory, even when browsing an entire world.
-      if (checked.size >= 2) checked.delete(checked.keys().next().value!);
-      checked.set(key, trials);
-      listSeeds();
-    };
-    worker.onerror = () => finish('Could not generate replays. Reopen Replays to retry.');
-    worker.onmessage = ({ data }: MessageEvent<ReplayReply>) => {
-      if (worker !== scan) return;
-      if ('error' in data) return finish(data.error);
-      trials.push(data);
-      status.textContent = 'Checking browser replays · ' + trials.length + '/' + rounds;
-      if (trials.length === rounds) finish();
-    };
-    worker.postMessage({
-      file: {
-        ...file,
-        backgroundImage: undefined,
-        ...(control === 'noWisps' ? { hazard: undefined, hazards: undefined, hazardCues: undefined } : {}),
-      },
-      condition: control,
-      rounds,
-      timing: results?.timing,
-      selection: { stage, skill },
-    } satisfies Request);
-  }
-  function sources() {
-    const current = source.value;
-    const recordings = attempts(manualKey(file, +level.value))
-      .filter((a) => a.replayId)
-      .reverse();
-    source.replaceChildren(
-      ...recordings.map(
-        (a) =>
-          new Option(
-            'You · ' + a.outcome + ' · ' + a.seconds.toFixed(1) + 's · ' + new Date(a.recordedAt!).toLocaleString(),
-            'manual:' + a.replayId,
-          ),
-      ),
-      new Option('Sim · Beginner', 'beginner'),
-      new Option('Sim · Intermediate', 'intermediate'),
-      new Option('Sim · Expert', 'expert'),
-    );
-    const skill = el<HTMLSelectElement>('simulation-skill').value;
-    if (current && !current.startsWith('manual:')) source.value = current;
-    else if (!recordings.length) source.value = skill === 'all' ? 'intermediate' : skill;
-    choose();
-  }
-  level.onchange = sources;
-  source.onchange = condition.onchange = choose;
-  seed.onchange = showSeed;
-  failed.onchange = listSeeds;
-  const receive = (event: MessageEvent) => {
-    if (
-      event.origin !== location.origin ||
-      event.source !== frame.contentWindow ||
-      event.data?.type !== 'replay' ||
-      !playback
-    )
-      return;
-    const data = event.data;
-    if (data.ready) {
-      message({ playback, speed: Number(speed.value) });
-      return;
-    }
-    if (data.error) {
-      status.textContent = data.error;
-      return;
-    }
-    progress.max = data.total;
-    progress.value = data.tick;
-    restart.disabled = false;
-    pause.disabled = data.done;
-    status.textContent =
-      (data.done ? data.outcome + ' · ' : '') +
-      (data.tick * SIM.step).toFixed(1) +
-      ' / ' +
-      (data.total * SIM.step).toFixed(1) +
-      ' s';
-  };
-  window.addEventListener('message', receive);
-  async function load() {
-    reset();
-    const current = generation;
-    status.textContent = 'Loading replay…';
-    try {
-      const draft = validateWorld(file);
-      const idx = +level.value;
-      if (source.value.startsWith('manual:')) {
-        const response = await fetch('/__playtest-replay?id=' + encodeURIComponent(source.value.slice(7)));
-        if (!response.ok) throw Error('Recording unavailable');
-        const tape = await response.json();
-        if (current !== generation) return;
-        if (tape.stage !== idx) throw Error('Recording does not match the level');
-        playback = { file: draft, tape };
-      } else {
-        const control = condition.value as Condition;
-        if (control === 'noWisps') {
-          delete draft.hazard;
-          delete draft.hazards;
-          delete draft.hazardCues;
-        }
-        playback = { file: draft, tape: trials[+seed.value].tape };
-      }
-      frame.src = '../?editorReplay=1';
+      const response = await fetch('/__playtest-replay?id=' + encodeURIComponent(item.recording!));
+      if (request !== choice) return;
+      if (!response.ok) throw Error('Recording unavailable');
+      const tape = (await response.json()) as Recording;
+      if (request !== choice) return;
+      if (tape.stage !== at) throw Error('Recording does not match the level');
+      player.show(draft, world, tape, undefined, play);
+      // What happened in it takes a moment to work out: the timeline fills in when it is done.
+      stopScan();
+      scan = simulate({ file: { ...draft, backgroundImage: undefined }, tape }, (reply) => {
+        stopScan();
+        if (!('error' in reply)) player.explain(reply.tape, reply.trace);
+      });
     } catch (error) {
-      if (current === generation) status.textContent = String(error);
+      if (request === choice) player.clear(error instanceof Error ? error.message : String(error));
     }
   }
-  watch.onclick = () => void load();
-  pause.onclick = () => {
-    playing = !playing;
-    message({ playing });
-    pause.textContent = playing ? 'Pause' : 'Resume';
+  function step(by: number): void {
+    const usable = items.map((_, i) => i).filter((i) => shown(items[i]) && (items[i].seed || items[i].recording));
+    if (usable.length < 2) return;
+    const at = usable.indexOf(current);
+    void pick(usable[(at + by + usable.length) % usable.length], true);
+  }
+
+  function simulate(request: Request, receive: (reply: ReplayReply) => void): Worker {
+    const worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
+    worker.onerror = () => {
+      if (worker === scan) receive({ error: 'Could not generate replays. Choose the level again to retry.' });
+    };
+    worker.onmessage = ({ data }: MessageEvent<ReplayReply>) => {
+      if (worker === scan) receive(data);
+    };
+    worker.postMessage(request);
+    return worker;
+  }
+
+  /** What the list depends on: the level and world settings as they are now, and your attempts at them if it shows those. */
+  function wanted(): string {
+    const key = manualKey(host.world(), host.selected());
+    const yours = isManual() ? attempts(key) : [];
+    return [key, source.value, condition.value, yours.length, yours.at(-1)?.recordedAt].join('/');
+  }
+
+  /** Lists the attempts at the selected level by the chosen player. Simulated ones are played out here first. */
+  function choose(): void {
+    choice++;
+    stopScan();
+    items = [];
+    current = -1;
+    file = host.world();
+    at = host.selected();
+    listedFor = wanted();
+    el('replay-state').hidden = isManual();
+    if (isManual()) {
+      items = attempts(manualKey(file, at))
+        .reverse()
+        .map((a, i, all) => ({
+          name: a.recordedAt ? shortDate(a.recordedAt) : `Attempt ${all.length - i}`,
+          outcome: a.outcome,
+          seconds: a.seconds,
+          detail: `${a.returns} returns`,
+          recording: a.replayId,
+        }));
+      listed();
+      return;
+    }
+    const waiting = (text: string): void => {
+      summarise();
+      drawList();
+      summary.textContent = text;
+    };
+    if (!file.levels[at].rows.some((row) => /[^.S]/.test(row))) {
+      player.clear('');
+      waiting('Add breakable bricks first.');
+      return;
+    }
+    const skill = source.value as Skill;
+    const control = condition.value as Condition;
+    const results = latestSimulation(simulationKey(file));
+    const rounds = results ? results.runs / 3 : FULL_SEEDS;
+    const key = [listedFor, rounds, JSON.stringify(results?.timing)].join('/');
+    const known = checked.get(key);
+    if (known) {
+      items = known;
+      listed();
+      return;
+    }
+    player.clear('Simulating this level…');
+    waiting(`Playing ${rounds} attempts…`);
+    const found: Item[] = [];
+    scan = simulate(
+      {
+        file: { ...played(), backgroundImage: undefined },
+        condition: control,
+        rounds,
+        timing: results?.timing,
+        selection: { stage: at, skill },
+      },
+      (reply) => {
+        if ('error' in reply) {
+          stopScan();
+          waiting(reply.error);
+          return;
+        }
+        const { outcome, seconds, left } = reply.trace;
+        found.push({
+          name: `Seed ${found.length + 1}`,
+          outcome,
+          seconds,
+          detail: outcome === 'clear' ? '' : `${left} left`,
+          seed: reply,
+        });
+        summary.textContent = `Playing attempts · ${found.length}/${rounds}`;
+        if (found.length < rounds) return;
+        stopScan();
+        // Keep at most two selections in memory, even when browsing an entire world.
+        if (checked.size >= 2) checked.delete(checked.keys().next().value!);
+        checked.set(key, found);
+        items = found;
+        listed();
+      },
+    );
+  }
+
+  source.onchange = condition.onchange = choose;
+  button('replay-prev').onclick = () => step(-1);
+  button('replay-next').onclick = () => step(1);
+  filters.forEach((b) => {
+    b.onclick = () => {
+      show = b.dataset.show as Show;
+      summarise();
+      drawList();
+    };
+  });
+  window.addEventListener('keydown', (event) => {
+    const target = event.target as HTMLElement;
+    if (el('replays-board').hidden || document.body.classList.contains('hud-hidden')) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+    const seeking = target.id === 'replay-seek';
+    if (target.matches('input,select') && !seeking) return;
+    // Space plays and pauses even on the list and the transport, as in any player; the editor's other buttons keep it.
+    const other = target.closest('button,a,summary') && !target.closest('#replay-list,#replays-board');
+    // The arrows move a focused seek bar, as they always do.
+    const act = {
+      ' ': other ? undefined : () => player.toggle(),
+      arrowleft: seeking ? undefined : () => button('replay-back').click(),
+      arrowright: seeking ? undefined : () => button('replay-forward').click(),
+      n: () => step(1),
+      p: () => step(-1),
+      m: () => player.nextMoment(),
+    }[event.key.toLowerCase()];
+    if (!act) return;
+    event.preventDefault();
+    act();
+  });
+
+  return {
+    /** After an edit, a manual attempt, or another level or world: lists the attempts again if they are others now. */
+    refresh(): void {
+      hazardOption(condition, host.world());
+      showReadout('replays-difficulty', host.world(), host.selected());
+      if (wanted() !== listedFor) choose();
+    },
+    /** Sets what to list when the view next shows. */
+    watch(watch: Watch): void {
+      if (watch.recording) source.value = 'manual';
+      else if (watch.skill) source.value = watch.skill;
+      if (watch.condition) condition.value = watch.condition;
+      show = watch.failed ? 'failed' : 'all';
+      playFirst = !!watch.failed;
+      recording = watch.recording;
+      listedFor = undefined;
+    },
+    /** While the game is tested or the panels are hidden. */
+    pause: () => player.pause(),
+    /** Another view was chosen: nothing plays or simulates unseen. */
+    leave(): void {
+      // A list still being worked out starts again on return.
+      if (scan) listedFor = undefined;
+      choice++;
+      stopScan();
+      player.rest();
+    },
   };
-  restart.onclick = () => {
-    playing = true;
-    pause.textContent = 'Pause';
-    pause.disabled = false;
-    message({ restart: true, playing });
-  };
-  speed.onchange = () => message({ speed: Number(speed.value) });
-  button('replay-close').onclick = () => dialog.close();
-  dialog.onclose = () => {
-    scan?.terminate();
-    scan = undefined;
-    trials = [];
-    checked.clear();
-    window.removeEventListener('message', receive);
-    reset();
-  };
-  sources();
-  dialog.showModal();
 }

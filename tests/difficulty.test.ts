@@ -62,6 +62,9 @@ it('pairs identical seeds, counts failures at the deadline, and preserves real d
       remaining: 0,
       pulls: 0,
       lapses: 0,
+      losses: 0,
+      out: false,
+      play: undefined,
     })),
   );
   const fresh = structuredClone(batch);
@@ -87,7 +90,7 @@ it('replays the same trial deterministically with and without wisps', () => {
   data.levels = data.levels.map((l) => ({ ...l, timeLimit: 30 }));
   // The first seed stays attentive for the entire 30-second sample. The second includes lapses.
   const fresh = simulate(data, 'fresh', 2, [0, 14]);
-  const [selected] = simulate(data, 'fresh', 2, [14], undefined, undefined, ['intermediate']);
+  const [selected] = simulate(data, 'fresh', 2, [14], undefined, ['intermediate']);
   expect(selected).toEqual(fresh[1].filter((r) => r.skill === 'intermediate'));
   expect(failedSeeds([true, false, true, false].map((clear) => ({ ...selected[0], clear })))).toEqual([2, 4]);
   expect(simulate(data, 'fresh', 2, [0, 14])).toEqual(fresh);

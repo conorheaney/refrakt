@@ -147,6 +147,36 @@ void test('statistics merge across restarts without duplicating migration or rep
   assert.equal(await readFile(filename, 'utf8'), 'broken');
 });
 
+void test('a world keeps one baseline and the latest run since, whatever order they arrive in', async () => {
+  const key = 'refrakt.simulation.verdant-hollow';
+  const at = (minute) => ({ recordedAt: `2027-01-01T10:0${minute}:00.000Z` });
+  const run = (minute, slot) => ({
+    key,
+    value: { key: 'k', label: 'r' + minute, runs: 9, rows: [{ score: 3, time: 20, clears: 7 }], slot, ...at(minute) },
+  });
+  const reset = (minute, slot) => ({ key, value: { reset: true, slot, ...at(minute) } });
+  const attempt = {
+    key: 'refrakt.manual.verdant-hollow.abc.0.def',
+    value: { stage: 0, seconds: 40, outcome: 'clear', returns: 5, losses: 1 },
+  };
+  const { store } = await setup();
+  const kept = async (...records) => (await store.stats(JSON.parse(JSON.stringify(records)))).records;
+  const json = (...records) => JSON.parse(JSON.stringify(records));
+  const [first, update, later, second] = [run(1, 'baseline'), run(2, 'latest'), run(3, 'latest'), run(4, 'baseline')];
+  assert.deepEqual(await kept(attempt, first, update), json(attempt, first, update));
+  assert.deepEqual(await kept(later), json(attempt, first, later));
+  // A new baseline replaces the old one, and the run that was compared with it.
+  assert.deepEqual(await kept(second), json(attempt, second));
+  // Another browser's older copies stay gone.
+  assert.deepEqual(await kept(first, later), json(attempt, second));
+  // Dropping the latest run leaves the baseline; a full reset leaves neither, but never the attempts.
+  const [dropped, cleared] = [reset(6, 'latest'), reset(7)];
+  assert.deepEqual(await kept(run(5, 'latest'), dropped), json(attempt, second, dropped));
+  assert.deepEqual(await kept(cleared, second), json(attempt, cleared));
+  assert.deepEqual(await kept(run(8, 'baseline')), json(attempt, cleared, run(8, 'baseline')));
+  await assert.rejects(store.stats([run(9, 'other')]), /Invalid simulation/);
+});
+
 void test('HTTP API persists real world data and refuses cross-origin saves; backups cannot be fetched', async () => {
   const { store, world } = await setup();
   const middleware = worldFileMiddleware(store);

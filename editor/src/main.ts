@@ -10,13 +10,15 @@ import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { fitBackground } from './backgroundImage';
 import { BrickGrid } from './BrickGrid';
-import { showLayouts } from './LayoutViewer';
+import { layoutsView } from './LayoutViewer';
+import { difficultyView, showReadout, type ReviewHost } from './DifficultyView';
+import { replaysView } from './Replays';
 import { collectManual } from './manual';
 import { startStats } from './PlaytestStats';
 import { download, el } from './dom';
 import { MusicPreview } from './MusicPreview';
 import { EditorModel, type HazardParts } from './EditorModel';
-import { INTENTS, readSession, writeSession, type Intent } from './session';
+import { INTENTS, isOverview, OVERVIEWS, readSession, writeSession, type Intent } from './session';
 import type { PolygonArea } from '../../src/gameplay/arena/playAreas';
 import { AreaEditor, type Mode } from './AreaEditor';
 import { SnakeEditor } from './SnakeEditor';
@@ -108,24 +110,29 @@ function snapshot(): void {
   model.snapshot();
   showChanged();
 }
-/** The level picker in the top bar: each level by number and name, marked if it still needs bricks. */
+/** The panels with a level picker: Level, Layouts, Difficulty and Replays. They all pick the one selected level. */
+const LEVEL_PICKERS = ['level', 'layouts', 'review', 'replays'] as const;
+/** The level pickers: each level by number and name, marked if it still needs bricks. */
 function refreshTabs(): void {
   const { data, selected } = model;
   const unfinished = unfinishedLevels(data);
-  const select = el<HTMLSelectElement>('level-select');
-  while (select.options.length > data.levels.length) select.remove(select.options.length - 1);
-  data.levels.forEach((level, i) => {
-    const text = `${String(i + 1).padStart(2, '0')} · ${level.name}${unfinished.includes(i + 1) ? ' · needs bricks' : ''}`;
-    const option = select.options[i] ?? select.appendChild(new Option('', String(i)));
-    if (option.text !== text) option.text = text;
-  });
-  select.value = String(selected);
-  el<HTMLButtonElement>('level-prev').disabled = selected === 0;
-  el<HTMLButtonElement>('level-next').disabled = selected === data.levels.length - 1;
+  for (const picker of LEVEL_PICKERS) {
+    const select = el<HTMLSelectElement>(`${picker}-select`);
+    while (select.options.length > data.levels.length) select.remove(select.options.length - 1);
+    data.levels.forEach((level, i) => {
+      const text = `${String(i + 1).padStart(2, '0')} · ${level.name}${unfinished.includes(i + 1) ? ' · needs bricks' : ''}`;
+      const option = select.options[i] ?? select.appendChild(new Option('', String(i)));
+      if (option.text !== text) option.text = text;
+    });
+    select.value = String(selected);
+    el<HTMLButtonElement>(`${picker}-prev`).disabled = selected === 0;
+    el<HTMLButtonElement>(`${picker}-next`).disabled = selected === data.levels.length - 1;
+  }
   el('level-number').textContent = String(selected + 1).padStart(2, '0');
   el('level-state').textContent = unfinished.includes(selected + 1)
     ? 'Needs a breakable brick before it can be played.'
     : 'Ready to play.';
+  showReadout('level-difficulty', data, selected);
 }
 function selectLevel(index: number): void {
   model.selectLevel(index);
@@ -202,6 +209,7 @@ function render(): void {
   renderGrid();
   showChanged();
   refreshLayers();
+  refreshOverview();
   saveSession();
 }
 /** The grid of bricks and its palette. A stroke is one undo step, its cells painted after it. */
@@ -213,9 +221,12 @@ const bricks = new BrickGrid({
     renderGrid();
   },
 });
-el('level-select').addEventListener('change', () => selectLevel(Number(el<HTMLSelectElement>('level-select').value)));
-el('level-prev').addEventListener('click', () => selectLevel(model.selected - 1));
-el('level-next').addEventListener('click', () => selectLevel(model.selected + 1));
+for (const picker of LEVEL_PICKERS) {
+  const select = el<HTMLSelectElement>(`${picker}-select`);
+  select.addEventListener('change', () => selectLevel(Number(select.value)));
+  el(`${picker}-prev`).addEventListener('click', () => selectLevel(model.selected - 1));
+  el(`${picker}-next`).addEventListener('click', () => selectLevel(model.selected + 1));
+}
 el('world-name').addEventListener('change', () => {
   model.setWorldName(el<HTMLInputElement>('world-name').value);
   render();
@@ -418,18 +429,55 @@ el('import-file').addEventListener(
     }
   }),
 );
-const layoutButton = el<HTMLButtonElement>('layouts');
-layoutButton.disabled = true;
+/** The views with a board (Layouts, Difficulty, Replays), once the saved statistics have been read. */
+let overviews:
+  | {
+      layouts: ReturnType<typeof layoutsView>;
+      difficulty: ReturnType<typeof difficultyView>;
+      replays: ReturnType<typeof replaysView>;
+    }
+  | undefined;
+/** Redraws the one showing, if any is. */
+function refreshOverview(): void {
+  const intent = document.body.dataset.intent as Intent | undefined;
+  if (intent && isOverview(intent)) overviews?.[intent].refresh();
+}
 void startStats().then(() => {
-  layoutButton.disabled = false;
+  const host: ReviewHost = {
+    world: () => model.data,
+    selected: () => model.selected,
+    select: selectLevel,
+    edit: () => setIntent('level'),
+    test: testLevel,
+    setTime: (seconds) => {
+      model.setTimeLimit(seconds);
+      render();
+    },
+    setDrops: (drops) => {
+      model.setDrops(drops);
+      render();
+    },
+    watch: (watch) => {
+      overviews?.replays.watch(watch);
+      setIntent('replays');
+    },
+    measured: () => {
+      refreshTabs();
+      if (document.body.dataset.intent !== 'difficulty') refreshOverview();
+    },
+    status,
+  };
+  overviews = { layouts: layoutsView(host), difficulty: difficultyView(host), replays: replaysView(host) };
+  refreshTabs();
+  refreshOverview();
 });
-layoutButton.addEventListener('click', () => showLayouts(model.data, model.selected, selectLevel, testLevel));
+for (const id of ['level-difficulty', 'layouts-difficulty', 'replays-difficulty'])
+  el(id).addEventListener('click', () => setIntent('difficulty'));
 el('test').addEventListener('click', () => testLevel(model.selected));
 el('manual-run').addEventListener('click', () => testLevel(0, true));
 function testLevel(stage: number, manual = false): void {
   music.stop();
-  const errorMessage = el('layout-error');
-  errorMessage.hidden = true;
+  overviews?.replays.pause();
   try {
     const value = validateWorld(model.data);
     if (manual && playProblems(value)) throw new Error(playProblems(value));
@@ -444,7 +492,7 @@ function testLevel(stage: number, manual = false): void {
     frame.src = manual ? '../?editorPreview=1&manualRun&debug=0' : `../?editorPreview=1&stage=${stage}`;
     preview.showModal();
     if (manual) {
-      collectManual(model.data);
+      collectManual(model.data, refreshOverview, (message) => status(message, true));
       const screen = el('preview-screen');
       void screen.requestFullscreen?.().catch(() => {
         /* The dialog still fills the viewport. */
@@ -452,10 +500,7 @@ function testLevel(stage: number, manual = false): void {
       frame.focus();
     }
   } catch (error) {
-    if (el<HTMLDialogElement>('layout-dialog').open) {
-      errorMessage.textContent = error instanceof Error ? error.message : String(error);
-      errorMessage.hidden = false;
-    } else report(error);
+    report(error);
   }
 }
 function closePreview(): void {
@@ -482,6 +527,7 @@ function setHudHidden(hidden: boolean): void {
   document.body.classList.toggle('hud-hidden', hidden);
   el('show-hud').hidden = !hidden;
   el('hud-toggle').setAttribute('aria-pressed', String(hidden));
+  if (hidden) overviews?.replays.pause();
 }
 el('hud-toggle').addEventListener('click', () => setHudHidden(true));
 el('show-hud').addEventListener('click', () => setHudHidden(false));
@@ -528,17 +574,34 @@ areas.onModeChange = () => {
  * What is being designed (the menu between the world and the level): its panel shows on the left, and the scene
  * takes the pointer for its layer. Level paints the level's bricks; Arena shapes the ball and paddle areas (the
  * last one used); Ambience draws the ambience's lines; Hazard sets what sets off the world's hazard and places it;
- * Lighting places the world's lights and sets its mood, over the level's bricks as the game lights them.
+ * Lighting places the world's lights and sets its mood, over the level's bricks as the game lights them. Layouts and
+ * Difficulty lay every level out on a board over the scene, with the selected one in the panel; Replays plays the
+ * attempts at it there.
  */
 function setIntent(intent: Intent): void {
   el<HTMLSelectElement>('intent').value = intent;
   document.body.dataset.intent = intent;
-  if (scene && scene.showBricks !== (intent === 'lighting')) {
-    scene.showBricks = intent === 'lighting';
+  const overview = isOverview(intent);
+  if (intent !== 'replays') overviews?.replays.leave();
+  for (const view of OVERVIEWS) el(`${view}-tools`).hidden = el(`${view}-board`).hidden = view !== intent;
+  // Behind a board the scene shows the level as it plays, for when the panels are hidden (H).
+  const showBricks = overview || intent === 'lighting';
+  if (scene && scene.showBricks !== showBricks) {
+    scene.showBricks = showBricks;
     scene.sync(model.data, model.selected);
   }
-  const mode: Mode = intent === 'arena' ? arenaMode : intent === 'hazard' ? hazardLayer(model.data.hazard) : intent;
+  const mode: Mode = overview
+    ? 'overview'
+    : intent === 'arena'
+      ? arenaMode
+      : intent === 'hazard'
+        ? hazardLayer(model.data.hazard)
+        : intent;
   areas?.setMode(mode);
+  // What the panel says may have changed while another was showing.
+  refreshTabs();
+  refreshOverview();
+  if (overview) el(`${intent}-board`).querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
   saveSession();
 }
 el('intent').addEventListener('change', () => setIntent(el<HTMLSelectElement>('intent').value as Intent));

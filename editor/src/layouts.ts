@@ -1,3 +1,4 @@
+import type { Play } from '../../tools/difficulty/play';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import { parseLevel, timeLimitOf, type LevelDef } from '../../src/content/levels';
 import { DEFAULT_TIER, speedSteps } from '../../src/content/worlds';
@@ -11,10 +12,28 @@ interface Sample {
   failedSeeds?: number[];
 }
 
-interface Measurement extends Sample {
-  layout: string;
+/** A simulated level's results. Older ones lack some of it. */
+export interface Measurement extends Sample {
   score: number;
   comparisons?: Record<string, Record<string, Sample>>;
+  blocked?: number;
+  hazard?: number;
+  /** How the Fresh attempts ended (tools/difficulty/score.ts). */
+  outcomes?: { clock: number; lives: number; left: number; losses: number; times: number[] };
+  /** How the Fresh attempts were played, over all skills ('all') and by each (tools/difficulty/play.ts). */
+  play?: Record<string, Play>;
+}
+interface Archive {
+  world: string;
+  settings: string;
+  runs: number;
+  levels: (Measurement & { layout: string })[];
+}
+const archives: Archive[] = playtests;
+
+/** The shipped report on this world, whether or not the world has changed since. */
+export function archived(file: AuthoredWorld): Archive | undefined {
+  return archives.find((report) => report.world === file.key);
 }
 
 // The archived simulations in reviews/*-playtest.html belong to specific gameplay settings.
@@ -37,7 +56,7 @@ export function levelFingerprint(level: LevelDef, seconds: number) {
 export function layouts(data: AuthoredWorld) {
   const { world, levels } = data;
   const settings = worldFingerprint(data);
-  const review = playtests.find((test) => test.settings === settings);
+  const review = archives.find((test) => test.settings === settings);
   const seen = new Set<BrickKind>();
   return levels.map((level, index) => {
     const cells = parseLevel(level, index);
@@ -53,9 +72,10 @@ export function layouts(data: AuthoredWorld) {
     const seconds = timeLimitOf(level, index, levels.length);
     const speed = BALL.baseSpeed + speedSteps(index, world.tier) * BALL.speedPerLevel;
     const drops = level.powerUpDrops;
-    const result: Measurement | undefined = review?.levels[index];
+    const result = review?.levels[index];
     const layout = levelFingerprint(level, seconds);
     return {
+      stage: index,
       level,
       cells,
       counts,
@@ -68,3 +88,4 @@ export function layouts(data: AuthoredWorld) {
     };
   });
 }
+export type Layout = ReturnType<typeof layouts>[number];

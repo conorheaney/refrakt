@@ -3,6 +3,7 @@ import { Campaign } from '../../src/content/campaign';
 import { SIM } from '../../src/gameplay/config';
 import { PowerUpKind } from '../../src/gameplay/types';
 import { World } from '../../src/gameplay/World';
+import { watchPlay, type Play } from './play';
 import { Player, profiles, type Condition, type Skill, type Timing } from './player';
 
 export function trial(
@@ -12,6 +13,7 @@ export function trial(
   skill: Skill,
   index: number,
   personal?: Timing,
+  stepped?: () => void,
 ) {
   const seed = Math.imul(747796405, index + 1) >>> 0;
   const player = new Player(skill, condition, seed, skill === 'intermediate' ? personal : undefined);
@@ -20,6 +22,7 @@ export function trial(
   for (let tick = 0; world.timeLeft > 0 && world.phase !== 'cleared' && world.phase !== 'over'; tick++) {
     if (tick * SIM.step > world.timeLimit + 60) throw new Error('Simulation stalled');
     world.step(SIM.step, player.step(world, tick));
+    stepped?.();
   }
   return { seed, lapses: player.lapses };
 }
@@ -30,7 +33,6 @@ export function simulate(
   rounds: number,
   stages?: readonly number[],
   personal?: Timing,
-  onStage?: () => void,
   skills: readonly Skill[] = Object.keys(profiles) as Skill[],
 ) {
   const data = validateWorld(file);
@@ -44,10 +46,17 @@ export function simulate(
     const world = new World(campaign);
     let pulls = 0;
     world.events.on('wispPull', () => pulls++);
+    let losses = 0;
+    world.events.on('lifeLost', ({ cause }) => {
+      if (cause === 'ball') losses++;
+    });
+    // The other conditions only have their clears compared.
+    let watch: ReturnType<typeof watchPlay> | undefined;
+    if (condition === 'fresh') world.events.on('levelLoaded', () => (watch = watchPlay(world)));
     const runs = skills.flatMap((skill) =>
       Array.from({ length: rounds }, (_, i) => {
-        pulls = 0;
-        const { seed, lapses } = trial(world, stage, condition, skill, i, personal);
+        pulls = losses = 0;
+        const { seed, lapses } = trial(world, stage, condition, skill, i, personal, () => watch?.step());
         const clear = world.phase === 'cleared';
         return {
           skill,
@@ -57,10 +66,14 @@ export function simulate(
           remaining: world.bricksRemaining,
           lapses,
           pulls,
+          /** Lives lost to a dropped ball (not to the clock), and whether they ran out. */
+          losses,
+          out: world.phase === 'over' && world.timeLeft > 0,
+          /** How it was played; Fresh only. */
+          play: watch?.finish().play as Play | undefined,
         };
       }),
     );
-    onStage?.();
     return runs;
   });
 }
