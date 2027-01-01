@@ -3,7 +3,7 @@ import type { Point } from '../../src/gameplay/arena/playAreas';
 import { el } from './dom';
 
 /** What the palette paints, in order: the symbol in a level's rows (content/levels.ts) and its name. */
-const BRUSHES = [
+export const BRUSHES = [
   { symbol: '.', name: 'Eraser' },
   { symbol: '1', name: 'Glass' },
   { symbol: '2', name: 'Ceramic' },
@@ -42,6 +42,15 @@ const glassLook = (n: number) => ({
   brick: `linear-gradient(${shade(n, 0.38)}, ${hex(n)} 55%, ${shade(n, -0.18)})`,
   glow: `${hex(n)}55`,
 });
+
+/** Share the paint grid's colours and ceramic variants with the layout thumbnails. */
+export function styleBrick(cell: HTMLElement, symbol: string, row: number, col: number): void {
+  cell.dataset.symbol = symbol;
+  cell.classList.toggle('sandstone', symbol === '2' && isSandstone(col, row));
+  const look = isGlass(symbol) ? glassLook(glassColour(symbol, row).hex) : null;
+  cell.style.setProperty('--brick', look?.brick ?? '');
+  cell.style.setProperty('--glow', look?.glow ?? '');
+}
 
 /** Depth of the bricks' outer front edge (see createBrickGeometry): the outline the game camera shows. */
 const BRICK_FACE_Z = GRID.depth / 2 - 0.2;
@@ -95,14 +104,10 @@ export class BrickGrid {
       const row = Math.floor(i / GRID.cols);
       const col = i % GRID.cols;
       const symbol = rows[row]?.[col] ?? ERASER;
-      cell.dataset.symbol = symbol;
+      styleBrick(cell, symbol, row, col);
       cell.textContent = symbol === ERASER ? '' : symbol;
-      const sandstone = symbol === '2' && isSandstone(col, row);
-      cell.classList.toggle('sandstone', sandstone);
+      const sandstone = cell.classList.contains('sandstone');
       cell.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}: ${brickName(symbol, row, sandstone)}`);
-      const look = isGlass(symbol) ? glassLook(glassColour(symbol, row).hex) : null;
-      cell.style.setProperty('--brick', look?.brick ?? '');
-      cell.style.setProperty('--glow', look?.glow ?? '');
       if (symbol !== ERASER) count++;
     });
     el('count').textContent = `${count} bricks · ${GRID.cols} × ${GRID.rows}`;
