@@ -86,9 +86,9 @@ export class World implements WorldContext {
   /** The simulation's main random stream (launch angles, drops). */
   readonly rng = new Random(1);
   /** Hazards draw from their own stream, so adding enemies to a world never changes its power-up rolls. */
-  private readonly hazardRng = new Random(2);
+  protected readonly hazardRng = new Random(2);
   /** As does the ambience, so giving a world ambience never changes its hazards or power-ups. */
-  private readonly ambienceRng = new Random(3);
+  protected readonly ambienceRng = new Random(3);
 
   readonly ballPhysics = new BallPhysics(this);
   readonly brickField = new BrickField(this, GRID);

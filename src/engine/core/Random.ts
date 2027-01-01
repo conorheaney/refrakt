@@ -13,6 +13,10 @@ export class Random {
     this.state = seed >>> 0;
   }
 
+  snapshot(): number {
+    return this.state;
+  }
+
   /** Uniform float in [0, 1). */
   next(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0;

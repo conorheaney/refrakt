@@ -31,6 +31,11 @@ async function boot(): Promise<void> {
   try {
     if (!(canvas instanceof HTMLCanvasElement) || !uiRoot)
       throw new Error('Page is missing the game canvas or UI root.');
+    if (window.parent !== window && new URLSearchParams(location.search).has('editorReplay')) {
+      const { replayView } = await import('./ReplayView');
+      replayView(canvas, uiRoot);
+      return;
+    }
     // The callouts' unseen first run (prewarmCallouts) needs only the page: start it now, so the browser builds their
     // GPU programs while the worlds download rather than alongside the scene's shaders.
     const callouts = prewarmCallouts(uiRoot);
