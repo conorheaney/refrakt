@@ -26,7 +26,7 @@ export interface UiCallbacks {
   onAction(action: UiAction): void;
   onSettingsChanged(settings: Settings): void;
   onClick(): void;
-  /** The player confirmed a power-up loadout (exactly LOADOUT_SIZE distinct kinds) for the next level. */
+  /** The player confirmed a power-up loadout (as many distinct kinds as the level lets them pick, or all those left if fewer) for the next level. */
   onLoadoutConfirm(kinds: readonly PowerUpKind[]): void;
   /** The menu's world picker chose where a new run starts (an index into Campaign.worlds). */
   onWorldSelected(index: number): void;
@@ -163,9 +163,9 @@ export class UI {
     this.screens.forEach((el, key) => el.classList.toggle('visible', key === id));
   }
 
-  /** Opens the power-up picker below the loaded level, pre-selecting `preselect` (an empty list on the first level). */
-  openLoadout(preselect: readonly PowerUpKind[]): void {
-    this.loadout.prepare(preselect);
+  /** Opens the power-up picker below the loaded level, pre-selecting `preselect` (an empty list on the first level). `picks`: how many to make; `left`: how many more of a kind can drop this run. */
+  openLoadout(preselect: readonly PowerUpKind[], picks: number, left: (kind: PowerUpKind) => number): void {
+    this.loadout.prepare(preselect, picks, left);
     this.showScreen('loadout');
     this.loadout.focusFirst();
   }

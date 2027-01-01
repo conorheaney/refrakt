@@ -6,7 +6,6 @@ type Metadata = {
   replayId?: string;
   recordedAt?: string;
   id?: string;
-  legacyIndex?: number;
   world?: string;
   level?: string;
   levels?: string[];
@@ -18,7 +17,6 @@ export type Slot = 'baseline' | 'latest';
 type Reset = { reset: true; slot?: Slot };
 type Entry = { key: string; value: (Attempt | Results | Reset) & Metadata };
 const manual = 'refrakt.manual.';
-const simulation = 'refrakt.simulation.';
 const endpoint = '/__playtest-stats';
 const records = new Map<string, Entry>();
 let pending: Entry[] = [];
@@ -29,28 +27,6 @@ function remember(entry: Entry) {
   if (records.has(identity)) return;
   records.set(identity, entry);
   pending.push(entry);
-}
-
-// Old attempts lacked timestamps. Preserve identical attempts at distinct positions on repeated migration.
-function readBrowser() {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(manual) && !key.startsWith(simulation)) continue;
-      try {
-        const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-        if (key.startsWith(manual) && Array.isArray(value)) {
-          value.forEach((v, i) =>
-            remember({ key, value: v.id || v.legacyIndex !== undefined ? v : { ...v, legacyIndex: i } }),
-          );
-        } else if (key.startsWith(simulation) && value)
-          for (const v of Array.isArray(value) ? value : [value]) remember({ key, value: v });
-      } catch {
-        /* Ignore an unreadable browser record. */
-      }
-    }
-  } catch {
-    /* Disk storage works even when browser storage is disabled. */
-  }
 }
 
 function sync() {
@@ -89,13 +65,12 @@ function sync() {
       status.textContent = records.size ? 'Saved · stats/playtests.json' : 'Autosave · stats/playtests.json';
     })
     .catch(() => {
-      status.textContent = 'File sync failed · Download a copy';
+      status.textContent = 'Not saved to stats/playtests.json · Download a copy before closing';
     });
   return queue;
 }
 
 export function startStats() {
-  readBrowser();
   button('download-stats').onclick = () => {
     const archive = { version: 1, records: [...records.values()] };
     download(new Blob([JSON.stringify(archive, null, 2) + '\n'], { type: 'application/json' }), 'playtests.json');
@@ -146,14 +121,12 @@ export function lastAttempt(world: string): (Attempt & Metadata) | undefined {
   return last;
 }
 
+/** Whether some records are not in the file yet: closing the editor would lose them. */
+export function statsUnsaved(): boolean {
+  return pending.length > 0;
+}
+
 export function saveStats(key: string, value: Entry['value']) {
   remember({ key, value: { ...value, id: crypto.randomUUID(), recordedAt: new Date().toISOString() } });
-  try {
-    const resets = values(key).filter((v) => 'reset' in v);
-    const cache = key.startsWith(manual) ? attempts(key) : [...resets, ...simulations(key)];
-    localStorage.setItem(key, JSON.stringify(cache));
-  } catch {
-    /* Disk and download still work. */
-  }
   void sync();
 }

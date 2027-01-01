@@ -1,6 +1,6 @@
 import type { Play } from '../../tools/difficulty/play';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
-import { levelDropsOf, parseLevel, timeLimitOf, type LevelDef } from '../../src/content/levels';
+import { levelDropsOf, parseLevel, picksOf, timeLimitOf, type LevelDef } from '../../src/content/levels';
 import { DEFAULT_TIER, speedSteps } from '../../src/content/worlds';
 import { BALL, BRICK_HP, DROP } from '../../src/gameplay/config';
 import { BrickKind } from '../../src/gameplay/types';
@@ -52,10 +52,15 @@ export function worldFingerprint(data: AuthoredWorld) {
 export function levelFingerprint(level: LevelDef, seconds: number, stage: number) {
   return fingerprint([
     seconds,
-    level.powerUpDrops,
+    picksOf(level, stage),
     level.rows,
     ...levelDropsOf(level, stage).flatMap((drop) => [drop, DROP.levelSpeed]),
   ]);
+}
+
+/** What a simulation of a level stands for. `picks`: its player picks as many power-ups as the level allows, each dropping once. */
+export function simulatedFingerprint(level: LevelDef, stage: number) {
+  return `${levelFingerprint(level, level.timeLimit ?? 0, stage)}-picks`;
 }
 
 export function layouts(data: AuthoredWorld) {
@@ -76,7 +81,7 @@ export function layouts(data: AuthoredWorld) {
     }
     const seconds = timeLimitOf(level, index, levels.length);
     const speed = BALL.baseSpeed + speedSteps(index, world.tier) * BALL.speedPerLevel;
-    const drops = level.powerUpDrops;
+    const drops = picksOf(level, index);
     const result = review?.levels[index];
     const layout = levelFingerprint(level, seconds, index);
     return {

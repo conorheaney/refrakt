@@ -109,6 +109,22 @@ describe('editor model', () => {
     expect(model.timeLimit).toBe(120);
   });
 
+  it('sets how many power-ups a level lets the player pick, storing it only when it is not the default', () => {
+    const model = opened();
+    const picks = model.data.levels.map((_, i) => {
+      model.selectLevel(i);
+      return model.picks;
+    });
+    expect(picks).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3]);
+    model.selectLevel(0);
+    model.setPicks(4);
+    expect([model.picks, model.level.powerUpDrops]).toEqual([4, 4]);
+    model.setPicks(1);
+    expect('powerUpDrops' in model.level).toBe(false);
+    model.history(true);
+    expect(model.picks).toBe(4);
+  });
+
   it("turns a level's own drops on and off, storing them only when not the default", () => {
     const model = opened();
     const levels = (drop: 'extraLife' | 'slow') =>

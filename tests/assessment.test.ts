@@ -27,7 +27,8 @@ vi.mock('../editor/src/playtests.json', () => import('./support/playtests.json')
 /** As the worlds were when reported on: before levels had drops of their own. */
 function recorded(data: unknown): AuthoredWorld {
   const file = validateWorld(data);
-  file.levels = file.levels.map((l) => ({ ...l, extraLife: false, slow: false }));
+  const drops = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
+  file.levels = file.levels.map((l, i) => ({ ...l, powerUpDrops: drops[i], extraLife: false, slow: false }));
   return file;
 }
 

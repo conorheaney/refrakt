@@ -10,6 +10,8 @@ export type Request =
       file: AuthoredWorld;
       condition: Condition;
       rounds: number;
+      /** The first attempt's number, for a run made in parts. */
+      first?: number;
       timing?: Timing;
       /** The levels to simulate, or the one level to record every attempt at. */
       stages?: number[];
@@ -27,7 +29,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       self.postMessage({ tape, trace: traceRecording(validateWorld(file), tape) } satisfies ReplaySeed);
       return;
     }
-    const { file, condition, rounds, stages, timing, record } = data;
+    const { file, condition, rounds, first, stages, timing, record } = data;
     if (record !== undefined) {
       // Archived outcomes can differ across JS engines. Label and play the very same browser trial.
       const campaign = new Campaign([authoredEntry(validateWorld(file))]);
@@ -40,7 +42,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       }
       return;
     }
-    const batch = simulate(file, condition, rounds, stages, timing, [STANDARD]);
+    const batch = simulate(file, condition, rounds, stages, timing, [STANDARD], first);
     self.postMessage({ batch });
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) });

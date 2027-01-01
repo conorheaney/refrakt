@@ -41,7 +41,7 @@ it('counts steel as an obstruction without targeting it', () => {
 it('varies only delayed Intermediate reactions and replays them from the same seed', () => {
   const timing = { delayMs: 220, jitterMs: 120 };
   const sample = (condition: 'instant' | 'focused', personal?: typeof timing) =>
-    simulate(forest, condition, 1, [0], personal)[0];
+    simulate(forest, condition, 1, [5], personal)[0];
   const baseline = sample('focused');
   const calibrated = sample('focused', timing);
   expect(calibrated).toEqual(sample('focused', timing));

@@ -1,8 +1,15 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { Attempt } from '../../src/app/recordAttempts';
 import { TAIL, timePlayed, type Play, type Times } from '../../tools/difficulty/play';
-import { rate, weights, type Components, type Part } from '../../tools/difficulty/score';
-import { archived, levelFingerprint, worldFingerprint, type Layout, type Measurement } from './layouts';
+import { rate, weights, type Components, type measure, type Part } from '../../tools/difficulty/score';
+import {
+  archived,
+  levelFingerprint,
+  simulatedFingerprint,
+  worldFingerprint,
+  type Layout,
+  type Measurement,
+} from './layouts';
 import type { Results } from './SimulationRunner';
 
 /** A set of simulated results for the world: one of its simulations, or the report shipped with the editor. */
@@ -49,7 +56,7 @@ export function fromResults(results: Results, date?: string): Source | null {
     runs: results.runs,
     rows: results.rows,
     settings: key.settings,
-    matches: ({ level, stage }) => key.levels[stage] === levelFingerprint(level, level.timeLimit ?? 0, stage),
+    matches: ({ level, stage }) => key.levels[stage] === simulatedFingerprint(level, stage),
     version: results.key,
   };
 }
@@ -247,6 +254,19 @@ export function assess(file: AuthoredWorld, cards: Layout[], source: Source | un
   }
   for (const report of reports) report.flags = flagsOf(reports, report.stage, source?.runs ?? 0);
   return reports;
+}
+
+/** A level's results as they are kept. They are scored against the rest of its world (rate). */
+export function measurementOf(m: ReturnType<typeof measure>[number]): Measurement {
+  return {
+    score: 0,
+    clears: m.clears,
+    time: m.time,
+    blocked: +m.blocked.toFixed(3),
+    hazard: +m.hazard.toFixed(3),
+    outcomes: m.outcomes,
+    play: m.play,
+  };
 }
 
 export function components(row: Measurement, { hp, speed, seconds }: Layout, runs: number): Components {

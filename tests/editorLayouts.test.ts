@@ -9,7 +9,7 @@ import { BrickKind } from '../src/gameplay/types';
 // The editor ships no reports at present: these are earlier ones, of the world in support/.
 vi.mock('../editor/src/playtests.json', () => import('./support/playtests.json'));
 
-it('reads the actual brick types, time bands and random drops in a ten-level draft', () => {
+it('reads the actual brick types, time bands and default picks in a ten-level draft', () => {
   const draft = validateWorld(tomb);
   draft.levels[0] = { name: 'Steel', rows: ['S............'] };
   draft.levels[1] = { name: 'Mixture', rows: ['1r23XGPS.....'], timeLimit: 37, powerUpDrops: 0 };
@@ -20,14 +20,15 @@ it('reads the actual brick types, time bands and random drops in a ten-level dra
   expect(cards[1].counts.get(BrickKind.Glass)).toBe(2);
   expect(cards[1].introduced).toEqual(['Glass', 'Ceramic', 'Armoured', 'Explosive', 'Phase', 'Prism']);
   expect(cards[5].seconds).toBe(120);
-  expect(cards[5].drops).toBeUndefined();
+  expect([cards[4].drops, cards[5].drops]).toEqual([1, 2]);
   expect(cards.some((card) => card.result)).toBe(false);
 });
 
 /** As the worlds were when recorded: before levels had drops of their own. */
 function recorded(file: unknown) {
   const data = validateWorld(file);
-  data.levels = data.levels.map((level) => ({ ...level, extraLife: false, slow: false }));
+  const drops = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
+  data.levels = data.levels.map((level, i) => ({ ...level, powerUpDrops: drops[i], extraLife: false, slow: false }));
   return data;
 }
 

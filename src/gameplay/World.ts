@@ -262,6 +262,16 @@ export class World implements WorldContext {
     return Math.max(0, Math.ceil(this.timeLeft - 1e-6));
   }
 
+  /** How many power-ups the player picks for the current level. */
+  get picks(): number {
+    return this.campaignValue.picks(this.levelIndex);
+  }
+
+  /** Levels in the current world: what a run plays. */
+  get runLevels(): number {
+    return this.campaignValue.worldAt(this.levelIndex).levels.length;
+  }
+
   get bricksRemaining(): number {
     return this.brickField.remaining;
   }
@@ -284,8 +294,8 @@ export class World implements WorldContext {
   }
 
   /**
-   * Restricts which power-up kinds can drop (a level's own come regardless). Drop chance and
-   * caps are unchanged; only the pool of kinds is filtered. Pass null to allow every pickable kind. The loadout
+   * Restricts which power-up kinds can drop from bricks (a level's own come regardless); how many is the
+   * level's. Pass null to allow every pickable kind. The loadout
    * persists across levels until changed; the game sets it before each level starts.
    */
   setLoadout(kinds: readonly PowerUpKind[] | null): void {
@@ -300,6 +310,7 @@ export class World implements WorldContext {
     this.lives = PLAYER.lives;
     this.time = 0;
     this.combosCompleted = 0;
+    this.powerUps.startRun();
     this.paddle.x = 0;
     this.paddle.px = 0;
     this.loadLevel(startLevel);
@@ -340,7 +351,7 @@ export class World implements WorldContext {
     for (const system of this.hazardSystems)
       system.load(entry.hazards, difficulty, this.boundary.bounds, this.boundary);
     this.brickField.load(campaign.levelCells(levelIndex), this.time);
-    this.powerUps.startLevel(def.powerUpDrops, campaign.levelDrops(levelIndex), this.spentDrops);
+    this.powerUps.startLevel(campaign.picks(levelIndex), campaign.levelDrops(levelIndex), this.spentDrops);
     this.spentDrops = [];
     this.ballPhysics.startLevel(speedSteps(stage, entry.def.tier));
     this.phase = 'serve';
@@ -358,6 +369,7 @@ export class World implements WorldContext {
     this.lives = Math.min(this.lives, lives);
     this.combosCompleted = combosCompleted;
     this.spentDrops = this.powerUps.spentLevelDrops;
+    this.powerUps.rewindLevel();
     this.loadLevel(this.levelIndex);
   }
 

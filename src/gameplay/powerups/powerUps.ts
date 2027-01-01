@@ -1,3 +1,4 @@
+import { STAGES_PER_WORLD } from '../../content/worlds';
 import { BALL, PLAYER, SHIELD } from '../config';
 import { POWERUP_KINDS, PowerUpKind } from '../types';
 import type { WorldContext } from '../WorldContext';
@@ -31,6 +32,8 @@ export interface PowerUpDef {
   readonly pierceHp?: number;
   /** Relative chance among the kinds allowed to drop. */
   readonly weight: number;
+  /** The most that can drop in a full-length run (STAGES_PER_WORLD levels); shorter worlds allow their share. Pickable kinds only. */
+  readonly perRun?: number;
   /** False for a kind the player can't pick: levels drop it themselves (LEVEL_DROPS). */
   readonly pickable?: false;
   /** A few words for the loadout picker. */
@@ -60,6 +63,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x2be0ff,
     duration: 0,
     weight: 16,
+    perRun: 5,
     description: 'Every ball splits into three',
     onCollect: (world) => world.ballPhysics.splitAll(),
   },
@@ -80,6 +84,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     duration: 0,
     pierceHp: FIRE_HP,
     weight: 10,
+    perRun: 4,
     description: `Ball smashes through all but Steel · ${FIRE_HP} HP`,
     modifiers: { pierce: true },
   },
@@ -89,6 +94,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0xb04dff,
     duration: MAGNET,
     weight: 10,
+    perRun: 8,
     description: `Paddle catches the ball to aim it · ${secs(MAGNET)}`,
     modifiers: { catchBall: true },
     onExpire: (world) => world.ballPhysics.launchStuck(),
@@ -99,6 +105,7 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x7dfff0,
     duration: SHIELD.seconds,
     weight: 12,
+    perRun: 7,
     description: `Floor saves the ball · ${secs(SHIELD.seconds)}, less ${secs(SHIELD.saveCost)} a save`,
   },
   [PowerUpKind.Life]: {
@@ -119,10 +126,16 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     color: 0x5dff7a,
     duration: 0,
     weight: 10,
+    perRun: 6,
     description: `+${secs(BONUS_TIME)} on the clock`,
     onCollect: (world) => world.addTime(BONUS_TIME),
   },
 };
+
+/** The most of `kind` that can drop in a run of `levels` levels. */
+export function runLimit(kind: PowerUpKind, levels: number): number {
+  return Math.ceil(((POWERUPS[kind].perRun ?? Infinity) * levels) / STAGES_PER_WORLD);
+}
 
 /** The kinds the player picks a loadout from. */
 export const PICKABLE_KINDS: readonly PowerUpKind[] = POWERUP_KINDS.filter((k) => POWERUPS[k].pickable !== false);

@@ -34,7 +34,7 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
     const { source, reports } = worldReports(data, levels);
     const now = levels[host.selected()];
     const pickups = ({ drops, levelDrops }: Layout) =>
-      (drops === undefined ? 'Random drops' : `${drops} pickup${drops === 1 ? '' : 's'}`) +
+      `${drops} pick${drops === 1 ? '' : 's'}` +
       levelDrops.map((drop) => (drop === 'slow' ? ' + Slow' : ' + ♥')).join('');
     el('layouts-facts').textContent = now.hp
       ? `${now.cells.length} bricks · ${now.hp} HP · ${clock(now.seconds)} · ${pickups(now)}`
@@ -64,10 +64,7 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
 
       const values = card.querySelector('.layout-values')!;
       values.textContent = `${hp} HP · ${speed.toFixed(2)} u/s · ${pickups(layout)}`;
-      values.setAttribute(
-        'title',
-        'Breakable HP · Starting ball speed · Power-up drops from bricks (+ the level’s own)',
-      );
+      values.setAttribute('title', 'Breakable HP · Starting ball speed · Power-up picks (+ the level’s own drops)');
       const { row, stale } = reports[stage];
       const results = card.querySelector('.layout-results')!;
       if (row && source) {
@@ -94,6 +91,10 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
         host.select(stage);
         host.edit();
       });
+      const shape = card.querySelector<HTMLButtonElement>('[data-do=remodel]')!;
+      shape.disabled = !hp;
+      shape.setAttribute('aria-label', `Remodel ${title}`);
+      shape.addEventListener('click', () => host.remodel(stage));
       const play = card.querySelector<HTMLButtonElement>('[data-do=test]')!;
       play.disabled = !hp;
       play.setAttribute('aria-label', `Test ${title}`);

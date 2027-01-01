@@ -41,8 +41,10 @@ export interface ReviewHost {
   /** Opens the selected level's bricks (Level in the design menu). */
   edit: () => void;
   test: (stage: number) => void;
+  /** Opens the dialog that looks for a variation of a level with another difficulty. */
+  remodel: (stage: number) => void;
   setTime: (seconds: number) => void;
-  setDrops: (drops: number | undefined) => void;
+  setPicks: (picks: number) => void;
   setLevelDrop: (drop: LevelDrop, on: boolean) => void;
   /** Goes to Replays (in the design menu), on these attempts at the selected level. */
   watch: (watch: Watch) => void;
@@ -432,9 +434,8 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     time.autocomplete = 'off';
     const pickups = make('select');
     pickups.id = 'review-drops';
-    pickups.add(new Option('Random', ''));
     for (let n = 0; n <= DROP.maxPerLevel; n++) pickups.add(new Option(String(n), String(n)));
-    pickups.value = drops === undefined ? '' : String(drops);
+    pickups.value = String(drops);
     const own = (drop: LevelDrop) => {
       const box = make('input');
       box.id = `review-${drop}`;
@@ -478,13 +479,13 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       }
     });
     pickups.addEventListener('change', () => {
-      host.setDrops(pickups.value === '' ? undefined : Number(pickups.value));
+      host.setPicks(Number(pickups.value));
     });
     const rows = make(
       'div',
       'control-rows',
       make('label', '', 'Time goal', time),
-      make('label', '', 'Pickups', pickups),
+      make('label', '', 'Power-up picks', pickups),
       make('label', '', 'Extra Life', own('extraLife')),
       make('label', '', 'Slow', own('slow')),
     );

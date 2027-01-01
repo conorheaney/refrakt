@@ -42,7 +42,7 @@ export interface FlowUi {
   /** A new run starts: nothing the last one left on the HUD (callouts, bonuses in flight, its score) carries over. */
   resetRun(): void;
   setMenuBest(best: number): void;
-  openLoadout(preselect: readonly PowerUpKind[]): void;
+  openLoadout(preselect: readonly PowerUpKind[], picks: number, left: (kind: PowerUpKind) => number): void;
   /** A title over the scene, up among the bricks, or `centred` in the middle of the screen. */
   banner(title: string, subtitle?: string, seconds?: number, centred?: boolean): void;
   popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
@@ -265,10 +265,10 @@ export class GameFlow {
     }
   }
 
-  /** The player confirmed their picks: only those kinds can drop this level. */
+  /** The player confirmed their picks: only those kinds can drop this level. (None, if the level allows none or every kind has run out.) */
   confirmLoadout(kinds: readonly PowerUpKind[]): void {
     if (!this.fsm.is('loadout')) return;
-    this.world.setLoadout(kinds);
+    this.world.setLoadout(kinds.length ? kinds : null);
     this.lastLoadout = [...kinds];
     // The confirming click or key must not also launch the ball or move the paddle.
     this.input.reset();
@@ -384,7 +384,7 @@ export class GameFlow {
         view.stowed = true;
         // Back from a pause, the picks made so far still stand.
         if (this.resuming) ui.showScreen('loadout');
-        else ui.openLoadout(this.lastLoadout ?? []);
+        else ui.openLoadout(this.lastLoadout ?? [], world.picks, (kind) => world.powerUps.dropsLeft(kind));
       },
       update: (dt) => {
         // The scene lives on around the held game: the bricks arrive, and its rain or snow keeps falling.

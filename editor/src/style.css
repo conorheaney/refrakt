@@ -372,12 +372,30 @@ body:not(.hud-hidden) :is(#replays-tools,#replays-board) { display: flex; flex-d
 .layout-brick:is([data-symbol='3'],[data-symbol='G']) { color: white; }
 .layout-details { font-size: 14px; line-height: 1.55; color: #bad1e0; }
 .layout-results { color: #a5e7de; }
-.layout-actions { display: flex; gap: 6px; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; color: #a8bfd0; font-size: 15px; }
+.layout-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; color: #a8bfd0; font-size: 15px; }
 /* Smaller than a panel's own buttons, which the board's cards are not. */
 .layout-actions button { padding: 5px 9px; font-size: 15px; color: #e8f2f7; }
-.layout-actions span { margin-right: auto; }
+.layout-actions span { flex: 1 0 100%; }
+.layout-actions button { flex: 1 0 auto; }
 .layout-actions .intro { color: #ffdc99; }
 @media(max-width:800px) { .layer-panel:is(#layouts-tools,#difficulty-tools,#replays-tools) { bottom: auto; max-height: 38vh; } body:not(.hud-hidden) :is(#replays-tools,#replays-board) { overflow: auto; } #replays-tools #replay-list { flex: none; } #replay-stage { min-height: 260px; } .board { top: calc(42vh + 60px); left: 8px; right: 8px; } #review-table { display: block; overflow-x: auto; } }
+/* Remodel (RemodelDialog.ts): a level as it is beside the variation found, the cells that differ outlined. */
+#remodel-dialog { width: min(1180px, 94vw); height: fit-content; max-height: 94vh; margin: auto; color: #e8f2f7; font-variant-numeric: tabular-nums; }
+.remodel-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 16px 22px 0; }
+.remodel-controls label { flex-direction: row; align-items: center; gap: 12px; margin: 0; }
+.remodel-controls input { width: 90px; }
+#remodel-dialog .hint { margin: 0; font-size: 17px; }
+.remodel-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 12px 22px 0; }
+.remodel-sides h3 { display: flex; justify-content: space-between; margin: 0; font-size: 20px; }
+.remodel-sides b { color: #a5e7de; }
+.remodel-sides .hint { min-height: 1.5em; }
+.layout-changed { z-index: 1; border: 2px solid #ffdc99; border-radius: 3px; pointer-events: none; }
+.remodel-empty { grid-area: 1 / 1 / -1 / -1; place-self: center; margin: 0; color: #8ea8ba; }
+.remodel-foot { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 74px; padding: 12px 22px 18px; }
+.remodel-foot > div { flex: 1; }
+.remodel-foot button { flex: none; }
+#remodel-progress { width: 100%; height: 8px; margin-bottom: 8px; accent-color: #a5e7de; }
+@media(max-width:800px) { .remodel-sides { grid-template-columns: 1fr; } }
 /* Settings dialogs (the Hazard dialog): wider than tall, centred; the setting groups on the left pick what the
    scrolling pane on the right shows. */
 dialog.settings-dialog { width: min(1240px, 94vw); height: min(760px, 86vh); margin: auto; color: #e8f2f7; flex-direction: column; overflow: hidden; }

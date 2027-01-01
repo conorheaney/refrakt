@@ -152,11 +152,7 @@ export const TIME_LIMIT = {
 
 export const DROP = {
   speed: 4.6,
-  /** Chance that a breakable brick releases a power-up when destroyed. */
-  chance: 0.06,
-  /** Maximum concurrent random drops. Scheduled drops may overlap during a chain reaction. */
-  maxActive: 2,
-  /** Most power-ups released in a single level (reset on level load). */
+  /** The most power-ups a level can let the player pick (each drops once). */
   maxPerLevel: 4,
   /** A level's own drops (LEVEL_DROPS) each come at a random point between these shares of its ordinary bricks broken. */
   levelFrom: 0.25,
@@ -232,9 +228,6 @@ export const SHIELD = { seconds: 12, saveCost: 4 } as const;
 /** Seconds left at which a timed power starts warning that it is about to run out (a tick each second, and its countdown strobes). */
 export const POWER_WARN = 3;
 export const POWERUP_SCORE = 250;
-
-/** Number of power-up kinds the player picks before each level; only those can drop that level. */
-export const LOADOUT_SIZE = 3;
 
 /**
  * The colours of glass bricks, the rainbow in order: each saved in a level's rows as its letter

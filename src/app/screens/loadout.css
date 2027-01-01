@@ -120,10 +120,24 @@
   height: 48px;
   transition: opacity 0.2s ease;
 }
+/* How many more can drop this run. */
+.pick small {
+  position: absolute;
+  left: calc(50% + 24px);
+  bottom: 17px;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--c) 45%, white);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.pick.locked small {
+  color: var(--dim);
+}
 .pick.locked {
   cursor: default;
 }
-/* All three chosen: the rest lose their colour, so only the picks have any. */
+/* All chosen: the rest lose their colour, so only the picks have any. */
 .pick.locked svg {
   opacity: 0.36;
   filter: grayscale(1);
@@ -165,6 +179,9 @@
   width: 38px;
   height: 12px;
   border-radius: 6px;
+}
+.dock-centre .pips i[hidden] {
+  display: none;
 }
 .dock-centre .pips i.full {
   border-color: color-mix(in srgb, var(--c) 60%, white);

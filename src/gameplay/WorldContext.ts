@@ -43,6 +43,9 @@ export interface WorldContext {
   /** Ends the current life: every ball is gone, unless `cause` says the time ran out. */
   loseLife(cause?: LossCause): void;
 
+  /** Levels in the current world: what a run plays. */
+  readonly runLevels: number;
+
   // Arena
   readonly worldDef: WorldDef;
   /** The shared arena: framing and effects only; the walls are `boundary`. */

@@ -60,11 +60,12 @@ describe.each(['Outer Space', 'Verdant Hollow'])('%s', (worldName) => {
 
   it('releases the scheduled pickups even when explosions overlap, and respects the chosen loadout', () => {
     const world = new World(campaign);
-    world.setLoadout([PowerUpKind.Magnet]);
-    const schedule = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
-    for (const [stage, scheduled] of schedule.entries()) {
+    const picks = [PowerUpKind.Magnet, PowerUpKind.Shield, PowerUpKind.Multi];
+    world.setLoadout(picks);
+    for (let stage = 0; stage < 15; stage++) {
       world.newGame(41, first + stage);
-      expect(entry.levels[stage].powerUpDrops).toBe(scheduled);
+      const scheduled = [1, 2, 3][Math.floor(stage / 5)];
+      expect(world.picks).toBe(scheduled);
       const lives = stage === 4 || stage === 9 ? 1 : 0;
       const slows = [2, 7, 12].includes(stage) ? 1 : 0;
       const expected = scheduled + lives + slows;
@@ -74,11 +75,12 @@ describe.each(['Outer Space', 'Verdant Hollow'])('%s', (worldName) => {
       destroy();
       expect(world.drops.activeCount, entry.levels[stage].name).toBe(expected);
       const dropped = (kind: PowerUpKind) => world.drops.items.filter((d) => d.active && d.kind === kind).length;
-      expect([dropped(PowerUpKind.Magnet), dropped(PowerUpKind.Life), dropped(PowerUpKind.Slow)]).toEqual([
-        scheduled,
-        lives,
-        slows,
-      ]);
+      for (const kind of picks) expect(dropped(kind)).toBeLessThanOrEqual(1);
+      expect([
+        picks.reduce((sum, kind) => sum + dropped(kind), 0),
+        dropped(PowerUpKind.Life),
+        dropped(PowerUpKind.Slow),
+      ]).toEqual([scheduled, lives, slows]);
       world.restartLevel();
       expect(world.drops.activeCount).toBe(0);
       destroy();

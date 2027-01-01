@@ -3,7 +3,9 @@ import type { WorldLighting } from '../../src/content/worldLighting';
 import {
   defaultLevelDrop,
   defaultTimeLimit,
+  defaultPicks,
   levelDropsOf,
+  picksOf,
   timeLimitOf,
   type LevelDef,
   type LevelDrop,
@@ -68,6 +70,11 @@ export class EditorModel {
     return timeLimitOf(this.level, this.selected, this.data.levels.length);
   }
 
+  /** How many power-ups the player picks for the selected level. */
+  get picks(): number {
+    return picksOf(this.level, this.selected);
+  }
+
   /** What the selected level drops of its own. */
   get levelDrops(): LevelDrop[] {
     return levelDropsOf(this.level, this.selected);
@@ -118,6 +125,12 @@ export class EditorModel {
     for (let col = 0; col < GRID.cols; col++) this.paint(row * GRID.cols + col, symbol);
   }
 
+  /** Replaces the selected level's bricks, as one undo step. */
+  setRows(rows: string[]): void {
+    this.snapshot();
+    this.changeLevel({ rows });
+  }
+
   /** Empties the selected level, as one undo step. */
   clearLevel(): void {
     this.snapshot();
@@ -142,11 +155,11 @@ export class EditorModel {
       seconds === defaultTimeLimit(this.selected, this.data.levels.length) ? level : { ...level, timeLimit: seconds };
   }
 
-  /** How many power-ups the selected level drops, spaced through it (undefined: at random). */
-  setDrops(drops: number | undefined): void {
+  /** How many power-ups the player picks for the selected level. As with the time goal, the default is not stored. */
+  setPicks(picks: number): void {
     this.snapshot();
     const { powerUpDrops: _old, ...level } = this.level;
-    this.data.levels[this.selected] = drops === undefined ? level : { ...level, powerUpDrops: drops };
+    this.data.levels[this.selected] = picks === defaultPicks(this.selected) ? level : { ...level, powerUpDrops: picks };
   }
 
   /** Whether the selected level drops this of its own. As with the time goal, the default for its place is not stored. */

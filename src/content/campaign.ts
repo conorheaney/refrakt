@@ -6,7 +6,7 @@ import type { HazardCues } from '../gameplay/hazards/hazardCues';
 import type { HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
 import type { PowerUpKind } from '../gameplay/types';
-import { LEVEL_DROPS, levelDropsOf, parseLevel, timeLimitOf, type LevelCell, type LevelDef } from './levels';
+import { LEVEL_DROPS, levelDropsOf, parseLevel, picksOf, timeLimitOf, type LevelCell, type LevelDef } from './levels';
 import { checkStageCount, type WorldDef } from './worlds';
 
 /** A playable world's drawn areas: the walls the ball bounces off and the lane the paddle runs in. */
@@ -135,6 +135,11 @@ export class Campaign {
   /** The seconds a level must be cleared in. */
   timeLimit(levelIndex: number): number {
     return timeLimitOf(this.level(levelIndex), this.stageOf(levelIndex), this.worldAt(levelIndex).levels.length);
+  }
+
+  /** How many power-ups the player picks for a level. */
+  picks(levelIndex: number): number {
+    return picksOf(this.level(levelIndex), this.stageOf(levelIndex));
   }
 
   /** The power-ups a level drops of its own, besides those from bricks. */

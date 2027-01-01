@@ -4,7 +4,7 @@ import { Pool } from '../../engine/core/Pool';
 import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop } from '../types';
 import type { SweepHit } from '../arena/collision';
 import type { WorldContext } from '../WorldContext';
-import { PICKABLE_KINDS, POWERUPS, type PowerUpFlag } from './powerUps';
+import { PICKABLE_KINDS, POWERUPS, runLimit, type PowerUpFlag } from './powerUps';
 
 /**
  * Power-ups in play: falling drops, pickup, the timers of timed kinds and their effects, and the player's
@@ -26,9 +26,16 @@ export class PowerUpSystem {
   /** Power-up kinds allowed to drop (1 = allowed), indexed by PowerUpKind; see setLoadout. */
   private readonly allowedKinds = new Uint8Array(POWERUP_KIND_COUNT);
   private loadoutKinds: readonly PowerUpKind[] | null = null;
-  /** Power-ups released so far in the current level (capped by DROP.maxPerLevel). */
+  /** Power-ups the current level's bricks have released so far, of the scheduledDrops they will. */
   private dropsThisLevel = 0;
-  private scheduledDrops?: number;
+  /** Kinds that have dropped from the current level's bricks (1 = has): none does twice. Indexed by PowerUpKind. */
+  private readonly droppedThisLevel = new Uint8Array(POWERUP_KIND_COUNT);
+  /** How many of each kind have dropped from bricks this run (capped by runLimit), and had as the level began. */
+  readonly runDrops = new Uint8Array(POWERUP_KIND_COUNT);
+  private readonly runDropsAtStart = new Uint8Array(POWERUP_KIND_COUNT);
+  /** Kinds may drop twice in a level and without limit: only for replaying recordings from before those rules. */
+  unlimited = false;
+  private scheduledDrops = 0;
   private eligibleTotal = 0;
   private eligibleBroken = 0;
   /** The level's own drops still to come, each once `at` eligible bricks are broken. */
@@ -88,6 +95,29 @@ export class PowerUpSystem {
     for (const k of kinds) this.allowedKinds[k] = 1;
   }
 
+  /** How many more of `kind` can drop this run. */
+  dropsLeft(kind: PowerUpKind): number {
+    // (Attract mode plays level after level as one endless run.)
+    if (this.unlimited || this.world.demo) return Infinity;
+    return Math.max(0, runLimit(kind, this.world.runLevels) - this.runDrops[kind]);
+  }
+
+  /** A new run: nothing has dropped yet. */
+  startRun(): void {
+    this.runDrops.fill(0);
+  }
+
+  /** Takes back what the level's bricks have dropped, for it to be tried again. */
+  rewindLevel(): void {
+    this.runDrops.set(this.runDropsAtStart);
+  }
+
+  /** Whether the current level's bricks can drop `kind` now. */
+  private canDrop(kind: number): boolean {
+    if (!this.allowedKinds[kind]) return false;
+    return this.unlimited || (!this.droppedThisLevel[kind] && this.dropsLeft(kind) > 0);
+  }
+
   /** The level's own drops that won't come again if it is tried again. */
   get spentLevelDrops(): readonly PowerUpKind[] {
     return this.spentDrops;
@@ -98,12 +128,14 @@ export class PowerUpSystem {
    * level's own drops came on an earlier try, and so don't on this one.
    */
   startLevel(
-    scheduledDrops?: number,
+    scheduledDrops: number,
     levelDrops: readonly PowerUpKind[] = [],
     spent: readonly PowerUpKind[] = [],
   ): void {
     this.spentDrops = [...spent];
     this.dropsThisLevel = 0;
+    this.droppedThisLevel.fill(0);
+    this.runDropsAtStart.set(this.runDrops);
     this.scheduledDrops = scheduledDrops;
     this.eligibleBroken = 0;
     this.eligibleTotal = 0;
@@ -223,39 +255,40 @@ export class PowerUpSystem {
 
   private dropFromLoadout(x: number, y: number): void {
     const world = this.world;
-    if (this.dropsThisLevel >= DROP.maxPerLevel) return;
-    if (this.scheduledDrops === undefined) {
-      if (this.drops.activeCount >= DROP.maxActive || !world.rng.chance(DROP.chance)) return;
-    } else {
-      // For example, two drops arrive at one-third and two-thirds of the eligible breaks.
-      // A chain reaction may cross several thresholds while earlier drops are still in flight.
-      if (this.dropsThisLevel >= this.scheduledDrops) return;
-      if (this.eligibleBroken * (this.scheduledDrops + 1) < this.eligibleTotal * (this.dropsThisLevel + 1)) return;
-    }
-    // Weighted pick restricted to the loadout. No loadout is the same as one of every pickable kind.
-    const allowed = this.allowedKinds;
+    let kinds = 0;
+    for (let k = 0; k < POWERUP_KIND_COUNT; k++) if (this.canDrop(k)) kinds++;
+    if (kinds === 0) return;
+    // With fewer kinds to drop than scheduled, those there are take their places.
+    const scheduled = this.unlimited ? this.scheduledDrops : Math.min(this.scheduledDrops, this.dropsThisLevel + kinds);
+    // For example, two drops arrive at one-third and two-thirds of the eligible breaks.
+    // A chain reaction may cross several thresholds while earlier drops are still in flight.
+    if (this.dropsThisLevel >= scheduled) return;
+    if (this.eligibleBroken * (scheduled + 1) < this.eligibleTotal * (this.dropsThisLevel + 1)) return;
+    // Weighted pick among the loadout's kinds still to drop. No loadout is the same as one of every pickable kind.
     let total = 0;
     let kind = PowerUpKind.Multi;
     let first = true;
     for (let k = 0; k < POWERUP_KIND_COUNT; k++) {
-      if (!allowed[k]) continue;
+      if (!this.canDrop(k)) continue;
       total += POWERUPS[k as PowerUpKind].weight;
       if (first) {
         kind = k as PowerUpKind;
         first = false;
       }
     }
-    if (total <= 0) return;
     let roll = world.rng.next() * total;
     for (let k = 0; k < POWERUP_KIND_COUNT; k++) {
-      if (!allowed[k]) continue;
+      if (!this.canDrop(k)) continue;
       roll -= POWERUPS[k as PowerUpKind].weight;
       if (roll <= 0) {
         kind = k as PowerUpKind;
         break;
       }
     }
-    if (this.release(kind, x, y)) this.dropsThisLevel++;
+    if (!this.release(kind, x, y)) return;
+    this.dropsThisLevel++;
+    this.droppedThisLevel[kind] = 1;
+    this.runDrops[kind]++;
   }
 
   updateDrops(dt: number): void {

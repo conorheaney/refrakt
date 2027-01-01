@@ -88,19 +88,41 @@ export const weights = { failure: 0.3, pressure: 0.25, hp: 0.15, speed: 0.1, haz
 export type Part = keyof typeof weights;
 export type Components = Record<Part, number>;
 
+/** What a world's levels are rated against: its toughest, slowest and fastest levels, and its lowest and highest totals. */
+export interface Scale {
+  maxHP: number;
+  minSpeed: number;
+  speeds: number;
+  low: number;
+  spread: number;
+}
+
+const scaled = (r: Components, { maxHP, minSpeed, speeds }: Omit<Scale, 'low' | 'spread'>): Components => ({
+  ...r,
+  hp: r.hp / maxHP,
+  speed: (r.speed - minSpeed) / speeds,
+});
+const total = (parts: Components): number =>
+  (Object.keys(weights) as Part[]).reduce((sum, part) => sum + weights[part] * parts[part], 0);
+
+export function scaleOf(rows: readonly Components[]): Scale {
+  const all = rows.map((r) => r.speed);
+  const minSpeed = Math.min(...all);
+  const limits = { maxHP: Math.max(...rows.map((r) => r.hp)) || 1, minSpeed, speeds: Math.max(...all) - minSpeed || 1 };
+  const totals = rows.map((r) => total(scaled(r, limits)));
+  const low = Math.min(...totals);
+  return { ...limits, low, spread: Math.max(...totals) - low || 1 };
+}
+
+/** A level's score, unrounded, on the scale of a world's results: past 3 or 9 if it is easier or harder than all of them. */
+export function scoreOn(scale: Scale, row: Components): number {
+  return 3 + (6 * (total(scaled(row, scale)) - scale.low)) / scale.spread;
+}
+
 /** Rates a whole world's levels against each other. `parts` are each level's inputs scaled to their full weight. */
 export function rate(rows: readonly Components[]): { score: number; parts: Components }[] {
-  const maxHP = Math.max(...rows.map((r) => r.hp)) || 1;
-  const speeds = rows.map((r) => r.speed);
-  const minSpeed = Math.min(...speeds);
-  const span = Math.max(...speeds) - minSpeed || 1;
-  const scaled = rows.map((r) => ({ ...r, hp: r.hp / maxHP, speed: (r.speed - minSpeed) / span }));
-  const raw = scaled.map((parts) =>
-    (Object.keys(weights) as Part[]).reduce((sum, part) => sum + weights[part] * parts[part], 0),
-  );
-  const low = Math.min(...raw);
-  const spread = Math.max(...raw) - low || 1;
-  return scaled.map((parts, i) => ({ score: +(3 + (6 * (raw[i] - low)) / spread).toFixed(1), parts }));
+  const scale = scaleOf(rows);
+  return rows.map((row) => ({ score: +scoreOn(scale, row).toFixed(1), parts: scaled(row, scale) }));
 }
 
 /** How the Fresh attempts ended. `times`: every clear's time in order, so a shorter time goal can be estimated. */

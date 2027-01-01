@@ -1,9 +1,9 @@
 import { playProblems, type AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { Timing } from '../../tools/difficulty/player';
 import { measure, rate, type Experiment } from '../../tools/difficulty/score';
-import { components, parseKey } from './assessment';
+import { components, measurementOf, parseKey } from './assessment';
 import { button, el, input } from './dom';
-import { layouts, levelFingerprint, worldFingerprint, type Measurement } from './layouts';
+import { layouts, simulatedFingerprint, worldFingerprint, type Measurement } from './layouts';
 import type { Request, Reply } from './simulation.worker';
 import { latestSimulation, saveStats, simulations, type Slot } from './PlaytestStats';
 
@@ -23,11 +23,7 @@ export const simulationKey = (file: AuthoredWorld): string => 'refrakt.simulatio
 
 /** What a simulation measured: a level's results stand for as long as its own part, and the world's, are unchanged. */
 export function resultsKey(file: AuthoredWorld): string {
-  return JSON.stringify([
-    file.key,
-    worldFingerprint(file),
-    file.levels.map((l, i) => levelFingerprint(l, l.timeLimit ?? 0, i)),
-  ]);
+  return JSON.stringify([file.key, worldFingerprint(file), file.levels.map((l, i) => simulatedFingerprint(l, i))]);
 }
 
 /**
@@ -51,26 +47,49 @@ export function outdatedLevels(
     last.rows.some((row) => row.blocked === undefined || row.hazard === undefined || !row.play)
   )
     return null;
-  return file.levels.flatMap((l, i) => (levelFingerprint(l, l.timeLimit ?? 0, i) === key.levels[i] ? [] : [i]));
+  return file.levels.flatMap((l, i) => (simulatedFingerprint(l, i) === key.levels[i] ? [] : [i]));
 }
 
 /** Puts newly simulated levels among the earlier ones and rates the whole world again: scores are relative to it. */
 export function mergeResults(file: AuthoredWorld, experiment: Experiment, stages: number[], earlier: Measurement[]) {
   const rows = [...earlier];
   measure(experiment, stages).forEach((m, i) => {
-    rows[stages[i]] = {
-      score: 0,
-      clears: m.clears,
-      time: m.time,
-      blocked: +m.blocked.toFixed(3),
-      hazard: +m.hazard.toFixed(3),
-      outcomes: m.outcomes,
-      play: m.play,
-    };
+    rows[stages[i]] = measurementOf(m);
   });
+  return rateRows(file, rows, experiment.rounds);
+}
+
+function rateRows(file: AuthoredWorld, rows: Measurement[], runs: number): Measurement[] {
   const cards = layouts(file);
-  const rated = rate(rows.map((row, i) => components(row, cards[i], experiment.rounds)));
+  const rated = rate(rows.map((row, i) => components(row, cards[i], runs)));
   return rows.map((row, i) => ({ ...row, score: rated[i].score }));
+}
+
+const labelOf = (rows: Measurement[], seeds: number, timing?: Timing): string => {
+  const average = rows.reduce((sum, row) => sum + row.score, 0) / rows.length;
+  const source = timing ? `${timing.delayMs} ± ${timing.jitterMs} ms` : 'Standard';
+  return `World ${average.toFixed(1)}/10 · ${source} · ${seeds} seeds`;
+};
+
+/** Keeps what a remodel measured of a level's new layout (in `file`) beside the world's other results. */
+export function saveRemodelled(file: AuthoredWorld, stage: number, measured: Measurement, base: Results): void {
+  const key = parseKey(base.key)!;
+  const levels = key.levels.map((old, i) => (i === stage ? simulatedFingerprint(file.levels[i], i) : old));
+  const rows = rateRows(
+    file,
+    base.rows.map((row, i) => (i === stage ? measured : row)),
+    base.runs,
+  );
+  saveStats(simulationKey(file), {
+    key: JSON.stringify([file.key, key.settings, levels]),
+    rows,
+    runs: base.runs,
+    timing: base.timing,
+    slot: 'latest',
+    label: labelOf(rows, base.runs, base.timing),
+    world: file.world.name,
+    levels: file.levels.map((l) => l.name),
+  });
 }
 
 /**
@@ -280,15 +299,13 @@ export function simulationRunner(
           if (!file.hazard) batches.noWisps = batches.fresh;
           try {
             const rows = mergeResults(file, { file, rounds: seeds, batches }, stages, earlier);
-            const average = rows.reduce((sum, row) => sum + row.score, 0) / rows.length;
-            const source = personalTiming ? `${personalTiming.delayMs} ± ${personalTiming.jitterMs} ms` : 'Standard';
             saveStats(simulationKey(file), {
               key,
               rows,
               runs: seeds,
               timing: personalTiming,
               slot,
-              label: `World ${average.toFixed(1)}/10 · ${source} · ${seeds} seeds`,
+              label: labelOf(rows, seeds, personalTiming),
               world: file.world.name,
               levels: file.levels.map((l) => l.name),
             });

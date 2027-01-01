@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, DROP, FIELD, GRID, PADDLE, PLAYER, POWER_WARN, SHIELD, SIM } from '../src/gameplay/config';
+import { BALL, FIELD, GRID, PADDLE, PLAYER, POWER_WARN, SHIELD, SIM } from '../src/gameplay/config';
 import { LEGACY_STAGES, speedSteps, WORLD_TIERS, type WorldTier } from '../src/content/worlds';
 import { Pool } from '../src/engine/core/Pool';
 import { Random } from '../src/engine/core/Random';
@@ -528,8 +528,8 @@ describe('World', () => {
     expect(world.lives).toBe(PLAYER.lives);
   });
 
-  it('releases at most DROP.maxPerLevel power-ups per level', () => {
-    for (const level of [1, 5, 8]) {
+  it('releases no more power-ups than the level has picks', () => {
+    for (const level of [5, 6, 8]) {
       const world = new World(CLASSIC);
       world.newGame(77 + level, level);
       const input: StepInput = { targetX: null, axis: 0, action: false };
@@ -542,12 +542,10 @@ describe('World', () => {
           if (d.active && !was[k] && PICKABLE_KINDS.includes(d.kind)) released++;
           was[k] = d.active;
         });
-        expect(world.drops.items.filter((d) => d.active && PICKABLE_KINDS.includes(d.kind)).length).toBeLessThanOrEqual(
-          DROP.maxActive,
-        );
         if (world.lives < 3) world.lives = 3;
       }
-      expect(released).toBeLessThanOrEqual(DROP.maxPerLevel);
+      expect(released).toBeGreaterThan(0);
+      expect(released).toBeLessThanOrEqual(world.picks);
     }
   });
 
@@ -596,16 +594,16 @@ describe('World', () => {
         for (let level = 0; level < LEVELS.length; level++) {
           const { kinds, perLevel } = dropsFor(500 + n * 37 + level, level, loadout, 60);
           for (const k of kinds) expect(loadout).toContain(k);
-          for (const count of perLevel) expect(count).toBeLessThanOrEqual(DROP.maxPerLevel);
+          for (const count of perLevel) expect(count).toBeLessThanOrEqual(2);
           total += kinds.length;
         }
       });
       // Make sure the test actually exercised plenty of drops.
-      expect(total).toBeGreaterThan(60);
+      expect(total).toBeGreaterThan(40);
     }, 120000);
 
     it('without a loadout behaves exactly as with every pickable kind allowed', () => {
-      for (const level of [0, 3, 6]) {
+      for (const level of [5, 6, 8]) {
         const free = dropsFor(900 + level, level, null);
         const full = dropsFor(900 + level, level, PICKABLE_KINDS);
         expect(free.kinds).toEqual(full.kinds);

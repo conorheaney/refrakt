@@ -6,7 +6,7 @@ export interface LevelDef {
   readonly name: string;
   /** Seconds to clear it in, whole (isTimeLimit). Absent: the default for its place in the world (defaultTimeLimit). */
   readonly timeLimit?: number;
-  /** Fixed number of pickups spaced through the level. Absent keeps the random drop chance. */
+  /** How many power-ups the player picks; each drops once, spaced through the level. Absent: the default for its place (defaultPicks). */
   readonly powerUpDrops?: number;
   /** Whether the level drops an Extra Life, or a Slow, of its own (LEVEL_DROPS). Absent: the default for its place. */
   readonly extraLife?: boolean;
@@ -35,6 +35,17 @@ export function defaultTimeLimit(stage: number, count = STAGES_PER_WORLD): numbe
 /** The seconds a level must be cleared in; `stage` is its zero-based position in its world. */
 export function timeLimitOf(level: LevelDef, stage: number, count = STAGES_PER_WORLD): number {
   return level.timeLimit ?? defaultTimeLimit(stage, count);
+}
+
+/** One pick on levels 1-5, two on 6-10 and three from 11. */
+export function defaultPicks(stage: number): number {
+  if (stage < 5) return 1;
+  return stage < 10 ? 2 : 3;
+}
+
+/** How many power-ups the player picks for a level; `stage` is its zero-based position in its world. */
+export function picksOf(level: LevelDef, stage: number): number {
+  return level.powerUpDrops ?? defaultPicks(stage);
 }
 
 /**

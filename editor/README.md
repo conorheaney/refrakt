@@ -34,7 +34,7 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 **Layouts** in the design menu lays the current world's formations out side by side, including unsaved edits. Click a diagram to select that level; its details show in the panel. **Edit**, or a double-click, goes to its bricks. Hover over a diagram for a count of each brick type. **Test** plays that formation in the game and returns here when you close the playtest. Blank levels and levels containing only steel need a breakable brick first.
 
-Each card shows breakable HP, starting ball speed and pickups, the simulated difficulty and clear rate in mint, and your own attempts in gold.
+Each card shows breakable HP, starting ball speed and power-up picks, the simulated difficulty and clear rate in mint, and your own attempts in gold.
 
 ### Difficulty
 
@@ -50,7 +50,7 @@ Scores are relative to the world: its easiest level is 3 and its hardest 9. Chan
 
 **Tuning a level**
 
-1. Change its **Time goal**, **Pickups**, **Extra Life** or **Slow** in the panel, or its bricks with **Edit layout**. These are ordinary edits: undo covers them and nothing is saved until you save the world. As you type a shorter time goal, the panel estimates the clear rate from when the simulated attempts cleared. A longer one needs a new simulation.
+1. Change its **Time goal**, **Power-up picks**, **Extra Life** or **Slow** in the panel, or its bricks with **Edit layout**. These are ordinary edits: undo covers them and nothing is saved until you save the world. As you type a shorter time goal, the panel estimates the clear rate from when the simulated attempts cleared. A longer one needs a new simulation.
 2. The level's results stay, marked as edited. **Update level** simulates only the levels changed since the last run and rates the world again; the result is the same as running every level (**Run all**). Changing the arena, tier, ambience, hazard, seeds or timing needs every level.
 3. **Compare with** shows the changes from the baseline or the shipped report. It picks the last different version by itself. A change that could be chance is grey, and the panel says so.
 
@@ -67,13 +67,26 @@ The simulation also follows how its attempts are played. These need one run in t
 
 **Main cause** is whichever goes furthest past what would be a lot of it: one life lost an attempt (**Danger**), 10% of the time on **Wasted shots** or **Low rebounds**, or 20% on the last 3 bricks (**Slow finish**). If none does, it says **Brick count**. These limits are judgements, set from two worlds, and do not affect the score.
 
-**You and the simulation** compares your recorded attempts (the latest 20) with the simulated player's, and splits the difference in time the same way. It needs recordings, which **Manual run** makes. Your lives carry over between levels in a manual run and your power-ups may differ from the simulation's Barrier and Magnet, so treat small differences as noise.
+**You and the simulation** compares your recorded attempts (the latest 20) with the simulated player's, and splits the difference in time the same way. It needs recordings, which **Manual run** makes. Your lives carry over between levels in a manual run and your power-ups may differ from the simulation's, so treat small differences as noise.
 
 **Quick** plays each level 10 times, enough for the rough shape only. **Full** plays it 200 times, and a Full run of every level is the world's **baseline**. **Load profile…** under **Timing** accepts the local `.tmp/intermediate.json` from calibration. A simulation carries on while you use other views, and measures the world as it was when it started; opening another world cancels it. Each world keeps one baseline, which the next **Run baseline** overwrites, and the latest other run since: a Quick one, or **Update level** after an edit. **Compare with** shows the latest against the baseline. **Back to baseline** drops the latest run; **Reset** then clears the baseline too. Overwritten and cleared runs are gone from the file. Simulations never save the world or publish ratings.
 
 **Manual run** plays the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the editor. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button plays one level without recording.
 
 The gold **You** score is a personal estimate from the two difficulty inputs seen directly. It scales the failure rate and median fraction of time used in a 30 to 25 ratio onto 3–9. Failed attempts count as the time limit. A single attempt is provisional. It uses the latest 100 attempts on the matching level and world settings.
+
+#### Remodelling a level
+
+**Remodel…**, beside the level picker and on each card in Layouts, looks for a variation of a level with the difficulty you want. It needs a simulation of the world, because scores are relative to the other levels.
+
+1. Choose a **Target score**. It starts on an even climb from the hardest level before this one to the next level that is harder still.
+2. Press **Remodel**. It tries variations on 40 attempts each, plays the two closest 200 times, and repeats for up to five rounds until one is within 0.1 of the target.
+3. Compare the **Existing** and **New** layouts. Cells that differ are outlined. **Remodel again** looks for another.
+4. Press **Use new layout** to put it in the world. Undo covers it, and nothing is saved until you save the world. After a 200-seed simulation, its results are kept too, so the level needs no update.
+
+Variations keep the level's kinds of brick, its number of explosives, prisms and steel, its lowest row and its symmetry, and have at most ten bricks of a kind and colour. The time goal and power-ups stay as they are. If nothing close turns up, the nearest is shown.
+
+The world's easiest and hardest levels set the ends of the scale. Remodelling either one is scored on the scale as it was, and the other levels' scores shift once you use it.
 
 ### Replays
 
@@ -98,13 +111,15 @@ Replay uses a separate silent game view. It skips menus, pauses and presentation
 
 The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps attempts beyond the 100 used to calculate the personal estimate, but only each world's current simulations.
 
-Opening the editor imports available browser records automatically. For results held on another browser, port or hostname, open the updated editor there once. Previously saved attempts lack timestamps. The Difficulty view shows the file status, and **Download stats** exports the current archive to a separate JSON file. If disk access fails, the editor keeps a browser cache and you can download the records currently available.
+That file is the only place they are kept: nothing is stored in the browser, and copies left there by older versions are ignored. Deleting records from the file removes them for good. The Difficulty view shows the file status, and **Download stats** exports the current archive to a separate JSON file. If the file can't be written, the status says so, the editor tries again with the next result, and it warns before closing with unsaved results, so you can download them first.
 
 See the [simulation method](../tools/difficulty/README.md) for the controls, scoring and how to repeat the measurement. Outer Space retains its earlier 41-run assessment with the original scoring method.
 
 Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
 
 **Time goal** is how long the player has to clear the level. Enter m:ss from 0:05 to 59:59 or use plain seconds. New worlds default to 1:00 for levels 1–5, 1:30 for levels 6–10 and 2:00 for levels 11–15. Ten-level worlds keep 2:00 for levels 6–10. At 0:00 the player loses a life, then retries the level or, unless on the last life, spends another life on more time: 10 seconds on levels 1–5, 20 on levels 6–10 and 30 on levels 11–15. The clock only runs while a ball is in play. Each second left when the level is cleared adds to the score. **Test level** runs the clock too.
+
+**Power-up picks** is how many power-ups the player picks before the level, from 0 to 4. Each pick drops exactly once, spaced evenly through the ordinary bricks. Levels default to 1 pick on levels 1–5, 2 on 6–10 and 3 from 11. Each power-up also has a limit for the whole run, shown on its card in the picker (`perRun` in `src/gameplay/powerups/powerUps.ts`; ten-level worlds allow two thirds as many).
 
 **Drops an Extra Life** and **Drops a Slow** each make one float down from the top of the arena, at a random moment between a quarter and three quarters of the way through the ordinary bricks. They come down to the left or right, never in the middle, and a little faster than other pickups. If time runs out after one has come, it doesn't come again when the level is retried. Players can't pick these two. They come besides the pickups from bricks. By default every world drops an Extra Life on levels 5 and 10 and a Slow on levels 3, 8 and 13. Either can be turned on or off for any level.
 

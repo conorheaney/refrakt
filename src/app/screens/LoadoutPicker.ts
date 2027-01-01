@@ -1,4 +1,4 @@
-import { LOADOUT_SIZE } from '../../gameplay/config';
+import { DROP } from '../../gameplay/config';
 import { iconSvg } from '../../gameplay/powerups/icons';
 import { PICKABLE_KINDS, POWERUPS } from '../../gameplay/powerups/powerUps';
 import { PowerUpKind } from '../../gameplay/types';
@@ -27,7 +27,7 @@ export function pickCard(kind: PowerUpKind): HTMLButtonElement {
   card.style.setProperty('--c', hexColor(info.color));
   card.setAttribute('aria-label', info.name);
   card.setAttribute('aria-description', info.description);
-  card.innerHTML = iconSvg(kind);
+  card.innerHTML = `${iconSvg(kind)}<small></small>`;
   return card;
 }
 
@@ -35,15 +35,15 @@ export function pickCard(kind: PowerUpKind): HTMLButtonElement {
 export interface LoadoutPickerCallbacks {
   /** A button was pressed (its sound). */
   onClick(): void;
-  /** The player confirmed exactly LOADOUT_SIZE distinct kinds for the next level. */
+  /** The player confirmed their distinct kinds for the next level: as many as it allows, or all those left if fewer. */
   onConfirm(kinds: readonly PowerUpKind[]): void;
 }
 
 /**
  * The power-up picker shown before every level, on a console below the level it is for: a card per pickable kind in the bays either
- * side of Start, and a pip for each of the LOADOUT_SIZE picks to light. By pointer or keyboard (left and right move,
+ * side of Start, and a pip for each of the level's picks to light. By pointer or keyboard (left and right move,
  * Enter/Space toggle or press Start, S starts). A card is only its icon: its name and what it does show in a tooltip over
- * the card pointed at or focused.
+ * the card pointed at or focused. The number on it is how many more can drop this run; at none it can't be picked.
  */
 export class LoadoutPicker {
   /** One card per pickable kind, as ORDER has them. */
@@ -52,6 +52,8 @@ export class LoadoutPicker {
   private readonly pips: HTMLElement[] = [];
   /** The picks so far, in order. */
   private picks: PowerUpKind[] = [];
+  /** How many more of each kind can drop this run, as ORDER has them. */
+  private left: number[] = ORDER.map(() => Infinity);
   /** performance.now() of the last Enter/Space the picker handled (see `click`). */
   private keyTime = -1e9;
 
@@ -67,7 +69,8 @@ export class LoadoutPicker {
       ref(LEFT.includes(k) ? 'loadoutLeft' : 'loadoutRight').appendChild(card);
       this.cards.push(card);
     }
-    for (let i = 0; i < LOADOUT_SIZE; i++) this.pips.push(ref('loadoutPips').appendChild(document.createElement('i')));
+    for (let i = 0; i < DROP.maxPerLevel; i++)
+      this.pips.push(ref('loadoutPips').appendChild(document.createElement('i')));
     grid.addEventListener('pointerover', (e) => this.explain(cardOf(e.target)));
     grid.addEventListener('pointerout', (e) => {
       // A finger lifting is not a pointer moving away: what it touched stays explained.
@@ -81,6 +84,13 @@ export class LoadoutPicker {
     window.addEventListener('keydown', this.onKey);
   }
 
+  /** How many picks the level allows. */
+  private allowed = 0;
+  /** How many picks to make: fewer than it allows once too few kinds are left. */
+  private get size(): number {
+    return Math.min(this.allowed, this.left.filter((n) => n > 0).length);
+  }
+
   /** Names `card`'s power-up and says what it does, in the tooltip over it; or hides the tooltip. */
   private explain(card: HTMLElement | null): void {
     const info = card && POWERUPS[Number(card.dataset.kind) as PowerUpKind];
@@ -91,7 +101,9 @@ export class LoadoutPicker {
     }
     const name = document.createElement('b');
     name.textContent = info.name;
-    tip.replaceChildren(name, ' ', info.description);
+    const left = this.left[this.cards.indexOf(card as HTMLButtonElement)];
+    const limit = left === 0 ? ' · none left this run' : Number.isFinite(left) ? ` · ${left} left this run` : '';
+    tip.replaceChildren(name, ' ', info.description + limit);
     tip.style.setProperty('--c', hexColor(info.color));
     // Over the card (both are placed within the console, the card by way of its bay), but never past the screen's sides.
     const bay = card.offsetParent as HTMLElement | null;
@@ -101,17 +113,18 @@ export class LoadoutPicker {
     tip.style.left = `${Math.max(margin, Math.min(width - margin, centre))}px`;
   }
 
-  /** Sets the picker up for a level, pre-selecting `preselect` (an empty list on the first level). */
-  prepare(preselect: readonly PowerUpKind[]): void {
-    this.picks = preselect.filter((k, i) => preselect.indexOf(k) === i).slice(0, LOADOUT_SIZE);
+  /** Sets the picker up for a level, pre-selecting those of `preselect` (an empty list on the first level) with any `left`. */
+  prepare(preselect: readonly PowerUpKind[], picks: number, left: (kind: PowerUpKind) => number): void {
+    this.allowed = picks;
+    this.left = ORDER.map(left);
+    this.picks = preselect.filter((k, i) => preselect.indexOf(k) === i && left(k) > 0).slice(0, this.size);
     this.explain(null);
     this.render();
   }
 
   /** Starts keyboard users on the first selected card (or the first card), or on Start if ready. */
   focusFirst(): void {
-    const focus =
-      this.picks.length === LOADOUT_SIZE ? this.ref('loadoutStart') : this.cardFor(this.picks[0] ?? ORDER[0]);
+    const focus = this.picks.length === this.size ? this.ref('loadoutStart') : this.cardFor(this.picks[0] ?? ORDER[0]);
     focus.focus({ preventScroll: true });
   }
 
@@ -143,9 +156,10 @@ export class LoadoutPicker {
   }
 
   private toggle(kind: PowerUpKind): void {
+    if (this.left[ORDER.indexOf(kind)] === 0) return;
     const at = this.picks.indexOf(kind);
     if (at >= 0) this.picks.splice(at, 1);
-    else if (this.picks.length < LOADOUT_SIZE) this.picks.push(kind);
+    else if (this.picks.length < this.size) this.picks.push(kind);
     else {
       // A pick past the loadout is refused (nothing is replaced): the full pips light up to show why.
       this.ref('loadoutPips').animate({ filter: ['brightness(2.4)', 'none'] }, 500);
@@ -155,24 +169,29 @@ export class LoadoutPicker {
   }
 
   private render(): void {
-    const full = this.picks.length >= LOADOUT_SIZE;
+    const size = this.size;
+    const full = this.picks.length >= size;
     this.cards.forEach((card, i) => {
       const on = this.picks.includes(ORDER[i]);
       card.classList.toggle('on', on);
-      card.classList.toggle('locked', full && !on);
+      const left = this.left[i];
+      const locked = (full && !on) || left === 0;
+      card.classList.toggle('locked', locked);
+      card.querySelector('small')!.textContent = Number.isFinite(left) ? String(left) : '';
       card.setAttribute('aria-pressed', String(on));
-      card.setAttribute('aria-disabled', String(full && !on));
+      card.setAttribute('aria-disabled', String(locked));
     });
     this.pips.forEach((pip, i) => {
+      pip.hidden = i >= size;
       pip.classList.toggle('full', i < this.picks.length);
       if (i < this.picks.length) pip.style.setProperty('--c', hexColor(POWERUPS[this.picks[i]].color));
     });
-    this.ref('loadoutGrid').setAttribute('aria-label', `${this.picks.length} of ${LOADOUT_SIZE} chosen`);
+    this.ref('loadoutGrid').setAttribute('aria-label', `${this.picks.length} of ${size} chosen`);
     this.ref<HTMLButtonElement>('loadoutStart').disabled = !full;
   }
 
   private confirm(): void {
-    if (!this.isOpen() || this.picks.length !== LOADOUT_SIZE) return;
+    if (!this.isOpen() || this.picks.length !== this.size) return;
     const kinds = [...this.picks];
     (document.activeElement as HTMLElement | null)?.blur();
     this.callbacks.onConfirm(kinds);

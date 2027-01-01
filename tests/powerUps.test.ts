@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BALL, BRICK_HP, DROP, GRID, PADDLE, SHIELD, SIM } from '../src/gameplay/config';
-import { PICKABLE_KINDS, POWERUPS } from '../src/gameplay/powerups/powerUps';
+import { PICKABLE_KINDS, POWERUPS, runLimit } from '../src/gameplay/powerups/powerUps';
 import { BrickKind, POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
 import { RecordingWorld, ReplayWorld } from '../src/gameplay/Replay';
 import { World } from '../src/gameplay/World';
 import type { Campaign } from '../src/content/campaign';
+import { defaultPicks, picksOf } from '../src/content/levels';
 import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
 describe('power-up table', () => {
@@ -186,6 +187,99 @@ describe("a level's own drops", () => {
       }
       if (expected.length) expect(shares.size).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('limits on what bricks drop', () => {
+  const PICKS = [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Shield];
+  const verdant = SHIPPED_CAMPAIGN.firstLevel(
+    SHIPPED_CAMPAIGN.worlds.findIndex((world) => world.def.name === 'Verdant Hollow'),
+  );
+  /** Breaks the whole level; returns the kinds its bricks dropped. */
+  function clear(world: World): PowerUpKind[] {
+    const kinds: PowerUpKind[] = [];
+    for (const brick of world.bricks) {
+      if (!brick.alive || brick.kind === BrickKind.Steel) continue;
+      world.brickField.destroy(brick, 'ball');
+      for (const { active, kind } of world.drops.items) if (active && PICKABLE_KINDS.includes(kind)) kinds.push(kind);
+      world.drops.releaseAll();
+    }
+    return kinds;
+  }
+
+  it('never drop a kind twice in a level, nor past its limit in a run, and start afresh with the next run', () => {
+    const world = new World(SHIPPED_CAMPAIGN);
+    for (const seed of [1, 2, 3]) {
+      world.newGame(seed, verdant);
+      const total = new Map<PowerUpKind, number>();
+      for (let stage = 0; stage < 15; stage++) {
+        if (stage > 0) world.loadLevel(verdant + stage);
+        world.setLoadout(PICKS);
+        const kinds = clear(world);
+        expect(new Set(kinds).size).toBe(kinds.length);
+        for (const kind of kinds) total.set(kind, (total.get(kind) ?? 0) + 1);
+      }
+      // Always the same three: they run out before the end.
+      for (const kind of PICKS) {
+        expect(total.get(kind)).toBe(POWERUPS[kind].perRun);
+        expect(world.powerUps.dropsLeft(kind)).toBe(0);
+      }
+      expect(world.powerUps.dropsLeft(PowerUpKind.Time)).toBe(POWERUPS[PowerUpKind.Time].perRun);
+    }
+  });
+
+  it('have enough for every pick of a run', () => {
+    for (const world of SHIPPED_CAMPAIGN.worlds) {
+      const levels = world.levels.length;
+      const picks = world.levels.reduce((sum, level, stage) => sum + picksOf(level, stage), 0);
+      expect(PICKABLE_KINDS.reduce((sum, kind) => sum + runLimit(kind, levels), 0)).toBeGreaterThanOrEqual(picks);
+    }
+    for (const kind of PICKABLE_KINDS) expect(runLimit(kind, 10)).toBeLessThan(runLimit(kind, 15));
+  });
+
+  it('differ for every kind, and come to just what a 15-level run can drop', () => {
+    const limits = PICKABLE_KINDS.map((kind) => runLimit(kind, 15));
+    expect(new Set(limits).size).toBe(limits.length);
+    const picks = Array.from({ length: 15 }, (_, stage) => defaultPicks(stage));
+    const sum = (of: number[]) => of.reduce((a, b) => a + b, 0);
+    expect(sum(limits)).toBe(sum(picks));
+  });
+
+  it('let every pick drop exactly once', () => {
+    const world = new World(SHIPPED_CAMPAIGN);
+    for (const stage of [0, 5, 10, 14]) {
+      world.newGame(9, verdant + stage);
+      const picks = [PowerUpKind.Time, PowerUpKind.Magnet, PowerUpKind.Multi].slice(0, world.picks);
+      world.setLoadout(picks);
+      const kinds = clear(world);
+      expect(kinds).toHaveLength(picks.length);
+      expect(new Set(kinds)).toEqual(new Set(picks));
+    }
+  });
+
+  it('count a level tried again once, and play back the same', () => {
+    const world = new RecordingWorld(SHIPPED_CAMPAIGN);
+    world.newGame(5, verdant);
+    world.loadLevel(verdant + 13);
+    world.setLoadout(PICKS);
+    expect(clear(world)).toHaveLength(3);
+    expect(world.powerUps.dropsLeft(PowerUpKind.Fire)).toBe(3);
+    world.loadLevel(verdant + 14);
+    clear(world);
+    expect(world.powerUps.dropsLeft(PowerUpKind.Fire)).toBe(2);
+    world.restartLevel();
+    expect(world.powerUps.dropsLeft(PowerUpKind.Fire)).toBe(3);
+    world.setLoadout(PICKS);
+    world.step(SIM.step, { targetX: null, axis: 0, action: false });
+    const tape = JSON.parse(JSON.stringify(world.recording));
+    const kinds = clear(world);
+    const replay = new ReplayWorld(SHIPPED_CAMPAIGN);
+    replay.begin(tape);
+    expect(replay.powerUps.dropsLeft(PowerUpKind.Fire)).toBe(3);
+    expect(clear(replay)).toEqual(kinds);
+    // One from before the limits plays by the old rules.
+    replay.begin({ ...tape, dropped: undefined, loadout: [PowerUpKind.Fire] });
+    expect(clear(replay)).toEqual(Array(3).fill(PowerUpKind.Fire));
   });
 });
 

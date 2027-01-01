@@ -23,10 +23,11 @@
     <section id="level-tools" class="hud-panel layer-panel">
       <h2>Level <span id="level-number"></span></h2>
       <div class="level-picker" role="group" aria-label="Level">
-        <button id="level-prev" aria-label="Previous level" title="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level" title="Next level">›</button>
+        <button id="level-prev" aria-label="Previous level" title="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level" title="Next level">›</button><button data-remodel title="Find a variation of this level with the difficulty you want">Remodel…</button>
       </div>
       <label>Name<input id="level-name" maxlength="80" /></label>
       <label title="How long the player has to clear this level. When it runs out they restart it, or trade a spare life for more time.">Time goal (m:ss)<input id="level-time" maxlength="5" autocomplete="off" /></label>
+      <label title="How many power-ups the player picks before this level. Each drops once, spaced through the bricks.">Power-up picks<select id="level-picks"></select></label>
       <label class="check" title="A heart floats down from the top partway through the level, besides the pickups from bricks."><input id="level-extraLife" type="checkbox" /> Drops an Extra Life</label>
       <label class="check" title="A Slow floats down from the top partway through the level, besides the pickups from bricks."><input id="level-slow" type="checkbox" /> Drops a Slow</label>
       <p class="hint" id="level-state"></p>
@@ -124,7 +125,7 @@
     <section id="layouts-tools" class="hud-panel layer-panel" hidden>
       <h2>Layouts</h2>
       <div class="level-picker" role="group" aria-label="Level">
-        <button id="layouts-prev" aria-label="Previous level" title="Previous level">‹</button><select id="layouts-select" aria-label="Level"></select><button id="layouts-next" aria-label="Next level" title="Next level">›</button>
+        <button id="layouts-prev" aria-label="Previous level" title="Previous level">‹</button><select id="layouts-select" aria-label="Level"></select><button id="layouts-next" aria-label="Next level" title="Next level">›</button><button data-remodel title="Find a variation of this level with the difficulty you want">Remodel…</button>
       </div>
       <p class="hint" id="layouts-facts"></p>
       <div class="actions"><button id="layouts-edit">Edit level</button><button id="layouts-test">▶ Test</button></div>
@@ -141,7 +142,7 @@
     <section id="difficulty-tools" class="hud-panel layer-panel" hidden>
       <h2>Difficulty</h2>
       <div class="level-picker" role="group" aria-label="Level">
-        <button id="review-prev" aria-label="Previous level" title="Previous level">‹</button><select id="review-select" aria-label="Level"></select><button id="review-next" aria-label="Next level" title="Next level">›</button>
+        <button id="review-prev" aria-label="Previous level" title="Previous level">‹</button><select id="review-select" aria-label="Level"></select><button id="review-next" aria-label="Next level" title="Next level">›</button><button data-remodel title="Find a variation of this level with the difficulty you want">Remodel…</button>
       </div>
       <div id="review-tuning"></div>
       <h3>Simulation</h3>
@@ -217,7 +218,7 @@
           <div class="layout-results"></div>
           <div class="manual-results"></div>
         </div>
-        <div class="layout-actions"><span></span><button data-do="edit">Edit</button><button data-do="test">▶ Test</button></div>
+        <div class="layout-actions"><span></span><button data-do="edit">Edit</button><button data-do="remodel">Remodel</button><button data-do="test">▶ Test</button></div>
       </article>
     </template>
     <dialog id="world-dialog" aria-labelledby="world-dialog-title">
@@ -247,6 +248,19 @@
           <p class="hint">Place and tune it with Hazard in the design menu, beside the world.</p>
         </section>
       </div>
+    </dialog>
+    <dialog id="remodel-dialog" aria-labelledby="remodel-title">
+      <form method="dialog" class="dialog-head"><h2 id="remodel-title">Remodel</h2><button>Close</button></form>
+      <div class="remodel-controls">
+        <label title="On this world's scale: its easiest level is 3, its hardest 9">Target score<input id="remodel-target" type="number" min="3" max="9" step="0.1" /></label>
+        <button id="remodel-run" class="primary">Remodel</button>
+        <p class="hint" id="remodel-hint"></p>
+      </div>
+      <div class="remodel-sides">
+        <section><h3>Existing <b id="remodel-old-score"></b></h3><div id="remodel-old-grid" class="layout-grid"></div><p class="hint" id="remodel-old-facts"></p></section>
+        <section><h3>New <b id="remodel-new-score"></b></h3><div id="remodel-new-grid" class="layout-grid"></div><p class="hint" id="remodel-new-facts"></p></section>
+      </div>
+      <div class="remodel-foot"><div><progress id="remodel-progress" aria-label="Looking for a layout" hidden></progress><p class="hint" id="remodel-status" role="status"></p></div><button id="remodel-use" class="primary" disabled>Use new layout</button></div>
     </dialog>
     <dialog id="ambience-dialog" class="settings-dialog" aria-labelledby="ambience-dialog-title">
       <form method="dialog" class="dialog-head"><h2 id="ambience-dialog-title">Ambience</h2><button>Close</button></form>

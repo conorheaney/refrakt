@@ -6,6 +6,9 @@ import { World } from '../../src/gameplay/World';
 import { watchPlay, type Play } from './play';
 import { Player, profiles, type Condition, type Skill, type Timing } from './player';
 
+/** What the simulated player picks: as many as the level allows, in this order, so every attempt at it has the same. */
+const PICKS = [PowerUpKind.Shield, PowerUpKind.Magnet, PowerUpKind.Multi, PowerUpKind.Fire];
+
 export function trial(
   world: World,
   stage: number,
@@ -18,7 +21,7 @@ export function trial(
   const seed = Math.imul(747796405, index + 1) >>> 0;
   const player = new Player(skill, condition, seed, skill === 'intermediate' ? personal : undefined);
   world.newGame(seed, stage);
-  world.setLoadout([PowerUpKind.Shield, PowerUpKind.Magnet]);
+  world.setLoadout(world.picks ? PICKS.slice(0, world.picks) : null);
   for (let tick = 0; world.timeLeft > 0 && world.phase !== 'cleared' && world.phase !== 'over'; tick++) {
     if (tick * SIM.step > world.timeLimit + 60) throw new Error('Simulation stalled');
     world.step(SIM.step, player.step(world, tick));
@@ -34,6 +37,8 @@ export function simulate(
   stages?: readonly number[],
   personal?: Timing,
   skills: readonly Skill[] = Object.keys(profiles) as Skill[],
+  /** The attempt to start from: each has a seed of its own, so a run can be made in parts. */
+  first = 0,
 ) {
   const data = validateWorld(file);
   // The historical noWisps control removes the selected world's hazard, keeping its ambience.
@@ -56,7 +61,7 @@ export function simulate(
     const runs = skills.flatMap((skill) =>
       Array.from({ length: rounds }, (_, i) => {
         pulls = losses = 0;
-        const { seed, lapses } = trial(world, stage, condition, skill, i, personal, () => watch?.step());
+        const { seed, lapses } = trial(world, stage, condition, skill, first + i, personal, () => watch?.step());
         const clear = world.phase === 'cleared';
         return {
           skill,

@@ -93,16 +93,26 @@ try {
   assert.equal(await evaluate('localStorage.getItem("refrakt.authored-worlds")'), null);
   const backup = path.join(artifacts, 'world.json');
   await writeFile(backup, JSON.stringify(saved));
+  const stored = {
+    key: 'refrakt.manual.demo.123.0.456',
+    value: { stage: 0, seconds: 20, outcome: 'clear', losses: 0, returns: 4 },
+  };
+  await store.stats([stored]);
+  // An attempt kept by the browser, as older editors did, stays out of the file: that is the only place for them.
   // Mark the old page: Page.reload returns before it is torn down, and its library would pass the check below.
   await evaluate(
-    `localStorage.setItem('refrakt.manual.demo.123.0.456',JSON.stringify([{stage:0,seconds:20,outcome:'clear',losses:0,returns:4}]));window.__beforeReload = true`,
+    `localStorage.setItem('refrakt.manual.demo.123.0.456',JSON.stringify([{stage:0,seconds:25,outcome:'clear',losses:0,returns:9}]));window.__beforeReload = true`,
   );
   await send('Page.reload');
   await until(
     () => evaluate('!window.__beforeReload && document.querySelectorAll("#library option").length === 2'),
     'saved library reload',
   );
-  await until(async () => (await store.stats()).records.length === 1, 'imported browser attempt');
+  await until(
+    () => evaluate('document.querySelector("#stats-storage").textContent.startsWith("Saved")'),
+    'stats read from the file',
+  );
+  assert.deepEqual((await store.stats()).records, [stored], 'no attempts taken from the browser');
   await evaluate('const s=document.querySelector("#library");s.selectedIndex=1;s.dispatchEvent(new Event("change"))');
   assert.equal(await evaluate('document.querySelector("#world-name").value'), 'Browser smoke world');
   // Scarabs (shared path tool): draw a nest (entry point then one path point, finished by clicking the last point
@@ -287,6 +297,22 @@ try {
     ),
     true,
   );
+  // Remodel: a variation of the level, fully simulated, beside the level as it is. Closing it changes nothing.
+  const beforeRemodel = (await store.stats()).records.length;
+  await evaluate('document.querySelector("#difficulty-tools [data-remodel]").click()');
+  assert.equal(await evaluate('document.querySelector("#remodel-dialog").open'), true);
+  assert.ok((await evaluate('Number(document.querySelector("#remodel-target").value)')) >= 3);
+  assert.ok((await count('#remodel-old-grid .layout-brick')) > 0);
+  await evaluate('document.querySelector("#remodel-run").click()');
+  await until(
+    () => evaluate('document.querySelector("#remodel-status").textContent.includes("over 200 attempts")'),
+    'remodelled level',
+    120000,
+  );
+  assert.ok((await count('#remodel-new-grid .layout-brick')) > 0);
+  assert.equal(await evaluate('document.querySelector("#remodel-use").disabled'), false);
+  await evaluate('document.querySelector("#remodel-dialog .dialog-head button").click()');
+  assert.equal((await store.stats()).records.length, beforeRemodel);
   await evaluate(
     `{const time=document.querySelector('#review-time');time.value='0:50';time.dispatchEvent(new Event('change'));}`,
   );

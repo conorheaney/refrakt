@@ -1,4 +1,4 @@
-import { COMBO, LOADOUT_SIZE } from '../gameplay/config';
+import { COMBO } from '../gameplay/config';
 
 /** The overlay's markup: the HUD, the combo's callouts, the banner, the popups' layer and every screen. Elements the
  * code reaches for are named by `data-ref` (see uiRefs.ts), screens by `data-screen`. */
@@ -157,7 +157,7 @@ export const TEMPLATE = /* html */ `
   place. The power-ups in the side bays, and Start in the raised centre bay under a pip for each pick. (The way out is
   the top bar's pause button.)
 -->
-<section class="screen loadout" data-screen="loadout" aria-label="Choose ${LOADOUT_SIZE} power-ups">
+<section class="screen loadout" data-screen="loadout" aria-label="Choose power-ups">
   <div class="dock">
     <p class="loadout-tip" data-ref="loadoutTip" aria-live="polite"></p>
     <div class="dock-glass"></div>

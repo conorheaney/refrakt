@@ -7,14 +7,16 @@ import {
   validateWorld,
 } from '../../src/content/authoredWorlds';
 import { isTimeLimit, LEVEL_DROP_NAMES, TIME_LIMITS } from '../../src/content/levels';
+import { DROP } from '../../src/gameplay/config';
 import { clock, parseClock } from '../../src/app/clock';
 import { fitBackground } from './backgroundImage';
 import { BrickGrid } from './BrickGrid';
 import { layoutsView } from './LayoutViewer';
 import { difficultyView, showReadout, type ReviewHost } from './DifficultyView';
+import { remodelDialog } from './RemodelDialog';
 import { replaysView } from './Replays';
 import { collectManual } from './manual';
-import { startStats } from './PlaytestStats';
+import { startStats, statsUnsaved } from './PlaytestStats';
 import { download, el } from './dom';
 import { MusicPreview } from './MusicPreview';
 import { EditorModel, type HazardParts } from './EditorModel';
@@ -201,6 +203,7 @@ function render(): void {
   music.follow();
   el<HTMLInputElement>('level-name').value = model.level.name;
   el<HTMLInputElement>('level-time').value = clock(model.timeLimit);
+  el<HTMLSelectElement>('level-picks').value = String(model.picks);
   for (const drop of LEVEL_DROP_NAMES) el<HTMLInputElement>(`level-${drop}`).checked = model.levelDrops.includes(drop);
   el('remove-background').hidden = !data.backgroundImage;
   el('background-info').textContent = data.backgroundImage
@@ -244,6 +247,11 @@ el('level-time').addEventListener('change', () => {
     return;
   }
   if (seconds !== model.timeLimit) model.setTimeLimit(seconds);
+  render();
+});
+for (let n = 0; n <= DROP.maxPerLevel; n++) el<HTMLSelectElement>('level-picks').add(new Option(String(n)));
+el('level-picks').addEventListener('change', () => {
+  model.setPicks(Number(el<HTMLSelectElement>('level-picks').value));
   render();
 });
 for (const drop of LEVEL_DROP_NAMES)
@@ -448,6 +456,21 @@ function refreshOverview(): void {
   const intent = document.body.dataset.intent as Intent | undefined;
   if (intent && isOverview(intent)) overviews?.[intent].refresh();
 }
+const remodeller = remodelDialog({
+  world: () => model.data,
+  apply: (stage, rows) => {
+    model.selectLevel(stage);
+    model.setRows(rows);
+    render();
+  },
+  measured: () => {
+    refreshTabs();
+    refreshOverview();
+  },
+  status,
+});
+for (const open of document.querySelectorAll('[data-remodel]'))
+  open.addEventListener('click', () => remodeller.open(model.selected));
 void startStats().then(() => {
   const host: ReviewHost = {
     world: () => model.data,
@@ -455,12 +478,13 @@ void startStats().then(() => {
     select: selectLevel,
     edit: () => setIntent('level'),
     test: testLevel,
+    remodel: (stage) => remodeller.open(stage),
     setTime: (seconds) => {
       model.setTimeLimit(seconds);
       render();
     },
-    setDrops: (drops) => {
-      model.setDrops(drops);
+    setPicks: (picks) => {
+      model.setPicks(picks);
       render();
     },
     setLevelDrop: (drop, on) => {
@@ -521,7 +545,7 @@ function closePreview(): void {
 el('close-preview').addEventListener('click', () => el<HTMLDialogElement>('preview').close());
 el('preview').addEventListener('close', closePreview);
 window.addEventListener('beforeunload', (event) => {
-  if (model.dirty) {
+  if (model.dirty || statsUnsaved()) {
     event.preventDefault();
     event.returnValue = '';
   }

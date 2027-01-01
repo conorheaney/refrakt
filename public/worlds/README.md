@@ -12,11 +12,12 @@ The ball's walls come only from the ball area.
 Each world is its own run. The menu lists them in `index.json` order.
 New worlds have 15 levels. Existing 10-level worlds remain playable.
 
-An optional per-level `powerUpDrops` value (0–4) spaces pickups evenly across
-the glass, ceramic, armoured and phase bricks destroyed. Include at least that
-many eligible bricks. Explosions count when they destroy eligible bricks.
-The loadout still determines which pickups appear. Omitting the field keeps
-the random drop rules.
+Before each level the player picks power-ups: one on levels 1–5, two on 6–10 and
+three from 11. An optional per-level `powerUpDrops` value (0–4) overrides this.
+Each pick drops once, spaced evenly across the glass, ceramic, armoured and phase
+bricks destroyed. Include at least that many eligible bricks. Explosions count
+when they destroy eligible bricks. Each kind also has a limit for the whole run
+(`perRun` in `src/gameplay/powerups/powerUps.ts`).
 
 Levels also drop power-ups of their own, which float down from the top at a
 random moment: an Extra Life on levels 5 and 10 and a Slow on levels 3, 8 and 13
@@ -24,8 +25,7 @@ of every world. Optional per-level `extraLife` and `slow` values (`true` or
 `false`) override this.
 
 **Outer Space** and **Verdant Hollow** each have 15 levels. The five-level
-bands allow 60, 90 and 120 seconds. Pickups start at one per level, rise to two
-on level 6, three on level 12 and four on level 14. Glass appears from the start.
+bands allow 60, 90 and 120 seconds. Glass appears from the start.
 Ceramic joins on level 3, two explosives on 4, a prism on 5, phase on 8,
 armour on 10 and steel on 12. Each type stays in all later formations.
 
