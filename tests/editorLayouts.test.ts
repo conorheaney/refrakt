@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import forest from '../public/worlds/verdant-hollow.json';
+import forest from './support/verdant-hollow.json';
 import space from '../public/worlds/outer-space.json';
 import tomb from '../public/worlds/pharoughs-tomb.json';
 import { layouts } from '../editor/src/layouts';
 import { validateWorld } from '../src/content/authoredWorlds';
 import { BrickKind } from '../src/gameplay/types';
 
-// The editor ships no reports at present: these are earlier ones.
+// The editor ships no reports at present: these are earlier ones, of the world in support/.
 vi.mock('../editor/src/playtests.json', () => import('./support/playtests.json'));
 
 it('reads the actual brick types, time bands and random drops in a ten-level draft', () => {

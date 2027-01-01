@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import forest from '../public/worlds/verdant-hollow.json';
+import forest from './support/verdant-hollow.json';
 import space from '../public/worlds/outer-space.json';
 import {
   assess,
@@ -21,7 +21,7 @@ import { STANDARD } from '../tools/difficulty/player';
 import { onlyPlayer, score, type Experiment } from '../tools/difficulty/score';
 import { simulate, trial } from '../tools/difficulty/simulate';
 
-// The editor ships no reports at present: these are earlier ones, as `npm run measure:verdant -- --publish` writes them.
+// The editor ships no reports at present: these are earlier ones, of the world in support/, as `npm run measure:verdant -- --publish` writes them.
 vi.mock('../editor/src/playtests.json', () => import('./support/playtests.json'));
 
 const report = (file: AuthoredWorld, source?: Source) => assess(file, layouts(file), source);
