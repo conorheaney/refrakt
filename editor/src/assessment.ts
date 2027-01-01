@@ -1,7 +1,15 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { Attempt } from '../../src/app/recordAttempts';
 import { TAIL, timePlayed, type Play, type Times } from '../../tools/difficulty/play';
-import { rate, weights, type Components, type measure, type Part } from '../../tools/difficulty/score';
+import {
+  rate,
+  scaleOf,
+  scoreOn,
+  weights,
+  type Components,
+  type measure,
+  type Part,
+} from '../../tools/difficulty/score';
 import {
   archived,
   levelFingerprint,
@@ -254,6 +262,25 @@ export function assess(file: AuthoredWorld, cards: Layout[], source: Source | un
   }
   for (const report of reports) report.flags = flagsOf(reports, report.stage, source?.runs ?? 0);
   return reports;
+}
+
+/**
+ * What a level scores on the simulation's scale with your clears and times in place of the simulated player's. The rest
+ * of the score is the level's own (its bricks, ball speed, hazard and blocked shots), so results the same as the
+ * simulation's score the same. It can pass 3 or 9. Undefined without an up-to-date simulation of the level.
+ */
+export function yourScore(
+  reports: readonly Report[],
+  runs: number,
+  stage: number,
+  yours: { clears: number; time: number; runs: number },
+): number | undefined {
+  const { row, layout, stale } = reports[stage];
+  if (!row || stale || reports.some((r) => !r.row)) return undefined;
+  const scale = scaleOf(reports.map((r) => components(r.row!, r.layout, runs)));
+  const simulated = components(row, layout, runs);
+  const mine = components({ ...row, clears: yours.clears, time: yours.time }, layout, yours.runs);
+  return row.score + scoreOn(scale, mine) - scoreOn(scale, simulated);
 }
 
 /** A level's results as they are kept. They are scored against the rest of its world (rate). */

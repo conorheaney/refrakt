@@ -5,7 +5,8 @@ import { make } from './dom';
 export type Measure = 'score' | 'clears' | 'time';
 /** What you did on a level, from your recorded attempts. */
 export interface Personal {
-  score: number;
+  /** On the simulation's scale; absent without an up-to-date simulation of the level. */
+  score?: number;
   time: number;
   clears: number;
   runs: number;

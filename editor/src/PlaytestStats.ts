@@ -10,7 +10,7 @@ type Metadata = {
   level?: string;
   levels?: string[];
   timeLimit?: number;
-  summary?: { score: number; time: number; clears: number; attempts: number };
+  summary?: { time: number; clears: number; attempts: number };
 };
 /** Where a world's simulation is kept: each run replaces the one before in its slot. */
 export type Slot = 'baseline' | 'latest';

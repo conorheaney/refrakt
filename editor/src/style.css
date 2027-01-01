@@ -263,6 +263,8 @@ body[data-tool=overview] #areas { visibility: hidden; }
 .review-open { display: flex; gap: 9px; max-width: 260px; padding: 3px 4px; border: 0; background: none; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .review-open:hover { background: none; color: #a5e7de; }
 #review-table .change { margin-left: 7px; }
+#review-table .versus { margin-left: 7px; color: #ffdc99; font-weight: 600; }
+#review-table td:nth-child(4) b { font-weight: 400; }
 #review-table .change.real { color: #e8f0fa; font-weight: 700; }
 #review-table td:nth-child(3) b { display: inline-block; min-width: 2.9em; }
 /* Each player's clear rate along one 0–100% track. */
@@ -349,7 +351,7 @@ body:not(.hud-hidden) :is(#replays-tools,#replays-board) { display: flex; flex-d
 #replay-play { min-width: 104px; }
 #replay-status { margin-left: auto; color: #b6dcd8; font-size: 16px; font-variant-numeric: tabular-nums; }
 /* The table gives up its least telling columns as the window narrows: all of it is in the panel too. */
-@media(max-width:1500px) { #review-table :is(th,td):nth-child(7),#review-table td:nth-child(5) small { display: none; } #review-table :is(th,td) { padding-inline: 6px; } }
+@media(max-width:1500px) { #review-table :is(th,td):nth-child(7),#review-table td:nth-child(5) small,#review-table td:nth-child(4) b + small { display: none; } #review-table :is(th,td) { padding-inline: 6px; } }
 @media(max-width:1200px) { .board { left: 398px; } #replays-tools #replay-list button { grid-template-columns: 6.1em minmax(0,1fr) 2.5em; } #replay-list small:nth-of-type(1) { display: none; } #review-table :is(th,td):is(:nth-child(4),:nth-child(8),:nth-child(9)) { display: none; } #review-table :is(th,td) { padding-inline: 6px; } .part { grid-template-columns: 8.6em 1fr 2em 1.9em; } }
 #preview-screen { height: 100%; background: #0b1018; }
 #preview.manual { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }

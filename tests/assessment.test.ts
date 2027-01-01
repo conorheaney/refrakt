@@ -9,6 +9,7 @@ import {
   fromResults,
   interval,
   timeForShare,
+  yourScore,
   type Source,
 } from '../editor/src/assessment';
 import { layouts } from '../editor/src/layouts';
@@ -42,6 +43,27 @@ describe('level assessment', () => {
     expect(levels[14].parts!.hp).toBe(Math.max(...levels.map((l) => l.parts!.hp)));
     expect(levels[0].parts!.speed).toBe(0);
     expect(levels[14].parts!.speed).toBe(1);
+  });
+
+  it('scores your attempts on the simulation’s scale', () => {
+    const file = recorded(forest);
+    const source = fromArchive(file)!;
+    const levels = report(file, source);
+    levels.forEach(({ row, layout }, stage) => {
+      const yours = (clears: number, time: number) =>
+        yourScore(levels, source.runs, stage, { clears, time, runs: source.runs })!;
+      // The same results make the same score, however easy or hard the level.
+      expect(yours(row!.clears, row!.time)).toBeCloseTo(row!.score, 10);
+      expect(yours(row!.clears, row!.time - 5)).toBeLessThan(row!.score);
+      expect(yours(row!.clears - 5, row!.time)).toBeGreaterThan(row!.score);
+      expect(yours(0, layout.seconds)).toBeGreaterThan(row!.score);
+    });
+    const yours = { clears: 1, time: 30, runs: 1 };
+    expect(yourScore(report(file), 0, 0, yours)).toBeUndefined();
+    file.levels[3] = { ...file.levels[3], powerUpDrops: 0 };
+    const edited = report(file, source);
+    expect(yourScore(edited, source.runs, 3, yours)).toBeUndefined();
+    expect(yourScore(edited, source.runs, 4, yours)).toBeDefined();
   });
 
   it('keeps an edited level’s old results, marked out of date', () => {

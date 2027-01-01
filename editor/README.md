@@ -41,7 +41,7 @@ Each card shows breakable HP, starting ball speed and power-up picks, the simula
 **Difficulty** in the design menu, also reached from the **Difficulty** line in the Level and Layouts panels. The board compares every level; the panel on the left holds the selected level's settings and results and the simulation. The selected level is the same one in every view.
 
 - **The chart** has one point a level: the difficulty score, the clear rate, or the share of the clock the median attempt uses. The dashed line is an even climb from 3 to 9. Hover for values, click to select a level.
-- **The table** lists the same results, what makes each level hard, and what stands out, such as dips and jumps. Hover over a clear rate for the range it most likely lies in. A gold **⚑ Reached** marks how far your last manual run got, or **⚑ Finished** if you cleared the last level.
+- **The table** lists the same results, what makes each level hard, and what stands out, such as dips and jumps. Hover over a clear rate for the range it most likely lies in. Once you have attempts at a level, the gold figures under **Difficulty** and **Median time** are yours minus the simulation's: above zero means harder or slower for you. They are left out while a level's simulation is out of date. A gold **⚑ Reached** marks how far your last manual run got, or **⚑ Finished** if you cleared the last level.
 - **The panel on the left** explains the selected level: the parts of its score, its clear rate with and without the hazard, how attempts fail, and your last attempts.
 
 One standard player is simulated, playing each level with the hazard and, to measure its effect, without. **Timing** can match its reactions to yours.
@@ -73,7 +73,7 @@ The simulation also follows how its attempts are played. These need one run in t
 
 **Manual run** plays the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the editor. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button plays one level without recording.
 
-The gold **You** score is a personal estimate from the two difficulty inputs seen directly. It scales the failure rate and median fraction of time used in a 30 to 25 ratio onto 3–9. Failed attempts count as the time limit. A single attempt is provisional. It uses the latest 100 attempts on the matching level and world settings.
+The gold **You** score is on the simulation's scale. It is the level's score with your clear rate and median time in place of the simulated player's; brick HP, ball speed, hazard and blocked shots stay the same. Matching the simulation's results gives its score exactly, and yours can pass 3 or 9. It needs an up-to-date simulation of the level. Failed attempts count as the time limit. A single attempt is provisional. It uses the latest 100 attempts on the matching level and world settings.
 
 #### Remodelling a level
 
@@ -109,7 +109,7 @@ Replay uses a separate silent game view. It skips menus, pauses and presentation
 
 ### Playtest files
 
-The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps attempts beyond the 100 used to calculate the personal estimate, but only each world's current simulations.
+The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps attempts beyond the 100 used for your score, but only each world's current simulations.
 
 That file is the only place they are kept: nothing is stored in the browser, and copies left there by older versions are ignored. Deleting records from the file removes them for good. The Difficulty view shows the file status, and **Download stats** exports the current archive to a separate JSON file. If the file can't be written, the status says so, the editor tries again with the next result, and it warns before closing with unsaved results, so you can download them first.
 

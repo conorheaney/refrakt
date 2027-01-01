@@ -21,9 +21,7 @@ export function manualStats(rows: Attempt[], limit: number) {
   const clears = rows.filter((r) => r.outcome === 'clear').length;
   const mid = Math.floor(rows.length / 2);
   const time = (times[mid] + times[rows.length - 1 - mid]) / 2;
-  // Normalise the simulator's two directly observable terms (failure and clock pressure).
-  const score = 3 + (6 * (30 * (1 - clears / rows.length) + (25 * time) / limit)) / 55;
-  return { time, clears, score };
+  return { time, clears };
 }
 
 /** How far a run got, from its last attempt: clearing a level leads to the next. `finished`: there was none. */
@@ -74,7 +72,6 @@ export function collectManual(file: AuthoredWorld, counted: () => void, failed: 
         attempts: rows.length,
         clears: stats.clears,
         time: +stats.time.toFixed(1),
-        score: +stats.score.toFixed(1),
       },
     });
     counted();

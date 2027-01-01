@@ -73,10 +73,10 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
         results.classList.toggle('stale', stale);
         if (stale) results.setAttribute('title', 'Edited since it was simulated');
       }
-      const mine = personal(data, stage, seconds);
+      const mine = personal(data, stage, seconds, reports, source);
       if (mine)
         card.querySelector('.manual-results')!.textContent =
-          `You ${mine.score.toFixed(1)} · ${mine.clears}/${mine.runs} clears`;
+          `You ${mine.score === undefined ? '' : `${mine.score.toFixed(1)} · `}${mine.clears}/${mine.runs} clears`;
 
       const note = card.querySelector('.layout-actions span')!;
       note.textContent = !hp

@@ -23,7 +23,7 @@ it('records each original deadline once and starts a fresh attempt on restart', 
   expect(rows[1]).toMatchObject({ stage: 0, seconds: 12, outcome: 'lost' });
   world.loadLevel(1);
   expect(rows).toHaveLength(2);
-  expect(manualStats(rows, 60)).toEqual({ score: 9, clears: 0, time: 60 });
+  expect(manualStats(rows, 60)).toEqual({ clears: 0, time: 60 });
 });
 
 it('uses the original clock as the cost of a failed attempt', () => {
@@ -31,7 +31,6 @@ it('uses the original clock as the cost of a failed attempt', () => {
   const results = manualStats([attempt, { ...attempt, outcome: 'lost', seconds: 15 }], 60);
   expect(results.time).toBe(45);
   expect(results.clears).toBe(1);
-  expect(results.score).toBeCloseTo(6.68, 2);
 });
 
 it('knows how far a run got from its last attempt', () => {

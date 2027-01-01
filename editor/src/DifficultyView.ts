@@ -20,6 +20,7 @@ import {
   PARTS,
   TIME_NAMES,
   timeForShare,
+  yourScore,
   type Report,
   type Source,
 } from './assessment';
@@ -70,9 +71,18 @@ function otherSources(file: AuthoredWorld): Source[] {
   return sources.filter((s): s is Source => s?.rows.length === file.levels.length);
 }
 
-export function personal(file: AuthoredWorld, stage: number, seconds: number): Personal | undefined {
+/** Your results at a level, scored against `reports` on the world from `source`. */
+export function personal(
+  file: AuthoredWorld,
+  stage: number,
+  seconds: number,
+  reports: Report[],
+  source: Source | undefined,
+): Personal | undefined {
   const rows = attempts(manualKey(file, stage));
-  return rows.length ? { ...manualStats(rows, seconds), runs: rows.length } : undefined;
+  if (!rows.length) return undefined;
+  const yours = { ...manualStats(rows, seconds), runs: rows.length };
+  return { ...yours, score: source && yourScore(reports, source.runs, stage, yours) };
 }
 
 /** Every level of `file` beside its current results. */
@@ -125,7 +135,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     shown = file.key;
     cards = layouts(file);
     ({ source, reports } = worldReports(file, cards));
-    you = cards.map(({ seconds }, i) => personal(file, i, seconds));
+    you = cards.map(({ seconds }, i) => personal(file, i, seconds, reports, source));
     const others = source ? otherSources(file) : [];
     // Two runs of the same version differ only by their seeds or timing: compare with an older version by default.
     const settings = worldFingerprint(file);
@@ -178,6 +188,14 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     return mark;
   }
 
+  /** How far your result is from the simulation's, in your colour. Nothing without both, on the same version of the level. */
+  function versus(mine: number | undefined, simulated: number, stale: boolean, title: string): HTMLElement | '' {
+    if (mine === undefined || stale) return '';
+    const mark = make('small', 'mine versus', signed(+(mine - simulated).toFixed(1), 1));
+    mark.title = title;
+    return mark;
+  }
+
   function drawTable(): void {
     const runs = source?.runs ?? 0;
     const notes = [];
@@ -206,18 +224,37 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
           if (!(event.target as Element).closest('button')) host.select(stage);
         });
         const cell = (...content: (Node | string)[]) => line.append(make('td', '', ...content));
+        const mine = you[stage];
         if (row) {
           const before = stale || !changed[stage] ? undefined : baseline?.rows[stage]?.score;
           const change = before === undefined ? 0 : +(row.score - before).toFixed(1);
-          cell(make('b', '', row.score.toFixed(1)), change ? make('small', 'change', signed(change, 1)) : '');
+          cell(
+            make('b', '', row.score.toFixed(1)),
+            versus(
+              mine?.score === undefined ? undefined : +mine.score.toFixed(1),
+              row.score,
+              stale,
+              `You ${mine?.score?.toFixed(1)}, simulation ${row.score.toFixed(1)}, from your clears and times in place of its. Above 0: harder for you.`,
+            ),
+            change ? make('small', 'change', signed(change, 1)) : '',
+          );
           const [from, to] = interval(row.clears, runs);
           cell(make('b', '', percent(clearRate(row.clears, runs))), clearChange(stage));
           line.lastElementChild!.setAttribute('title', `Most likely between ${percent(from)} and ${percent(to)}`);
-          cell(clock(row.time), make('small', '', ` of ${clock(layout.seconds)}`));
+          cell(
+            make('b', '', row.time.toFixed(1)),
+            make('small', '', `of ${layout.seconds} s`),
+            versus(
+              mine && +mine.time.toFixed(1),
+              row.time,
+              stale,
+              `Your median ${mine?.time.toFixed(1)} s, simulation ${row.time.toFixed(1)} s. Above 0: you are slower.`,
+            ),
+          );
         } else {
           cell('–');
           cell('–');
-          cell(make('small', '', `Goal ${clock(layout.seconds)}`));
+          cell(make('small', '', `Goal ${layout.seconds} s`));
         }
         const play = row?.play?.all;
         if (play) {
@@ -235,9 +272,8 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
           cell(`${play.gap.toFixed(0)} s`);
           cell(play.losses.toFixed(1));
         } else for (let i = 0; i < 4; i++) cell('–');
-        const mine = you[stage];
         cell(
-          mine ? make('b', 'mine', mine.score.toFixed(1)) : '–',
+          mine ? make('b', 'mine', mine.score?.toFixed(1) ?? '') : '–',
           mine ? make('small', '', ` ${mine.clears}/${mine.runs}`) : '',
         );
         const notes = !layout.hp
@@ -419,9 +455,13 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       }
       list.append(item);
     }
-    const summary = `${stats.score.toFixed(1)}/10 · ${stats.clears} of ${rows.length} cleared · median ${clock(stats.time)}`;
+    const score = you[stage]?.score;
+    const summary = `${score === undefined ? '' : `${score.toFixed(1)} · `}${stats.clears} of ${rows.length} cleared · median ${clock(stats.time)}`;
     const text = make('p', '', summary);
-    text.title = 'A personal estimate from your failures and median clock use. It is not on the simulation’s scale.';
+    text.title =
+      score === undefined
+        ? 'Simulate this level to score your attempts on the same scale.'
+        : 'On the simulation’s scale: this level’s score with your clears and times in place of the simulated player’s.';
     return [text, list];
   }
 
