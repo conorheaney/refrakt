@@ -2,7 +2,6 @@ import { validateWorld, type AuthoredWorld } from '../../src/content/authoredWor
 import type { Recording } from '../../src/gameplay/Replay';
 import { clock } from '../../src/app/clock';
 import type { Attempt } from '../../src/app/recordAttempts';
-import type { Condition, Skill } from '../../tools/difficulty/player';
 import { outcomeName, shortDate } from './assessment';
 import { button, el, make } from './dom';
 import { manualKey } from './manual';
@@ -15,8 +14,8 @@ import type { Request, ReplayReply, ReplaySeed } from './simulation.worker';
 
 /** What to show. */
 export interface Watch {
-  skill?: Skill;
-  condition?: Condition;
+  /** The simulated player's attempts, at the level as it plays. */
+  simulated?: boolean;
   /** List only failures, and play the first. */
   failed?: boolean;
   /** One of your own recordings, to play at once. */
@@ -34,14 +33,6 @@ interface Item {
 type Show = 'all' | 'failed' | 'cleared';
 
 const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-
-/** Names the hazard in a list of players' states, and offers playing without it only where there is one. */
-export function hazardOption(states: HTMLSelectElement, file: AuthoredWorld): void {
-  const option = states.querySelector<HTMLOptionElement>('[value=noWisps]')!;
-  option.hidden = option.disabled = !file.hazard;
-  option.textContent = file.hazard === 'wisps' ? 'Fresh, no wisps' : 'Fresh, no hazard';
-  if (!file.hazard && states.value === 'noWisps') states.value = 'fresh';
-}
 
 /**
  * Replays in the design menu: the attempts at the selected level in the panel, and the chosen one on the board. The
@@ -68,7 +59,7 @@ export function replaysView(host: ReviewHost) {
   let playFirst = false;
   let recording: string | undefined;
 
-  /** The world as these attempts are played: without its hazard for the no-hazard players. */
+  /** The world as these attempts are played: without its hazard if that is off. */
   const played = (): AuthoredWorld =>
     isManual() || condition.value !== 'noWisps'
       ? file
@@ -211,7 +202,6 @@ export function replaysView(host: ReviewHost) {
     file = host.world();
     at = host.selected();
     listedFor = wanted();
-    el('replay-state').hidden = isManual();
     if (isManual()) {
       items = attempts(manualKey(file, at))
         .reverse()
@@ -235,10 +225,8 @@ export function replaysView(host: ReviewHost) {
       waiting('Add breakable bricks first.');
       return;
     }
-    const skill = source.value as Skill;
-    const control = condition.value as Condition;
     const results = latestSimulation(simulationKey(file));
-    const rounds = results ? results.runs / 3 : FULL_SEEDS;
+    const rounds = results?.runs ?? FULL_SEEDS;
     const key = [listedFor, rounds, JSON.stringify(results?.timing)].join('/');
     const known = checked.get(key);
     if (known) {
@@ -252,10 +240,10 @@ export function replaysView(host: ReviewHost) {
     scan = simulate(
       {
         file: { ...played(), backgroundImage: undefined },
-        condition: control,
+        condition: condition.value === 'noWisps' ? 'noWisps' : 'fresh',
         rounds,
         timing: results?.timing,
-        selection: { stage: at, skill },
+        record: at,
       },
       (reply) => {
         if ('error' in reply) {
@@ -283,7 +271,10 @@ export function replaysView(host: ReviewHost) {
     );
   }
 
-  source.onchange = condition.onchange = choose;
+  source.onchange = condition.onchange = () => {
+    el('replay-state').hidden = isManual() || !host.world().hazard;
+    choose();
+  };
   button('replay-prev').onclick = () => step(-1);
   button('replay-next').onclick = () => step(1);
   filters.forEach((b) => {
@@ -318,15 +309,18 @@ export function replaysView(host: ReviewHost) {
   return {
     /** After an edit, a manual attempt, or another level or world: lists the attempts again if they are others now. */
     refresh(): void {
-      hazardOption(condition, host.world());
+      if (!host.world().hazard) condition.value = 'fresh';
       showReadout('replays-difficulty', host.world(), host.selected());
+      el('replay-state').hidden = isManual() || !host.world().hazard;
       if (wanted() !== listedFor) choose();
     },
     /** Sets what to list when the view next shows. */
     watch(watch: Watch): void {
       if (watch.recording) source.value = 'manual';
-      else if (watch.skill) source.value = watch.skill;
-      if (watch.condition) condition.value = watch.condition;
+      else if (watch.simulated) {
+        source.value = 'simulation';
+        condition.value = 'fresh';
+      }
       show = watch.failed ? 'failed' : 'all';
       playFirst = !!watch.failed;
       recording = watch.recording;

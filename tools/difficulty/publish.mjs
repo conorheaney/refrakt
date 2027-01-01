@@ -2,8 +2,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 export async function publish(server, experiment) {
-  const { score } = await server.ssrLoadModule('/tools/difficulty/score.ts');
+  const { onlyPlayer, score } = await server.ssrLoadModule('/tools/difficulty/score.ts');
   const { layouts, levelFingerprint, worldFingerprint } = await server.ssrLoadModule('/editor/src/layouts.ts');
+  const { STANDARD } = await server.ssrLoadModule('/tools/difficulty/player.ts');
   const { validateWorld } = await server.ssrLoadModule('/src/content/authoredWorlds.ts');
   const { file } = experiment;
   assert.deepEqual(
@@ -14,15 +15,16 @@ export async function publish(server, experiment) {
   const world = validateWorld(file);
   const results = score(experiment);
   const cards = layouts(world);
-  const runs = experiment.batches.fresh[0].length;
+  // The page compares every player. The editor rates with one, so its report has to as well.
+  const standard = score(onlyPlayer(experiment, STANDARD)).map((row) => ({ ...row, comparisons: undefined }));
   const archivePath = 'editor/src/playtests.json';
   const pagePath = 'reviews/verdant-hollow-playtest.html';
   const archive = JSON.parse(await readFile(archivePath, 'utf8'));
   let old = archive.find((test) => test.world === world.key);
   if (!old) archive.push((old = { world: world.key }));
   old.settings = worldFingerprint(world);
-  old.runs = runs;
-  old.levels = cards.map(({ level, seconds }, i) => ({ layout: levelFingerprint(level, seconds), ...results[i] }));
+  old.runs = experiment.rounds;
+  old.levels = cards.map(({ level, seconds }, i) => ({ layout: levelFingerprint(level, seconds), ...standard[i] }));
   const page = await readFile(pagePath, 'utf8');
   const rows = cards.map(({ level, speed, drops, seconds }, i) => ({
     name: level.name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()),

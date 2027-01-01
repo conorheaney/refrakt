@@ -306,7 +306,8 @@ try {
   }, 'comparison with the baseline');
   const both = (await store.stats()).records.filter((r) => r.value.rows).map((r) => r.value);
   assert.deepEqual(both.map((v) => v.slot).sort(), ['baseline', 'latest']);
-  assert.deepEqual(both[0].rows[5].comparisons, both[1].rows[5].comparisons);
+  for (const part of ['clears', 'time', 'hazard', 'play'])
+    assert.deepEqual(both[0].rows[5][part], both[1].rows[5][part]);
   await writeFile(
     path.join(artifacts, 'difficulty.png'),
     Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
@@ -323,7 +324,7 @@ try {
     document.querySelector('#replays').click();
   }`);
   await until(
-    () => evaluate("window.checkedReplays.length===3 && document.querySelectorAll('#replay-list button').length===3"),
+    () => evaluate("window.checkedReplays.length===10 && document.querySelectorAll('#replay-list button').length===10"),
     'browser replay labels',
   );
   assert.deepEqual(
@@ -360,7 +361,7 @@ try {
   assert.equal(await evaluate("document.querySelector('#replay-game').getAttribute('src')"), 'about:blank');
   await design('replays');
   assert.equal(await position(), 1200);
-  assert.equal(await count('#replay-list button'), 3);
+  assert.equal(await count('#replay-list button'), 10);
   await design('difficulty');
   await evaluate('document.querySelector("#run-simulation").click();document.querySelector("#run-simulation").click()');
   assert.match(await evaluate('document.querySelector("#simulation-status").textContent'), /^Cancelled/);

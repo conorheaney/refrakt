@@ -265,9 +265,6 @@ body[data-tool=overview] #areas { visibility: hidden; }
 #review-table .change.real { color: #e8f0fa; font-weight: 700; }
 #review-table td:nth-child(3) b { display: inline-block; min-width: 2.9em; }
 /* Each player's clear rate along one 0–100% track. */
-.skill-strip { position: relative; display: inline-block; width: 64px; height: 10px; margin: 0 6px 0 4px; vertical-align: middle; }
-.skill-strip::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 1px; background: #84b8d940; }
-.skill-strip i { position: absolute; top: 0; width: 10px; height: 10px; margin-left: -5px; border: 1px solid #0b1018; border-radius: 50%; }
 .flag { font-size: 15px; }
 .flag.warn::before,.flag-note.warn b::before { content: '▲ '; font-size: .75em; }
 .flag.warn,.flag-note.warn b { color: #ffcf8a; }
@@ -282,7 +279,6 @@ body[data-tool=overview] #areas { visibility: hidden; }
 .part .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: #a5e7de; }
 .part .bar.centred::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #8ea8ba; }
 .part .bar.centred i { left: auto; right: 50%; border-radius: 4px 0 0 4px; background: #ffb35c; }
-.part .bar.centred i.up { right: auto; left: 50%; border-radius: 0 4px 4px 0; background: #a5e7de; }
 .part .bar.centred i.more { right: auto; left: 50%; border-radius: 0 4px 4px 0; }
 .part .bar.centred i.less { background: #a5e7de; }
 .comparison .verdict { margin: 12px 0 6px !important; color: #e8f0fa; }
@@ -291,7 +287,6 @@ body[data-tool=overview] #areas { visibility: hidden; }
 .comparison .part { grid-template-columns: 9em 1fr 3em 1em; }
 .players { width: 100%; border-collapse: collapse; }
 .players :is(th,td) { padding: 4px 0; text-align: left; font-weight: 400; white-space: nowrap; }
-.players i.dot { margin-right: 7px; }
 .players td:last-child { text-align: right; }
 .attempts { list-style: none; margin: 0; padding: 0; }
 .attempts li { display: grid; grid-template-columns: 1fr 3em 6em auto; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid #84b8d926; }
@@ -352,7 +347,7 @@ body:not(.hud-hidden) :is(#replays-tools,#replays-board) { display: flex; flex-d
 #replay-play { min-width: 104px; }
 #replay-status { margin-left: auto; color: #b6dcd8; font-size: 16px; font-variant-numeric: tabular-nums; }
 /* The table gives up its least telling columns as the window narrows: all of it is in the panel too. */
-@media(max-width:1500px) { .skill-strip,#review-table :is(th,td):nth-child(7),#review-table td:nth-child(5) small { display: none; } #review-table :is(th,td) { padding-inline: 6px; } }
+@media(max-width:1500px) { #review-table :is(th,td):nth-child(7),#review-table td:nth-child(5) small { display: none; } #review-table :is(th,td) { padding-inline: 6px; } }
 @media(max-width:1200px) { .board { left: 398px; } #replays-tools #replay-list button { grid-template-columns: 6.1em minmax(0,1fr) 2.5em; } #replay-list small:nth-of-type(1) { display: none; } #review-table :is(th,td):is(:nth-child(4),:nth-child(8),:nth-child(9)) { display: none; } #review-table :is(th,td) { padding-inline: 6px; } .part { grid-template-columns: 8.6em 1fr 2em 1.9em; } }
 #preview-screen { height: 100%; background: #0b1018; }
 #preview.manual { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }

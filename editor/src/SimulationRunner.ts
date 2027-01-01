@@ -1,5 +1,5 @@
 import { playProblems, type AuthoredWorld } from '../../src/content/authoredWorlds';
-import { conditions, type Timing } from '../../tools/difficulty/player';
+import type { Timing } from '../../tools/difficulty/player';
 import { measure, rate, type Experiment } from '../../tools/difficulty/score';
 import { components, parseKey } from './assessment';
 import { button, el, input } from './dom';
@@ -8,7 +8,7 @@ import type { Request, Reply } from './simulation.worker';
 import { latestSimulation, saveStats, simulations, type Slot } from './PlaytestStats';
 
 /** The seeds of a Full run, which makes the world's baseline. index.html offers the same number. */
-export const FULL_SEEDS = 100;
+export const FULL_SEEDS = 200;
 export type Results = {
   key: string;
   label: string;
@@ -48,7 +48,7 @@ export function outdatedLevels(
     JSON.stringify(last.timing) !== JSON.stringify(timing) ||
     key.settings !== worldFingerprint(file) ||
     key.levels.length !== file.levels.length ||
-    last.rows.some((row) => !row.comparisons || row.blocked === undefined || row.hazard === undefined || !row.play)
+    last.rows.some((row) => row.blocked === undefined || row.hazard === undefined || !row.play)
   )
     return null;
   return file.levels.flatMap((l, i) => (levelFingerprint(l, l.timeLimit ?? 0) === key.levels[i] ? [] : [i]));
@@ -60,17 +60,16 @@ export function mergeResults(file: AuthoredWorld, experiment: Experiment, stages
   measure(experiment, stages).forEach((m, i) => {
     rows[stages[i]] = {
       score: 0,
-      ...m.comparisons.fresh.all,
-      comparisons: m.comparisons,
+      clears: m.clears,
+      time: m.time,
       blocked: +m.blocked.toFixed(3),
       hazard: +m.hazard.toFixed(3),
       outcomes: m.outcomes,
       play: m.play,
     };
   });
-  const runs = experiment.rounds * 3;
   const cards = layouts(file);
-  const rated = rate(rows.map((row, i) => components(row, cards[i], runs)));
+  const rated = rate(rows.map((row, i) => components(row, cards[i], experiment.rounds)));
   return rows.map((row, i) => ({ ...row, score: rated[i].score }));
 }
 
@@ -112,7 +111,7 @@ export function simulationRunner(
     workers.length = 0;
     const opened = latest();
     if (!opened) return;
-    const seeds = String(opened.runs / 3);
+    const seeds = String(opened.runs);
     if (Array.from(rounds.options).some((o) => o.value === seeds)) rounds.value = seeds;
     if (opened.timing) usePersonal(opened.timing);
     else timing.value = 'standard';
@@ -121,7 +120,7 @@ export function simulationRunner(
   /** The newest results that editing some levels has left otherwise up to date, and those levels. */
   function basis(file: AuthoredWorld) {
     for (const results of simulations(simulationKey(file))) {
-      const outdated = outdatedLevels(file, results, Number(rounds.value) * 3, profile());
+      const outdated = outdatedLevels(file, results, Number(rounds.value), profile());
       if (outdated) return { results, outdated };
     }
     return undefined;
@@ -232,7 +231,7 @@ export function simulationRunner(
     const earlier = some ? base!.results.rows : [];
     const slot: Slot = seeds === FULL_SEEDS && stages.length === file.levels.length ? 'baseline' : 'latest';
     const batches = {} as Experiment['batches'];
-    const tasks = conditions.filter((c) => c !== 'noWisps' || file.hazard);
+    const tasks = file.hazard ? (['fresh', 'noWisps'] as const) : (['fresh'] as const);
     // A level's attempts do not depend on the other levels', so each goes to whichever worker is free. The last levels
     // take longest: they go first.
     const units = stages.flatMap((stage, at) => tasks.map((condition) => ({ stage, at, condition }))).reverse();
@@ -275,7 +274,7 @@ export function simulationRunner(
           }
           batches[unit!.condition][unit!.at] = data.batch[0];
           progress.value++;
-          status.textContent = `${Math.floor(progress.position * 100)}% · ${(progress.value * seeds * 3).toLocaleString()} attempts`;
+          status.textContent = `${Math.floor(progress.position * 100)}% · ${(progress.value * seeds).toLocaleString()} attempts`;
           next();
           if (--remaining) return;
           if (!file.hazard) batches.noWisps = batches.fresh;
@@ -286,7 +285,7 @@ export function simulationRunner(
             saveStats(simulationKey(file), {
               key,
               rows,
-              runs: seeds * 3,
+              runs: seeds,
               timing: personalTiming,
               slot,
               label: `World ${average.toFixed(1)}/10 · ${source} · ${seeds} seeds`,

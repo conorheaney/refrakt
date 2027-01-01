@@ -40,10 +40,11 @@ Each card shows breakable HP, starting ball speed and pickups, the simulated dif
 
 **Difficulty** in the design menu, also reached from the **Difficulty** line in the Level and Layouts panels. The board compares every level; the panel on the left holds the selected level's settings and results and the simulation. The selected level is the same one in every view.
 
-- **The chart** has one point a level: the difficulty score, each player's clear rate, or the share of the clock the median attempt uses. The dashed line is an even climb from 3 to 9. Hover for values, click to select a level.
-- **The table** lists the same results, with the beginner, intermediate and expert clear rates as dots along one track, and what stands out: dips, jumps, levels where most beginners stop, and levels where experts do worse than beginners.
-- **The panel on the right** explains the selected level: the parts of its score, each player's clear rate with the range it most likely lies in, what reaction time, lapses, tiredness and the hazard cost in clears, how attempts fail, and your last attempts.
-- **Players** picks the simulated players' state for clear rates and times. The score always uses **Fresh**, and the hazard comparison where there is a hazard.
+- **The chart** has one point a level: the difficulty score, the clear rate, or the share of the clock the median attempt uses. The dashed line is an even climb from 3 to 9. Hover for values, click to select a level.
+- **The table** lists the same results, what makes each level hard, and what stands out, such as dips and jumps. Hover over a clear rate for the range it most likely lies in.
+- **The panel on the left** explains the selected level: the parts of its score, its clear rate with and without the hazard, how attempts fail, and your last attempts.
+
+One standard player is simulated, playing each level with the hazard and, to measure its effect, without. **Timing** can match its reactions to yours.
 
 Scores are relative to the world: its easiest level is 3 and its hardest 9. Changing one level can therefore move the others' scores, so judge an edit by its clear rate and median time.
 
@@ -55,7 +56,7 @@ Scores are relative to the world: its easiest level is 3 and its hardest 9. Chan
 
 #### Why a level is hard
 
-The simulation also follows how its Fresh attempts are played. These need one run in the editor: shipped reports and older results lack them.
+The simulation also follows how its attempts are played. These need one run in the editor: shipped reports and older results lack them.
 
 - **Wasted**: the share of serves and returns that came back, or were lost, without hitting a breakable brick.
 - **Gap**: the longest spell without hitting one, in the median attempt.
@@ -66,9 +67,9 @@ The simulation also follows how its Fresh attempts are played. These need one ru
 
 **Main cause** is whichever goes furthest past what would be a lot of it: one life lost an attempt (**Danger**), 10% of the time on **Wasted shots** or **Low rebounds**, or 20% on the last 3 bricks (**Slow finish**). If none does, it says **Brick count**. These limits are judgements, set from two worlds, and do not affect the score.
 
-**You and the simulation** compares your recorded attempts (the latest 20) with the simulated player nearest to you in time, lives lost and wasted shots, and splits the difference in time the same way. It needs recordings, which **Manual run** makes. Your lives carry over between levels in a manual run and your power-ups may differ from the simulation's Barrier, Extra Life and Magnet, so treat small differences as noise.
+**You and the simulation** compares your recorded attempts (the latest 20) with the simulated player's, and splits the difference in time the same way. It needs recordings, which **Manual run** makes. Your lives carry over between levels in a manual run and your power-ups may differ from the simulation's Barrier, Extra Life and Magnet, so treat small differences as noise.
 
-**Quick** runs three seeds per skill, condition and level, enough for the rough shape only. **Full** runs 100, and a Full run of every level is the world's **baseline**. **Load profile…** under **Timing** accepts the local `.tmp/intermediate.json` from calibration. A simulation carries on while you use other views, and measures the world as it was when it started; opening another world cancels it. Each world keeps one baseline, which the next **Run baseline** overwrites, and the latest other run since: a Quick one, or **Update level** after an edit. **Compare with** shows the latest against the baseline. **Back to baseline** drops the latest run; **Reset** then clears the baseline too. Overwritten and cleared runs are gone from the file. Simulations never save the world or publish ratings.
+**Quick** plays each level 10 times, enough for the rough shape only. **Full** plays it 200 times, and a Full run of every level is the world's **baseline**. **Load profile…** under **Timing** accepts the local `.tmp/intermediate.json` from calibration. A simulation carries on while you use other views, and measures the world as it was when it started; opening another world cancels it. Each world keeps one baseline, which the next **Run baseline** overwrites, and the latest other run since: a Quick one, or **Update level** after an edit. **Compare with** shows the latest against the baseline. **Back to baseline** drops the latest run; **Reset** then clears the baseline too. Overwritten and cleared runs are gone from the file. Simulations never save the world or publish ratings.
 
 **Manual run** plays the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the editor. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button plays one level without recording.
 
@@ -76,7 +77,7 @@ The gold **You** score is a personal estimate from the two difficulty inputs see
 
 ### Replays
 
-**Replays** in the design menu, also reached from **Replays**, **Watch failures** and **Watch** in the Difficulty panel. The panel lists the attempts at the selected level: choose whose to see and the simulated player's state, and narrow the list with **Failed** and **Cleared**. Click an attempt to play it on the board. Going to another view stops it; coming back, **Play** carries on from there.
+**Replays** in the design menu, also reached from **Replays**, **Watch failures** and **Watch** in the Difficulty panel. The panel lists the attempts at the selected level: choose yours or the simulation's, with the hazard on or off, and narrow the list with **Failed** and **Cleared**. Click an attempt to play it on the board. Going to another view stops it; coming back, **Play** carries on from there.
 
 The timeline under the game shows the bricks left over the attempt, pickups (gold), lost lives (red) and the longest spell without hitting a brick (shaded, from 5 seconds). The two strips below mark low rebounds and wasted shots; their names light up while one is happening. Click or drag on it to jump. **Next moment** goes to just before the next lost life, low rebound, that spell or the end. Above it are the attempt's totals, including how long the last three bricks took.
 
@@ -87,7 +88,7 @@ The timeline under the game shows the bricks left over the attempt, pickups (gol
 | N, P | Next or previous attempt |
 | M | Next moment |
 
-Simulated attempts are played out in a browser worker when you choose them, so each label comes from the recording you watch. They use the last simulation's seed count and timing profile, otherwise 100 seeds. The browser and the command-line simulator can produce different outcomes with the same seed, so counts can differ from the shipped report's.
+Simulated attempts are played out in a browser worker when you choose them, so each label comes from the recording you watch. They use the last simulation's seed count and timing profile, otherwise 200 seeds. The browser and the command-line simulator can produce different outcomes with the same seed, so counts can differ from the shipped report's.
 
 **Manual run** attempts save the starting state, random streams, loadout and changes to the paddle and launch inputs. At 120 physics steps per second these reproduce the ball motion, brick events and hazards. Each recording ends at the original deadline, a clear or game over. Abandoned levels, old summaries, ordinary gameplay and one-level **Test** sessions have no recording.
 

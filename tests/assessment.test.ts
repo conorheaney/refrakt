@@ -17,8 +17,8 @@ import { gapSeconds, tailSeconds, traceRecording, traceRun, type Trace } from '.
 import { authoredEntry, validateWorld, type AuthoredWorld } from '../src/content/authoredWorlds';
 import { Campaign } from '../src/content/campaign';
 import { RecordingWorld } from '../src/gameplay/Replay';
-import { conditions } from '../tools/difficulty/player';
-import { score, type Experiment } from '../tools/difficulty/score';
+import { STANDARD } from '../tools/difficulty/player';
+import { onlyPlayer, score, type Experiment } from '../tools/difficulty/score';
 import { simulate, trial } from '../tools/difficulty/simulate';
 
 // The editor ships no reports at present: these are earlier ones, as `npm run measure:verdant -- --publish` writes them.
@@ -50,7 +50,7 @@ describe('level assessment', () => {
     expect(report(file, source).every((l) => l.stale)).toBe(true);
   });
 
-  it('works from reports without skills or hazards, and with none at all', () => {
+  it('works from reports without hazards, and with none at all', () => {
     const file = validateWorld(space);
     const levels = report(file, fromArchive(file)!);
     expect(levels.every((l) => l.row && !l.parts)).toBe(true);
@@ -90,7 +90,7 @@ describe('simulating only what changed', () => {
     file,
     rounds: 1,
     batches: Object.fromEntries(
-      conditions.map((c) => [c, simulate(file, c, 1, stages)]),
+      (['fresh', 'noWisps'] as const).map((c) => [c, simulate(file, c, 1, stages, undefined, [STANDARD])]),
     ) as unknown as Experiment['batches'],
   });
   const short = validateWorld(forest);
@@ -100,12 +100,12 @@ describe('simulating only what changed', () => {
     const all = short.levels.map((_, i) => i);
     const before = mergeResults(short, run(short), all, []);
     expect(before.map((r) => r.score)).toEqual(score(run(short)).map((r) => r.score));
-    const last: Results = { key: resultsKey(short), label: '', runs: 3, rows: before };
-    expect(outdatedLevels(short, last, 3, undefined)).toEqual([]);
+    const last: Results = { key: resultsKey(short), label: '', runs: 1, rows: before };
+    expect(outdatedLevels(short, last, 1, undefined)).toEqual([]);
 
     const edited = structuredClone(short);
     edited.levels[2] = { ...edited.levels[2], timeLimit: 9 };
-    const outdated = outdatedLevels(edited, last, 3, undefined)!;
+    const outdated = outdatedLevels(edited, last, 1, undefined)!;
     expect(outdated).toEqual([2]);
     expect(mergeResults(edited, run(edited, outdated), outdated, before)).toEqual(
       mergeResults(edited, run(edited), all, []),
@@ -114,10 +114,21 @@ describe('simulating only what changed', () => {
 
     // Other seeds, another timing or another world need every level again.
     expect(outdatedLevels(short, last, 123, undefined)).toBeNull();
-    expect(outdatedLevels(short, last, 3, { delayMs: 200, jitterMs: 0 })).toBeNull();
+    expect(outdatedLevels(short, last, 1, { delayMs: 200, jitterMs: 0 })).toBeNull();
     const faster = { ...short, world: { ...short.world, tier: 4 as const } };
-    expect(outdatedLevels(faster, last, 3, undefined)).toBeNull();
+    expect(outdatedLevels(faster, last, 1, undefined)).toBeNull();
   });
+});
+
+it('rates one player the same when the command line simulated the others as well', { timeout: 30000 }, () => {
+  const file = validateWorld(forest);
+  file.levels = file.levels.map((l) => ({ ...l, timeLimit: 6 }));
+  const batches = (skills?: (typeof STANDARD)[]) => ({
+    fresh: simulate(file, 'fresh', 1, undefined, undefined, skills),
+    noWisps: simulate(file, 'noWisps', 1, undefined, undefined, skills),
+  });
+  const alone: Experiment = { file, rounds: 1, batches: batches([STANDARD]) };
+  expect(score(onlyPlayer({ file, rounds: 1, batches: batches() }, STANDARD))).toEqual(score(alone));
 });
 
 describe('what happened in an attempt', () => {

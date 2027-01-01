@@ -46,7 +46,7 @@ The fatigue factor is minutes of prior and current play divided by 20, capped at
 
 ## Reading the results
 
-The editor's **Players** selector changes the median and timed clears. The overall score always uses all three Fresh profiles equally, with the no-wisp comparison for hazard impact. Failures count as the full time limit in medians. When fewer than half the attempts clear, the median reaches the time limit. Use clear rates to distinguish those levels.
+The editor simulates only the Intermediate profile, Fresh and with no wisps, and its scores use that alone. So does the report that `--publish` writes for the editor. The command line and its playtest page use all three Fresh profiles equally, so their scores differ from the editor's. Both take the hazard's impact from the no-wisp comparison. Failures count as the full time limit in medians. When fewer than half the attempts clear, the median reaches the time limit. Use clear rates to distinguish those levels.
 
 | Weight | Input |
 |---:|---|

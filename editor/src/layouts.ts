@@ -15,13 +15,12 @@ interface Sample {
 /** A simulated level's results. Older ones lack some of it. */
 export interface Measurement extends Sample {
   score: number;
-  comparisons?: Record<string, Record<string, Sample>>;
   blocked?: number;
   hazard?: number;
-  /** How the Fresh attempts ended (tools/difficulty/score.ts). */
+  /** How the attempts ended (tools/difficulty/score.ts). */
   outcomes?: { clock: number; lives: number; left: number; losses: number; times: number[] };
-  /** How the Fresh attempts were played, over all skills ('all') and by each (tools/difficulty/play.ts). */
-  play?: Record<string, Play>;
+  /** How the attempts were played, on average (tools/difficulty/play.ts). */
+  play?: { all: Play };
 }
 interface Archive {
   world: string;

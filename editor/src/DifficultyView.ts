@@ -2,12 +2,10 @@ import { playProblems, type AuthoredWorld } from '../../src/content/authoredWorl
 import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { DROP } from '../../src/gameplay/config';
-import type { Condition } from '../../tools/difficulty/player';
 import { timePlayed, TIMES, type Play } from '../../tools/difficulty/play';
 import { weights } from '../../tools/difficulty/score';
 import {
   assess,
-  capital,
   clearRate,
   clearsWithin,
   differs,
@@ -19,21 +17,19 @@ import {
   ROUGH,
   PART_NAMES,
   PARTS,
-  sensitivities,
-  SKILLS,
   TIME_NAMES,
   timeForShare,
   type Report,
   type Source,
 } from './assessment';
 import { playComparison } from './PlayComparison';
-import { drawChart, skillColor, type Measure, type Personal } from './DifficultyChart';
+import { drawChart, type Measure, type Personal } from './DifficultyChart';
 import { diagram } from './diagram';
 import { button, el, keepFocus, make } from './dom';
 import { layouts, worldFingerprint, type Layout } from './layouts';
 import { manualKey, manualStats } from './manual';
 import { attempts, latestSimulation, simulations } from './PlaytestStats';
-import { hazardOption, type Watch } from './Replays';
+import type { Watch } from './Replays';
 import { simulationKey, simulationRunner } from './SimulationRunner';
 
 /** What the views over every level need from the editor. Each of these redraws the view showing. */
@@ -103,7 +99,6 @@ export function showReadout(id: string, file: AuthoredWorld, stage: number): voi
  */
 export function difficultyView(host: ReviewHost): { refresh: () => void } {
   let measure: Measure = 'score';
-  const condition = el<HTMLSelectElement>('simulation-condition');
   const baselines = el<HTMLSelectElement>('review-baseline');
   const body = el('review-table').querySelector('tbody')!;
   const panel = el('review-level');
@@ -118,8 +113,6 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
   let changed: boolean[] = [];
   /** The results to compare with: '' for none, undefined for the last version before this one. */
   let baselineChoice: string | undefined;
-
-  const replay = (watch: Watch = {}): void => host.watch({ condition: condition.value as Condition, ...watch });
 
   /** Reads the world, results and attempts again. */
   function update(): void {
@@ -142,7 +135,6 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     baselines.disabled = !others.length;
     baseline = chosen ? others[Number(chosen)] : undefined;
     changed = cards.map((layout) => !!baseline && !(baseline.settings === settings && baseline.matches(layout)));
-    hazardOption(condition, file);
     button('manual-run').disabled = !!playProblems(file);
     keepFocus(() => {
       drawTable();
@@ -152,7 +144,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
 
   function draw(): void {
     if (el('difficulty-board').hidden || !reports.length) return;
-    const data = { reports, source, baseline, you, condition: condition.value, measure, selected: host.selected() };
+    const data = { reports, source, baseline, you, measure, selected: host.selected() };
     drawChart(el('review-chart'), data, host.select);
   }
   /** Shows which level is selected. */
@@ -167,13 +159,10 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     drawLevel();
   }
 
-  function sampleOf(row: Report['row'], skill: string) {
-    return row?.comparisons ? row.comparisons[condition.value]?.[skill] : row;
-  }
   /** The change in clear rate from the baseline, muted when chance alone could explain it. */
   function clearChange(stage: number): HTMLElement | '' {
-    const now = sampleOf(reports[stage].row, 'all');
-    const before = sampleOf(baseline?.rows[stage], 'all');
+    const now = reports[stage].row;
+    const before = baseline?.rows[stage];
     if (!now || !before || !source || !baseline || reports[stage].stale) return '';
     const change = 100 * (clearRate(now.clears, source.runs) - clearRate(before.clears, baseline.runs));
     if (!Math.round(change) && !changed[stage]) return '';
@@ -210,25 +199,10 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
           const before = stale || !changed[stage] ? undefined : baseline?.rows[stage]?.score;
           const change = before === undefined ? 0 : +(row.score - before).toFixed(1);
           cell(make('b', '', row.score.toFixed(1)), change ? make('small', 'change', signed(change, 1)) : '');
-          const all = sampleOf(row, 'all');
-          const strip = make('span', 'skill-strip');
-          const said: string[] = [];
-          if (row.comparisons)
-            for (const skill of SKILLS) {
-              const rate = clearRate(sampleOf(row, skill)?.clears ?? 0, runs / SKILLS.length);
-              const dot = make('i');
-              dot.style.left = percent(rate);
-              dot.style.background = skillColor(skill);
-              strip.append(dot);
-              said.push(`${capital(skill)} ${percent(rate)}`);
-            }
-          strip.title = said.join(' · ');
-          cell(
-            make('b', '', all ? percent(clearRate(all.clears, runs)) : '–'),
-            row.comparisons ? strip : '',
-            clearChange(stage),
-          );
-          cell(all ? clock(all.time) : '–', make('small', '', ` of ${clock(layout.seconds)}`));
+          const [from, to] = interval(row.clears, runs);
+          cell(make('b', '', percent(clearRate(row.clears, runs))), clearChange(stage));
+          line.lastElementChild!.setAttribute('title', `Most likely between ${percent(from)} and ${percent(to)}`);
+          cell(clock(row.time), make('small', '', ` of ${clock(layout.seconds)}`));
         } else {
           cell('–');
           cell('–');
@@ -237,7 +211,6 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
         const play = row?.play?.all;
         if (play) {
           const cause = mainCause(play);
-          const { beginner, expert } = row.play!;
           cell(make('b', '', cause.name), make('small', '', ` ${cause.detail}`));
           line.lastElementChild!.setAttribute(
             'title',
@@ -246,7 +219,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
           cell(percent(play.wasted / (play.shots || 1)));
           line.lastElementChild!.setAttribute(
             'title',
-            `${play.wasted.toFixed(0)} of ${play.shots.toFixed(0)} shots an attempt · Beginner ${percent(beginner.wasted / (beginner.shots || 1))} · Expert ${percent(expert.wasted / (expert.shots || 1))}`,
+            `${play.wasted.toFixed(0)} of ${play.shots.toFixed(0)} shots an attempt`,
           );
           cell(`${play.gap.toFixed(0)} s`);
           cell(play.losses.toFixed(1));
@@ -324,24 +297,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
         });
         section(`Why it scores ${row.score.toFixed(1)}`, ...rows);
       }
-      if (row.comparisons) section('Players', players(row.comparisons, seconds, stale));
-      const costs = sensitivities(row, source.runs, !!host.world().hazard);
-      if (costs.length)
-        section(
-          'Effect on clears',
-          ...costs.map(({ name, change }) => {
-            const bar = make('i', change > 0 ? 'up' : '');
-            bar.style.width = `${Math.min(50, Math.abs(change) * 100)}%`;
-            return make(
-              'div',
-              'part',
-              make('span', '', name),
-              make('span', 'bar centred', bar),
-              make('b', '', signed(Math.round(change * 100))),
-              make('small', '', 'pts'),
-            );
-          }),
-        );
+      section('Clear rate', clears(row, source.runs));
       section('Failures', failures(row, source.runs));
     }
     section('You', ...mine(stage, seconds));
@@ -352,7 +308,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     return playComparison(file, attempts(manualKey(file, stage)), row, source?.runs ?? 0);
   }
 
-  /** The average Fresh attempt's time on the clock, split by what it was spent on. */
+  /** The average attempt's time on the clock, split by what it was spent on. */
   function whereTimeGoes(play: Play): HTMLElement[] {
     const total = timePlayed(play) || 1;
     const cause = mainCause(play);
@@ -394,30 +350,20 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     return table;
   }
 
-  function players(
-    comparisons: NonNullable<NonNullable<Report['row']>['comparisons']>,
-    seconds: number,
-    stale: boolean,
-  ) {
-    const each = source!.runs / SKILLS.length;
+  /** The clear rate with the range it most likely lies in and, where there is a hazard, what it would be without. */
+  function clears(row: NonNullable<Report['row']>, runs: number): HTMLElement {
     const table = make('table', 'players');
-    for (const skill of SKILLS) {
-      const sample = comparisons[condition.value][skill];
-      const [from, to] = interval(sample.clears, each);
-      const mark = make('i', 'dot');
-      mark.style.color = skillColor(skill);
+    const line = (name: string, cleared: number) => {
+      const [from, to] = interval(cleared, runs);
       const range = make('small', '', `${percent(from)}–${percent(to)}`);
       range.title = 'Where the true clear rate most likely lies, given this many attempts (95%)';
-      table.append(
-        make(
-          'tr',
-          '',
-          make('th', '', mark, skill[0].toUpperCase() + skill.slice(1)),
-          make('td', '', make('b', '', percent(clearRate(sample.clears, each))), ' ', range),
-          make('td', '', clock(sample.time), stale ? '' : make('small', '', ` · ${percent(sample.time / seconds)}`)),
-        ),
-      );
-    }
+      const rate = make('b', '', percent(clearRate(cleared, runs)));
+      table.append(make('tr', '', make('th', '', name), make('td', '', rate, ' ', range)));
+    };
+    const { hazard } = host.world();
+    line(hazard ? 'As it plays' : 'Attempts cleared', row.clears);
+    if (hazard && row.hazard !== undefined)
+      line(hazard === 'wisps' ? 'Without wisps' : 'Without the hazard', Math.round(row.clears + row.hazard * runs));
     return table;
   }
 
@@ -425,17 +371,14 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     const failed = runs - row.clears;
     const box = make('div', 'failures');
     const ends = row.outcomes;
-    let text = failed ? `${failed} of ${runs} Fresh attempts fail` : `All ${runs} Fresh attempts clear`;
+    let text = failed ? `${failed} of ${runs} attempts fail` : `All ${runs} attempts clear`;
     if (failed && ends)
       text += `: ${ends.clock} on the clock, ${ends.lives} out of lives. Typically ${ends.left} brick${ends.left === 1 ? '' : 's'} left.`;
     else text += '.';
     box.append(make('p', '', text));
     const watch = make('button', '', failed ? 'Watch failures' : 'Watch attempts');
     watch.addEventListener('click', () => {
-      // The players who fail most have the most to show.
-      const fresh = row.comparisons?.fresh;
-      const skill = fresh ? [...SKILLS].sort((a, b) => fresh[a].clears - fresh[b].clears)[0] : 'intermediate';
-      replay({ skill, condition: 'fresh', failed: failed > 0 });
+      host.watch({ simulated: true, failed: failed > 0 });
     });
     box.append(watch);
     return box;
@@ -460,7 +403,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       const { replayId } = attempt;
       if (replayId) {
         const watch = make('button', '', '▶ Watch');
-        watch.addEventListener('click', () => replay({ recording: replayId }));
+        watch.addEventListener('click', () => host.watch({ recording: replayId }));
         item.append(watch);
       }
       list.append(item);
@@ -492,7 +435,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
         return t === null ? [] : [`${percent(share)} by ${clock(Math.ceil(t))}`];
       });
       return at.length
-        ? `Simulated players clear: ${at.join(' · ')}`
+        ? `The simulated player clears: ${at.join(' · ')}`
         : 'Fewer than half the simulated attempts clear within this goal.';
     };
     note.textContent = shares();
@@ -538,15 +481,11 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       draw();
     };
   }
-  condition.onchange = () => {
-    drawTable();
-    show();
-  };
   baselines.onchange = () => {
     baselineChoice = baselines.value;
     update();
   };
-  button('replays').onclick = () => replay();
+  button('replays').onclick = () => host.watch({});
   const runner = simulationRunner(
     host.world,
     () => {

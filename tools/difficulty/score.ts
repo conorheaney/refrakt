@@ -4,12 +4,26 @@ import { sweepCircleAabb } from '../../src/gameplay/arena/collision';
 import { BALL, GRID, PADDLE } from '../../src/gameplay/config';
 import { BrickKind } from '../../src/gameplay/types';
 import { World } from '../../src/gameplay/World';
-import { conditions, profiles, type Condition } from './player';
+import { profiles, type Condition, type Skill } from './player';
 import { averagePlay, type Play } from './play';
 import type { Batch } from './simulate';
 
 type Runs = Batch[number];
-export type Experiment = { file: unknown; rounds: number; batches: Record<Condition, Batch> };
+/** The editor simulates one player, with and without the hazard. The command line adds the others. */
+export type Experiment = {
+  file: unknown;
+  rounds: number;
+  batches: Record<'fresh' | 'noWisps', Batch> & Partial<Record<Condition, Batch>>;
+};
+
+/** The same experiment with only one of its players. */
+export function onlyPlayer({ batches, ...experiment }: Experiment, skill: Skill): Experiment {
+  const kept = Object.entries(batches).map(([condition, batch]) => [
+    condition,
+    batch.map((runs) => runs.filter((run) => run.skill === skill)),
+  ]);
+  return { ...experiment, batches: Object.fromEntries(kept) as Experiment['batches'] };
+}
 
 /** Approximate initial obstruction. Count direct shots that would strike another brick first.
  * Treat all phase bricks as solid. Bank shots and later openings belong to the simulation. */
@@ -54,9 +68,11 @@ export function failedSeeds(runs: Runs) {
   return runs.flatMap((run, i) => (run.clear ? [] : [i + 1]));
 }
 
+const skillsIn = (runs: Runs): string[] => Object.keys(profiles).filter((skill) => runs.some((r) => r.skill === skill));
+
 function bySkill(runs: Runs) {
   return Object.fromEntries(
-    ['all', ...Object.keys(profiles)].map((skill) => {
+    ['all', ...skillsIn(runs)].map((skill) => {
       const selected = skill === 'all' ? runs : runs.filter((r) => r.skill === skill);
       const { time, clears } = summary(selected);
       return [
@@ -103,35 +119,33 @@ function outcomes(runs: Runs) {
   };
 }
 
-/** How the Fresh attempts were played, over all skills and by each. */
-function played(runs: Runs): Record<string, Play> | undefined {
+/** How the Fresh attempts were played, on average. */
+function played(runs: Runs): { all: Play } | undefined {
   if (runs.some((r) => !r.play)) return undefined;
-  return Object.fromEntries(
-    ['all', ...Object.keys(profiles)].map((skill) => [
-      skill,
-      averagePlay(runs.filter((r) => skill === 'all' || r.skill === skill).map((r) => r.play!)),
-    ]),
-  );
+  return { all: averagePlay(runs.map((r) => r.play!)) };
 }
 
 /** Summarises each simulated level. `stages`: which levels the batches hold (all of them unless given). */
 export function measure({ file, rounds, batches }: Experiment, stages?: readonly number[]) {
   const entry = authoredEntry(validateWorld(file));
   const world = new World(new Campaign([entry]));
-  const n = rounds * Object.keys(profiles).length;
+  const conditions = Object.keys(batches) as Condition[];
   return (stages ?? entry.levels.map((_, stage) => stage)).map((stage, at) => {
     const level = entry.levels[stage];
     world.newGame(1, stage);
     const fresh = batches.fresh[at];
+    const n = rounds * skillsIn(fresh).length;
     for (const condition of conditions) {
-      const runs = batches[condition][at];
+      const runs = batches[condition]![at];
       if (runs.length !== n || runs.some((r, i) => r.seed !== fresh[i].seed || r.skill !== fresh[i].skill))
         throw new Error('Unmatched trials on ' + level.name);
     }
     const hp = world.bricks.reduce((sum, b) => sum + (b.alive && b.kind !== BrickKind.Steel ? b.hp : 0), 0);
     const { clears, time } = summary(fresh);
-    const comparisons = Object.fromEntries(conditions.map((key) => [key, bySkill(batches[key][at])]));
+    const comparisons = Object.fromEntries(conditions.map((key) => [key, bySkill(batches[key]![at])]));
     return {
+      clears,
+      time: +time.toFixed(1),
       hp,
       speed: world.ballSpeed,
       blocked: obstruction(world),

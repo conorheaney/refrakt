@@ -1,4 +1,4 @@
-import { clearRate, interval, SKILLS, type Report, type Source } from './assessment';
+import { clearRate, interval, type Report, type Source } from './assessment';
 import { clock } from '../../src/app/clock';
 import { make } from './dom';
 
@@ -15,7 +15,6 @@ export interface ChartData {
   source?: Source;
   baseline?: Source;
   you: (Personal | undefined)[];
-  condition: string;
   measure: Measure;
   selected: number;
 }
@@ -23,15 +22,10 @@ export interface ChartData {
 const SVG = 'http://www.w3.org/2000/svg';
 const HEIGHT = 216;
 const PLOT = { left: 44, right: 14, top: 12, bottom: 26 };
-/** The players' colours, told apart by colour-blind readers too; the editor's mint is the overall result. */
 const SERIES: Record<string, { name: string; color: string }> = {
   all: { name: 'Simulation', color: '#a5e7de' },
   you: { name: 'You', color: '#ffdc99' },
-  beginner: { name: 'Beginner', color: '#3987e5' },
-  intermediate: { name: 'Intermediate', color: '#199e70' },
-  expert: { name: 'Expert', color: '#9085e9' },
 };
-export const skillColor = (skill: string): string => SERIES[skill].color;
 const percent = (n: number): string => `${Math.round(n * 100)}%`;
 
 interface Line {
@@ -42,26 +36,21 @@ interface Line {
 }
 
 function lines(data: ChartData): Line[] {
-  const { reports, source, you, measure, condition } = data;
+  const { reports, source, you, measure } = data;
   if (measure === 'score')
     return [
       { key: 'all', values: reports.map((r) => r.row?.score) },
       { key: 'you', values: you.map((y) => y?.score), dots: true },
     ];
-  const split = reports.some((r) => r.row?.comparisons);
-  const runs = (source?.runs ?? 0) / (split ? SKILLS.length : 1);
-  return (split ? SKILLS : ['all']).map((key) => ({
-    key,
-    values: reports.map(({ row, layout, stale }) => {
-      const sample = split ? row?.comparisons?.[condition]?.[key] : row;
-      if (!sample) return undefined;
-      if (measure === 'clears') return clearRate(sample.clears, runs);
-      return stale ? undefined : sample.time / layout.seconds;
-    }),
-  }));
+  const share = ({ row, layout, stale }: Report): number | undefined => {
+    if (!row) return undefined;
+    if (measure === 'clears') return clearRate(row.clears, source?.runs ?? 0);
+    return stale ? undefined : row.time / layout.seconds;
+  };
+  return [{ key: 'all', values: reports.map(share) }];
 }
 
-/** One point per level: the world's difficulty curve, or each player's clear rate or share of the clock. */
+/** One point per level: the world's difficulty curve, clear rates or share of the clock. */
 export function drawChart(box: HTMLElement, data: ChartData, pick: (stage: number) => void): void {
   const { reports, measure, selected, source, baseline } = data;
   const width = Math.max(420, box.clientWidth);
@@ -168,8 +157,7 @@ export function drawChart(box: HTMLElement, data: ChartData, pick: (stage: numbe
       let value = measure === 'score' ? v.toFixed(1) : percent(v);
       if (measure === 'time') value += ` · ${clock(v * layout.seconds)}`;
       if (measure === 'clears' && source) {
-        const runs = line.key === 'all' ? source.runs : source.runs / SKILLS.length;
-        const [from, to] = interval(Math.round(v * runs), runs);
+        const [from, to] = interval(Math.round(v * source.runs), source.runs);
         value += ` (${percent(from)}–${percent(to)})`;
       }
       return [make('div', '', mark, `${SERIES[line.key].name} `, make('b', '', value))];

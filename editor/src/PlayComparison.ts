@@ -1,7 +1,7 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { Recording } from '../../src/gameplay/Replay';
 import { averagePlay, timePlayed, TIMES, type Play } from '../../tools/difficulty/play';
-import { capital, clearRate, closestSkill, SKILLS, TIME_NAMES } from './assessment';
+import { clearRate, TIME_NAMES } from './assessment';
 import { make } from './dom';
 import type { Measurement } from './layouts';
 import type { attempts } from './PlaytestStats';
@@ -49,7 +49,7 @@ const percent = (n: number): string => `${Math.round(100 * n)}%`;
 const signed = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
 
 /**
- * Your recorded attempts at a level beside the simulated player who plays it most like you, and which of your seconds
+ * Your recorded attempts at a level beside the simulated player's, and which of your seconds
  * make the difference. Fills itself in once the recordings have been played through.
  */
 export function playComparison(
@@ -67,10 +67,10 @@ export function playComparison(
         ? 'Your attempts here were made before recordings were kept. Play a Manual run to compare how you play.'
         : 'Play a Manual run to compare how you play with the simulation.',
     );
-  else if (!row?.play || !row.comparisons) say('Run the simulation to compare your recorded attempts with it.');
+  else if (!row?.play) say('Run the simulation to compare your recorded attempts with it.');
   else {
     say('Reading your recordings…');
-    const { play: simulated, comparisons } = row;
+    const them = row.play.all;
     const draft = structuredClone({ ...file, backgroundImage: undefined });
     void Promise.all(recorded.map((attempt) => play(draft, attempt.replayId!))).then((plays) => {
       const usable = plays.flatMap((p) => p ?? []);
@@ -79,8 +79,6 @@ export function playComparison(
         return;
       }
       const you = averagePlay(usable);
-      const skill = closestSkill(you, simulated);
-      const them = simulated[skill];
       const cleared = recorded.filter((attempt, i) => plays[i] && attempt.outcome === 'clear').length;
 
       const table = make('table', 'players');
@@ -89,12 +87,8 @@ export function playComparison(
         tr.title = title;
         table.append(tr);
       };
-      table.append(make('tr', '', make('th', '', ''), make('th', '', 'You'), make('th', '', capital(skill))));
-      line(
-        'Clear rate',
-        percent(cleared / usable.length),
-        percent(clearRate(comparisons.fresh[skill].clears, runs / SKILLS.length)),
-      );
+      table.append(make('tr', '', make('th', '', ''), make('th', '', 'You'), make('th', '', 'Simulation')));
+      line('Clear rate', percent(cleared / usable.length), percent(clearRate(row.clears, runs)));
       line(
         'Time played',
         `${timePlayed(you).toFixed(0)} s`,
@@ -142,21 +136,16 @@ export function playComparison(
       const lives = you.losses - them.losses;
       const time =
         Math.abs(total) < 2
-          ? `You take as long as the ${skill} player.`
-          : `You play ${Math.abs(total).toFixed(0)} s ${total > 0 ? 'longer' : 'less'} than the ${skill} player, mostly on ${TIME_NAMES[main.name].name.toLowerCase()} (${signed(main.seconds)} s).`;
+          ? 'You take as long as the simulated player.'
+          : `You play ${Math.abs(total).toFixed(0)} s ${total > 0 ? 'longer' : 'less'} than the simulated player, mostly on ${TIME_NAMES[main.name].name.toLowerCase()} (${signed(main.seconds)} s).`;
       // Running out of lives ends an attempt early, so less time is not a quicker one.
       const verdict =
         Math.abs(lives) < 0.75
           ? time
           : lives > 0
-            ? `The difference is lives: you lose ${lives.toFixed(1)} more an attempt than the ${skill} player.${total < -2 ? ' Your attempts end sooner, which is why the times below are shorter.' : ''}`
-            : `You lose ${(-lives).toFixed(1)} fewer lives an attempt than the ${skill} player. ${time}`;
-      box.replaceChildren(
-        make('p', '', `Closest to how you play here: ${capital(skill)}.`),
-        table,
-        make('p', 'verdict', verdict),
-        ...bars,
-      );
+            ? `The difference is lives: you lose ${lives.toFixed(1)} more an attempt than the simulated player.${total < -2 ? ' Your attempts end sooner, which is why the times below are shorter.' : ''}`
+            : `You lose ${(-lives).toFixed(1)} fewer lives an attempt than the simulated player. ${time}`;
+      box.replaceChildren(table, make('p', 'verdict', verdict), ...bars);
       if (usable.length < 5)
         box.append(
           make(

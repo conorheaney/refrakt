@@ -144,8 +144,8 @@
       <div id="review-tuning"></div>
       <h3>Simulation</h3>
       <div class="control-rows">
-        <label title="How many attempts each simulated player makes. Three show the rough shape; Full makes the world's baseline, which each new Full run replaces.">Seeds<select id="simulation-rounds"><option value="3">Quick · 3</option><option value="100">Full · 100</option></select></label>
-        <label title="The Intermediate player's reaction time">Timing<select id="simulation-timing"><option value="standard">Standard</option><option value="load">Load profile…</option></select></label>
+        <label title="How many attempts the simulated player makes at each level. Quick shows the rough shape; Full makes the world's baseline, which each new Full run replaces.">Seeds<select id="simulation-rounds"><option value="10">Quick · 10</option><option value="200">Full · 200</option></select></label>
+        <label title="The simulated player's reaction time">Timing<select id="simulation-timing"><option value="standard">Standard</option><option value="load">Load profile…</option></select></label>
       </div>
       <input hidden type="file" id="simulation-file" accept=".json">
       <div class="actions"><button id="run-simulation">Run simulation</button><button id="run-all" title="Simulate every level again" hidden>Run all</button><button id="reset-simulation" title="Go back to the shipped report, if there is one" hidden>Reset</button></div>
@@ -153,22 +153,19 @@
       <p class="hint" id="simulation-status" role="status"></p>
       <div id="review-level"></div>
       <div class="panel-footer">
-        <div class="actions"><button id="replays" title="Watch the simulated players' attempts at this level, and your own">Replays</button><button id="manual-run" title="Play the whole world in full screen and record timed attempts">Manual run</button><button id="download-stats" title="Download all recorded playtests and simulations">Download stats</button></div>
+        <div class="actions"><button id="replays" title="Watch the simulated player's attempts at this level, and your own">Replays</button><button id="manual-run" title="Play the whole world in full screen and record timed attempts">Manual run</button><button id="download-stats" title="Download all recorded playtests and simulations">Download stats</button></div>
         <p class="hint" id="stats-storage" role="status"></p>
       </div>
     </section>
     <section id="difficulty-board" class="hud-panel board" aria-label="Every level's difficulty" hidden>
       <div class="review-filters">
         <div class="segmented" role="group" aria-label="Chart" id="review-measure"><button data-measure="score" aria-pressed="true">Difficulty</button><button data-measure="clears" aria-pressed="false">Clear rate</button><button data-measure="time" aria-pressed="false">Clock used</button></div>
-        <label>Players<select id="simulation-condition" title="The state the simulated players are in, for clear rates and times. The difficulty score always uses Fresh.">
-          <option value="fresh">Fresh</option><option value="tired">After 15 min</option><option value="focused">No lapses</option><option value="instant">Instant, no lapses</option><option value="noWisps">Fresh, no wisps</option>
-        </select></label>
         <label>Compare with<select id="review-baseline" title="Earlier results to show changes from"></select></label>
       </div>
       <div id="review-chart"></div>
       <p id="review-note" class="hint"></p>
       <table id="review-table">
-        <thead><tr><th scope="col">Level</th><th scope="col" title="Relative to this world: its easiest level is 3, its hardest 9">Difficulty</th><th scope="col" title="Attempts cleared in time, by beginner, intermediate and expert players">Clear rate</th><th scope="col" title="The median attempt's time, of the time goal. Failures count as the whole goal.">Median time</th><th scope="col" title="What costs these players most: lives, or what most of the lost time goes on. Like the next three, from the Fresh players.">Main cause</th><th scope="col" title="Serves and returns that hit no breakable brick">Wasted</th><th scope="col" title="The longest spell without hitting a breakable brick, in the median attempt">Gap</th><th scope="col" title="Lives lost to a dropped ball, in an average attempt">Lives</th><th scope="col" title="Your recorded attempts from manual runs">You</th><th scope="col">Stands out</th></tr></thead>
+        <thead><tr><th scope="col">Level</th><th scope="col" title="Relative to this world: its easiest level is 3, its hardest 9">Difficulty</th><th scope="col" title="Attempts cleared in time">Clear rate</th><th scope="col" title="The median attempt's time, of the time goal. Failures count as the whole goal.">Median time</th><th scope="col" title="What costs the simulated player most: lives, or what most of the lost time goes on">Main cause</th><th scope="col" title="Serves and returns that hit no breakable brick">Wasted</th><th scope="col" title="The longest spell without hitting a breakable brick, in the median attempt">Gap</th><th scope="col" title="Lives lost to a dropped ball, in an average attempt">Lives</th><th scope="col" title="Your recorded attempts from manual runs">You</th><th scope="col">Stands out</th></tr></thead>
         <tbody></tbody>
       </table>
     </section>
@@ -180,8 +177,8 @@
       <button id="replays-difficulty" class="readout" title="This level's simulated difficulty: show it in Difficulty"></button>
       <h3>Attempts</h3>
       <div class="control-rows">
-        <label>Player<select id="replay-source"><option value="manual">You</option><option value="beginner">Beginner</option><option value="intermediate" selected>Intermediate</option><option value="expert">Expert</option></select></label>
-        <label id="replay-state">State<select id="replay-condition" title="The state the simulated player is in"><option value="fresh">Fresh</option><option value="tired">After 15 min</option><option value="focused">No lapses</option><option value="instant">Instant, no lapses</option><option value="noWisps">Fresh, no wisps</option></select></label>
+        <label>Player<select id="replay-source"><option value="manual">You</option><option value="simulation" selected>Simulation</option></select></label>
+        <label id="replay-state" title="Play the level with or without its hazard">Hazard<select id="replay-condition"><option value="fresh">On</option><option value="noWisps">Off</option></select></label>
       </div>
       <div id="replay-filter" class="segmented" role="group" aria-label="Show"><button data-show="all" aria-pressed="true">All</button><button data-show="failed" aria-pressed="false">Failed</button><button data-show="cleared" aria-pressed="false">Cleared</button></div>
       <p id="replay-summary" class="hint" role="status"></p>

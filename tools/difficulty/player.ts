@@ -10,6 +10,8 @@ export const profiles = {
   expert: { delayMs: 150, error: 2.5, priority: 1, lapsesPerMinute: 1 },
 };
 export type Skill = keyof typeof profiles;
+/** The one player the editor simulates, and the only one whose timing can be calibrated to a person. */
+export const STANDARD: Skill = 'intermediate';
 export const conditions = ['instant', 'focused', 'fresh', 'tired', 'noWisps'] as const;
 export type Condition = (typeof conditions)[number];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import forest from '../public/worlds/verdant-hollow.json';
-import { closestSkill, mainCause } from '../editor/src/assessment';
+import { mainCause } from '../editor/src/assessment';
 import { authoredEntry, validateWorld } from '../src/content/authoredWorlds';
 import { Campaign } from '../src/content/campaign';
 import { SIM } from '../src/gameplay/config';
@@ -98,15 +98,5 @@ describe('what an attempt’s figures say', () => {
     expect(mainCause(play({}, { hitting: 60, wasted: 25 })).name).toBe('Wasted shots');
     expect(mainCause(play({}, { hitting: 50, finish: 40 })).name).toBe('Slow finish');
     expect(mainCause(play({}, { hitting: 65, rebounds: 20 })).name).toBe('Low rebounds');
-  });
-
-  it('finds the simulated player most like you', () => {
-    const simulated = {
-      beginner: play({ losses: 2 }, { hitting: 100 }),
-      intermediate: play({ losses: 1 }),
-      expert: play({ wasted: 15 }, { hitting: 60 }),
-    };
-    expect(closestSkill(play({ losses: 1.9 }, { hitting: 98 }), simulated)).toBe('beginner');
-    expect(closestSkill(play({ wasted: 14 }, { hitting: 62 }), simulated)).toBe('expert');
   });
 });

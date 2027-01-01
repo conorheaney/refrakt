@@ -5,12 +5,10 @@ import { rate, weights, type Components, type Part } from '../../tools/difficult
 import { archived, levelFingerprint, worldFingerprint, type Layout, type Measurement } from './layouts';
 import type { Results } from './SimulationRunner';
 
-export const SKILLS = ['beginner', 'intermediate', 'expert'] as const;
-
 /** A set of simulated results for the world: one of its simulations, or the report shipped with the editor. */
 export interface Source {
   label: string;
-  /** Attempts per level, over the three skills. */
+  /** Attempts per level. */
   runs: number;
   rows: Measurement[];
   /** What was simulated: the world's settings, and whether a level's layout is still the one measured. */
@@ -88,8 +86,6 @@ export interface Report {
   flags: Flag[];
 }
 
-export const capital = (text: string): string => text[0].toUpperCase() + text.slice(1);
-
 export const TIME_NAMES: Record<keyof Times, { name: string; hint: string }> = {
   hitting: { name: 'Hitting bricks', hint: 'Shots that hit at least one breakable brick, until they came back' },
   wasted: { name: 'Wasted shots', hint: 'Serves and returns that came back, or were lost, without hitting one' },
@@ -150,16 +146,6 @@ export function mainCause(play: Play): Cause {
   };
 }
 
-/** The simulated player whose time, lives lost and wasted shots are nearest to `you`. */
-export function closestSkill(you: Play, simulated: Record<string, Play>): (typeof SKILLS)[number] {
-  const wasted = (play: Play): number => play.wasted / (play.shots || 1);
-  const distance = (them: Play): number =>
-    Math.abs(timePlayed(you) - timePlayed(them)) / (timePlayed(them) || 1) +
-    Math.abs(you.losses - them.losses) / 3 +
-    Math.abs(wasted(you) - wasted(them));
-  return [...SKILLS].sort((a, b) => distance(simulated[a]) - distance(simulated[b]))[0];
-}
-
 /** Share of attempts cleared, 0 to 1. */
 export const clearRate = (clears: number, runs: number): number => (runs ? clears / runs : 0);
 
@@ -215,26 +201,6 @@ function flagsOf(reports: Report[], i: number, runs: number): Flag[] {
       );
     else if (step > Math.max(1, even * 2.5) + luck)
       add('warn', `Jump of ${step.toFixed(1)} from level ${i}`, 'Ease this level, or make the one before it harder.');
-  }
-  const fresh = row.comparisons?.fresh;
-  const each = runs / SKILLS.length;
-  if (fresh) {
-    const { beginner, expert } = fresh;
-    const { beginner: beginners, expert: experts } = row.play ?? {};
-    if (beginner.clears / each < 0.4)
-      add(
-        'warn',
-        `Beginners clear ${Math.round((100 * beginner.clears) / each)}%`,
-        'Most beginners stop here. More time or an extra pickup helps them most.',
-      );
-    if (expert.clears < beginner.clears && differs(expert.clears, each, beginner.clears, each))
-      add(
-        'warn',
-        'Experts clear less often than beginners',
-        experts && beginners && experts.wasted / experts.shots > 1.5 * (beginners.wasted / beginners.shots)
-          ? `Experts waste ${Math.round((100 * experts.wasted) / experts.shots)}% of their shots here and beginners ${Math.round((100 * beginners.wasted) / beginners.shots)}%. The simulated expert may be aiming badly: watch its failures before changing the level.`
-          : 'Precise aim is not rewarded. Look for bricks only reachable by lucky bounces, and watch the failed expert replays.',
-      );
   }
   const used = row.time / layout.seconds;
   if (row.clears * 2 <= runs)
@@ -303,18 +269,6 @@ export const PART_NAMES: Record<Part, string> = {
   blocked: 'Blocked shots',
 };
 export const PARTS = Object.keys(weights) as Part[];
-
-/** What each thing the simulated players go through costs in clears, as shares of all attempts. */
-export function sensitivities(row: Measurement, runs: number, hazard: boolean): { name: string; change: number }[] {
-  const at = (condition: string): number => clearRate(row.comparisons?.[condition]?.all.clears ?? 0, runs);
-  if (!row.comparisons) return [];
-  return [
-    { name: 'Reaction time', change: at('focused') - at('instant') },
-    { name: 'Lapses in attention', change: at('fresh') - at('focused') },
-    { name: 'Tired, after 15 min', change: at('tired') - at('fresh') },
-    ...(hazard ? [{ name: 'Hazard', change: at('fresh') - at('noWisps') }] : []),
-  ];
-}
 
 const OUTCOMES: Record<Attempt['outcome'], string> = { clear: 'Cleared', timeout: 'Time up', lost: 'Out of lives' };
 export const outcomeName = (outcome: Attempt['outcome']): string => OUTCOMES[outcome];

@@ -40,20 +40,6 @@ it.each([space, forest])('matches recorded results to the gameplay settings of $
   for (const { result } of original) {
     expect(result?.runs).toBe(runs);
     expect(result?.clears).toBeLessThanOrEqual(runs);
-    if (file.key === forest.key) {
-      expect(result?.comparisons?.fresh.all).toEqual({ time: result?.time, clears: result?.clears });
-      for (const condition of Object.values(result!.comparisons!)) {
-        for (const sample of [condition.beginner, condition.intermediate, condition.expert]) {
-          const failures = sample.failedSeeds!;
-          expect(failures.length + sample.clears).toBe(41);
-          expect(new Set(failures).size).toBe(failures.length);
-          expect(failures.every((n) => n >= 1 && n <= 41)).toBe(true);
-        }
-        expect(condition.all.clears).toBe(
-          condition.beginner.clears + condition.intermediate.clears + condition.expert.clears,
-        );
-      }
-    } else expect(result?.comparisons).toBeUndefined();
   }
   expect(original[0].result?.score).toBe(3);
   expect(original[14].result?.score).toBe(9);
