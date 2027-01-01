@@ -21,7 +21,7 @@
       <div class="actions"><button id="new">New</button><button id="import">Import</button><button id="export">Export</button><span id="save-place" class="save-place" hidden></span><button id="save" class="primary">Save world</button><button id="test" class="primary">▶ Test level</button><a id="close-editor" class="close-editor" href="../" title="Close the editor and go back to the game" aria-label="Close the editor">✕</a></div>
     </header>
     <section id="level-tools" class="hud-panel layer-panel">
-      <h2>Level <span id="level-number"></span></h2>
+      <h2><span>Level <span id="level-number"></span></span><button id="layouts" aria-haspopup="dialog" aria-controls="layout-dialog" title="View all level layouts in this world">Layouts</button></h2>
       <div class="level-picker" role="group" aria-label="Level">
         <button id="level-prev" aria-label="Previous level" title="Previous level">‹</button><select id="level-select" aria-label="Level"></select><button id="level-next" aria-label="Next level" title="Next level">›</button>
       </div>
@@ -123,6 +123,78 @@
       <button id="hud-toggle" aria-pressed="false" title="Hide the editor to see the scene (H)">Hide · H</button><button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button><button id="redo" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
       <p id="status" role="status" aria-live="polite">Loading the game scene…</p><span id="dirty">Not saved</span>
     </div>
+    <dialog id="layout-dialog" aria-labelledby="layout-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="layout-title">Level layouts <span id="layout-world"></span></h2>
+        <div id="simulation-filters" hidden>
+          <select id="simulation-skill" aria-label="Simulated skill">
+            <option value="all">All skills</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="expert">Expert</option>
+          </select>
+          <select id="simulation-condition" aria-label="Simulated condition">
+            <option value="fresh">Fresh</option><option value="tired">After 15 min</option><option value="focused">No lapses</option><option value="instant">Instant, no lapses</option><option value="noWisps">Fresh, no wisps</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="layout-stats" checked /> Show stats</label>
+        <button>Close</button>
+      </form>
+      <div id="simulation-runner">
+        <button id="manual-run" title="Play the whole world in full screen and record timed attempts">Manual run</button>
+        <button id="replays">Replays</button>
+        <button id="run-simulation">Run simulation</button>
+        <select id="simulation-rounds" aria-label="Seeds per skill and condition">
+          <option value="3">Quick · 3 seeds</option><option value="41">Full · 41 seeds</option>
+        </select>
+        <select id="simulation-timing" aria-label="Intermediate timing">
+          <option value="standard">Standard timing</option><option value="load">Load timing profile…</option>
+        </select>
+        <input hidden type="file" id="simulation-file" accept=".json">
+        <progress id="simulation-progress" aria-label="Simulation progress" hidden></progress>
+        <span id="simulation-status" role="status"></span>
+        <button id="reset-simulation" hidden>Reset results</button>
+        <button id="download-stats" title="Download all recorded playtests and simulations">Download stats</button>
+      </div>
+      <div id="layout-legend"></div>
+      <small id="stats-storage" role="status"></small>
+      <p id="layout-error" role="alert" hidden></p>
+      <div id="layout-list"></div>
+    </dialog>
+    <dialog id="replay-dialog" aria-label="Level replays">
+      <div class="dialog-head">
+        <strong>Replay</strong>
+        <select id="replay-level" aria-label="Replay level"></select>
+        <select id="replay-source" aria-label="Attempt"></select>
+        <select id="replay-condition" aria-label="Simulation condition"></select>
+        <select id="replay-seed" aria-label="Simulation seed"></select>
+        <label id="replay-filter" class="check"><input type="checkbox" id="replay-failed">Failed only <span id="replay-count"></span></label>
+        <button id="replay-start">Watch</button>
+        <button id="replay-close">Close</button>
+      </div>
+      <iframe id="replay-game" title="Level replay" tabindex="-1" inert></iframe>
+      <div class="replay-controls">
+        <button id="replay-pause" disabled>Pause</button>
+        <button id="replay-restart" disabled>Restart</button>
+        <select id="replay-speed" aria-label="Playback speed">
+          <option value="0.25">¼×</option><option value="0.5">½×</option><option selected value="1">1×</option>
+          <option value="2">2×</option><option value="4">4×</option>
+        </select>
+        <progress id="replay-progress" aria-label="Replay progress" value="0"></progress>
+        <span id="replay-status" role="status">Choose an attempt and press Watch</span>
+      </div>
+    </dialog>
+    <template id="layout-card">
+      <article class="layout-card">
+        <button class="layout-edit">
+          <span class="layout-heading"><span class="layout-number"></span><strong></strong><time></time></span>
+          <span class="layout-grid" aria-hidden="true"></span>
+        </button>
+        <div class="layout-details">
+          <div class="layout-values"></div>
+          <div class="layout-results"></div>
+          <div class="manual-results"></div>
+        </div>
+        <div class="layout-actions"><span></span><button>▶ Test</button></div>
+      </article>
+    </template>
     <dialog id="world-dialog" aria-labelledby="world-dialog-title">
       <form method="dialog" class="dialog-head"><h2 id="world-dialog-title">World settings</h2><button>Close</button></form>
       <div class="dialog-body">
@@ -169,7 +241,7 @@
       </div>
     </dialog>
     <button id="show-hud" hidden>Show editor HUD · H</button><input id="import-file" type="file" accept="application/json,.json" hidden />
-    <dialog id="preview"><div class="preview-bar"><strong>Playtest · original Refrakt gameplay</strong><button id="close-preview">Close playtest</button></div><iframe id="game-preview" title="Refrakt level playtest"></iframe></dialog>
+    <dialog id="preview"><div id="preview-screen"><div class="preview-bar"><strong>Playtest · original Refrakt gameplay</strong><button id="close-preview">Close playtest</button></div><iframe id="game-preview" title="Refrakt playtest"></iframe></div></dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

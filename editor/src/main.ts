@@ -10,6 +10,9 @@ import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { fitBackground } from './backgroundImage';
 import { BrickGrid } from './BrickGrid';
+import { showLayouts } from './LayoutViewer';
+import { collectManual } from './manual';
+import { startStats } from './PlaytestStats';
 import { download, el } from './dom';
 import { MusicPreview } from './MusicPreview';
 import { EditorModel, type HazardParts } from './EditorModel';
@@ -110,6 +113,7 @@ function refreshTabs(): void {
   const { data, selected } = model;
   const unfinished = unfinishedLevels(data);
   const select = el<HTMLSelectElement>('level-select');
+  while (select.options.length > data.levels.length) select.remove(select.options.length - 1);
   data.levels.forEach((level, i) => {
     const text = `${String(i + 1).padStart(2, '0')} · ${level.name}${unfinished.includes(i + 1) ? ' · needs bricks' : ''}`;
     const option = select.options[i] ?? select.appendChild(new Option('', String(i)));
@@ -291,7 +295,7 @@ window.addEventListener('keydown', (event) => {
   if (
     event.target instanceof HTMLInputElement ||
     event.target instanceof HTMLSelectElement ||
-    el<HTMLDialogElement>('preview').open
+    document.querySelector('dialog[open]')
   )
     return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -414,21 +418,48 @@ el('import-file').addEventListener(
     }
   }),
 );
-el('test').addEventListener('click', () => {
+const layoutButton = el<HTMLButtonElement>('layouts');
+layoutButton.disabled = true;
+void startStats().then(() => {
+  layoutButton.disabled = false;
+});
+layoutButton.addEventListener('click', () => showLayouts(model.data, model.selected, selectLevel, testLevel));
+el('test').addEventListener('click', () => testLevel(model.selected));
+el('manual-run').addEventListener('click', () => testLevel(0, true));
+function testLevel(stage: number, manual = false): void {
   music.stop();
+  const errorMessage = el('layout-error');
+  errorMessage.hidden = true;
   try {
     const value = validateWorld(model.data);
-    if (unfinishedLevels(value).includes(model.selected + 1))
+    if (manual && playProblems(value)) throw new Error(playProblems(value));
+    if (unfinishedLevels(value).includes(stage + 1))
       throw new Error('Add a breakable brick to this level before testing.');
     if (missingAreas(value).length) throw new Error('Draw a ball area and a paddle area before testing.');
     sessionStorage.setItem('refrakt.editor-preview', JSON.stringify(value));
-    el<HTMLIFrameElement>('game-preview').src = `../?editorPreview=1&stage=${model.selected}`;
-    el<HTMLDialogElement>('preview').showModal();
+    const preview = el<HTMLDialogElement>('preview');
+    const frame = el<HTMLIFrameElement>('game-preview');
+    preview.classList.toggle('manual', manual);
+    el('close-preview').textContent = manual ? 'End run' : 'Close playtest';
+    frame.src = manual ? '../?editorPreview=1&manualRun&debug=0' : `../?editorPreview=1&stage=${stage}`;
+    preview.showModal();
+    if (manual) {
+      collectManual(model.data);
+      const screen = el('preview-screen');
+      void screen.requestFullscreen?.().catch(() => {
+        /* The dialog still fills the viewport. */
+      });
+      frame.focus();
+    }
   } catch (error) {
-    report(error);
+    if (el<HTMLDialogElement>('layout-dialog').open) {
+      errorMessage.textContent = error instanceof Error ? error.message : String(error);
+      errorMessage.hidden = false;
+    } else report(error);
   }
-});
+}
 function closePreview(): void {
+  if (document.fullscreenElement === el('preview-screen')) void document.exitFullscreen().catch(() => {});
   el<HTMLIFrameElement>('game-preview').src = 'about:blank';
   sessionStorage.removeItem('refrakt.editor-preview');
 }
@@ -458,7 +489,7 @@ window.addEventListener('keydown', (event) => {
   if (
     event.target instanceof HTMLInputElement ||
     event.target instanceof HTMLSelectElement ||
-    el<HTMLDialogElement>('preview').open
+    document.querySelector('dialog[open]')
   )
     return;
   if (event.key.toLowerCase() === 'h' && !event.ctrlKey && !event.metaKey && !event.altKey)

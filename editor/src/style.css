@@ -56,6 +56,9 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .hazard-paths { margin-top: 16px; border-top: 1px solid #84b8d94d; }
 /* Every side panel's title, ruled off from its controls like the sections below it. */
 .layer-panel > h2 { padding-bottom: 12px; border-bottom: 1px solid #84b8d94d; }
+#level-tools h2 { display: flex; justify-content: space-between; align-items: center; }
+#layouts { display: flex; align-items: center; gap: 9px; padding: 6px 12px; }
+#layouts::before { content: ''; width: 7px; height: 7px; margin: 0 9px 9px 0; border-radius: 1px; color: #a5e7de; background: currentColor; box-shadow: 9px 0, 0 9px, 9px 9px; }
 /* A panel's footer (the ambience panel's Settings… button), ruled off below everything else. */
 .panel-footer { margin-top: 16px; padding-top: 16px; border-top: 1px solid #84b8d94d; }
 #hazard-settings { margin-top: 6px; }
@@ -108,9 +111,9 @@ body:not([data-intent=level]) #level-tools,body:not([data-intent=hazard]) #hazar
    bricks take the game's colours (GLASS_COLOURS: their own, or the rainbow by row), set on each cell by main.ts. */
 .cell:not([data-symbol='.'])::before { content: ''; position: absolute; inset: 3.2% 2%; border-radius: 4px; box-shadow: inset 0 2px 0 #ffffff59, inset 0 -3px 0 #00000038, 0 0 10px var(--glow, transparent); background: var(--brick); }
 /* The other kinds take the game's tints (BrickView.colorOf). */
-.cell[data-symbol='2'] { --brick: linear-gradient(#e59a73, #c8693c 55%, #8f4422); }
-.cell.sandstone { --brick: linear-gradient(#ffe1af, #e4bd85 55%, #ac8054); }
-.cell[data-symbol='3'] { --brick: linear-gradient(#7698c5, #304e7a 46%, #14294b); }
+:is(.cell,.layout-brick)[data-symbol='2'] { --brick: linear-gradient(#e59a73, #c8693c 55%, #8f4422); }
+:is(.cell,.layout-brick).sandstone { --brick: linear-gradient(#ffe1af, #e4bd85 55%, #ac8054); }
+:is(.cell,.layout-brick)[data-symbol='3'] { --brick: linear-gradient(#7698c5, #304e7a 46%, #14294b); }
 .cell[data-symbol='3']::after {
   content: '';
   position: absolute;
@@ -120,10 +123,10 @@ body:not([data-intent=level]) #level-tools,body:not([data-intent=hazard]) #hazar
     radial-gradient(circle closest-side, #729ad0 60%, transparent);
   background-size: calc(100% / 3) 100%;
 }
-.cell[data-symbol='S'] { --brick: linear-gradient(#b7bfca, #8d96a3 60%, #5f6875); }
-.cell[data-symbol='X'] { --brick: linear-gradient(#ff7a50, #ff3a0c 55%, #b82400); --glow: #ff3a0c66; }
-.cell[data-symbol='P'] { --brick: linear-gradient(#ffcd6e, #ffa51f 55%, #c27810); --glow: #ffa51f66; }
-.cell[data-symbol='G'] { --brick: linear-gradient(#c5b6ffaa, #a58cffaa 55%, #7a62d6aa); }
+:is(.cell,.layout-brick)[data-symbol='S'] { --brick: linear-gradient(#b7bfca, #8d96a3 60%, #5f6875); }
+:is(.cell,.layout-brick)[data-symbol='X'] { --brick: linear-gradient(#ff7a50, #ff3a0c 55%, #b82400); --glow: #ff3a0c66; }
+:is(.cell,.layout-brick)[data-symbol='P'] { --brick: linear-gradient(#ffcd6e, #ffa51f 55%, #c27810); --glow: #ffa51f66; }
+:is(.cell,.layout-brick)[data-symbol='G'] { --brick: linear-gradient(#c5b6ffaa, #a58cffaa 55%, #7a62d6aa); }
 .cell[data-symbol='G']::before { border: 1px dashed #d8ceff; }
 .cell:hover,.cell:focus-visible { background: #a5e7de29; outline: 1px solid #c0fff4; outline-offset: 0; }
 #areas { pointer-events: none; overflow: visible; }
@@ -196,6 +199,76 @@ dialog::backdrop { background: #000b; }
 #world-dialog { width: min(1200px, 94vw); height: fit-content; max-height: 90vh; color: #e8f2f7; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px; border-bottom: 1px solid #84b8d94d; }
 .dialog-head h2 { margin: 0; }
+/* Level overview. Only the cards scroll, so the legend and close button stay within reach. */
+#layout-dialog { width: min(1420px,96vw); height: fit-content; max-height: 94vh; color: #e8f2f7; overflow: hidden; }
+#layout-dialog[open] { display: flex; flex-direction: column; }
+#layout-dialog .dialog-head { gap: 12px 22px; flex-wrap: wrap; }
+#layout-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#layout-world { color: #a5e7de; margin-left: 12px; }
+#layout-dialog .check { margin: 0 0 0 auto; font-size: 17px; }
+#simulation-filters { display: flex; gap: 8px; margin-left: auto; max-width: 100%; }
+#simulation-filters select { width: auto; padding: 6px 8px; font-size: 16px; }
+#layout-dialog:has(#layout-stats:not(:checked)) #simulation-filters { display: none; }
+#layout-error { color: #ffba97; margin: 0 22px; }
+#simulation-runner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 22px; background: #102337; border-bottom: 1px solid #84b8d94d; }
+#simulation-runner :is(button,select) { width: auto; font-size: 15px; padding: 6px 10px; }
+#run-simulation { color: #a5e7de; border-color: #69b4ab; }
+#manual-run, .manual-results { color: #ffdc99; }
+#stats-storage { margin: 4px 22px 0; color: #a8bfd0; font-size: 13px; }
+#replay-dialog[open] { display: flex; flex-direction: column; color: #e8f2f7; overflow: auto; }
+#replay-dialog .dialog-head, .replay-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px; justify-content: flex-start; }
+#replay-dialog :is(select,button) { width: auto; max-width: 100%; font-size: 16px; padding: 7px; }
+#replay-game { height: auto; flex: 1; min-height: 180px; background: #060e19; pointer-events: none; }
+#replay-close { margin-left: auto; }
+#replay-filter { margin: 0; font-size: 15px; gap: 5px; }
+#replay-count, #replay-seed[data-failed=true] { color: #ffbf96; }
+#replay-status, #replay-start, #replays { color: #a5e7de; }
+#replay-progress { flex: 1; height: 8px; accent-color: #a5e7de; }
+#preview-screen { height: 100%; background: #0b1018; }
+#preview.manual { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+.manual #game-preview { display: block; height: 100%; }
+.manual .preview-bar { position: absolute; z-index: 1; bottom: 8px; left: 8px; height: auto; padding: 0; }
+.manual .preview-bar strong { display: none; }
+.manual #close-preview { font-size: 14px; padding: 5px 9px; background: #102337da; }
+#simulation-progress { width: 110px; height: 8px; accent-color: #a5e7de; }
+#simulation-status { flex: 1 1 165px; font-size: 15px; color: #bad1e0; font-variant-numeric: tabular-nums; }
+@media(max-height:600px) { #layout-dialog[open] { overflow-y: auto; } #layout-list { flex: none; } }
+#layout-legend { display: flex; gap: 6px 20px; flex-wrap: wrap; padding: 12px 22px 2px; color: #bad1e0; }
+#layout-legend > span { display: flex; align-items: center; gap: 6px; }
+#layout-legend .layout-key { margin-left: auto; color: #a5e7de; font-size: 15px; }
+#layout-dialog:has(#layout-stats:not(:checked)) .layout-key { display: none; }
+#layout-legend .swatch { width: 24px; height: 18px; font-size: 13px; font-weight: 600; line-height: 18px; }
+#layout-list { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; padding: 16px 22px 22px; overflow: auto; scroll-padding: 16px; }
+.layout-card { display: flex; flex-direction: column; padding: 10px; border-radius: 9px; border: 1px solid #84b8d94d; background: linear-gradient(135deg,#102337,#0e1a2b); font-variant-numeric: tabular-nums; }
+.layout-card:has([aria-current]) { border-color: #a5e7de; background: linear-gradient(135deg,#1d4147,#102438); }
+.layout-edit { display: block; padding: 0; background: transparent; border: none; }
+.layout-edit:hover { background: transparent; color: #a5e7de; }
+.layout-edit:hover .layout-grid { box-shadow: 0 0 0 1px #9de9f1; }
+.layout-heading { display: flex; gap: 8px; align-items: baseline; font-size: 16px; }
+.layout-heading strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.layout-number { color: #a5e7de; font-weight: 600; }
+.layout-heading time { margin-left: auto; color: #bad1e0; }
+.layout-grid { display: grid; grid-template-columns: repeat(var(--cols),1fr); grid-template-rows: repeat(var(--rows),1fr); container-type: inline-size; aspect-ratio: 1.73; margin: 9px 0; background: #060e19; border: 4px solid #060e19; border-radius: 5px; }
+.layout-brick { display: grid; place-items: center; margin: 0.5px; border-radius: 2px; background: var(--brick); color: #080e19; font: 750 4.35cqw/1 'Segoe UI', sans-serif; box-shadow: inset 0 1px #ffffff42; }
+.layout-brick:is([data-symbol='3'],[data-symbol='G']) { color: white; }
+.layout-details { font-size: 14px; line-height: 1.55; color: #bad1e0; }
+.layout-results { color: #a5e7de; }
+#layout-dialog:has(#layout-stats:not(:checked)) .layout-details { display: none; }
+.layout-actions { display: flex; gap: 6px; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px; color: #a8bfd0; font-size: 15px; }
+.layout-actions .intro { color: #ffdc99; }
+.layout-actions button { padding: 5px 10px; font-size: 15px; color: #e8f2f7; }
+@media(max-width:1250px) { #layout-list { grid-template-columns: repeat(auto-fit,minmax(min(224px,100%),1fr)); } }
+@media(min-width:1251px) and (max-width:1360px) { .layout-heading { font-size: 15px; gap: 6px; } }
+@media(max-height:500px) { #layout-legend { display: none; } }
+@media(max-width:650px) {
+  #simulation-filters { margin: 0; width: 100%; }
+  #simulation-filters select { flex: 1; font-size: 14px; }
+  #layout-dialog .dialog-head { padding: 10px; }
+  #layout-title { width: 100%; font-size: 19px; }
+  #layout-dialog .check { margin: 0 auto 0 0; }
+  #layout-legend { padding: 8px 10px 0; font-size: 13px; gap: 5px 10px; }
+  #layout-list { padding: 12px; }
+}
 /* Settings dialogs (the Hazard dialog): wider than tall, centred; the setting groups on the left pick what the
    scrolling pane on the right shows. */
 dialog.settings-dialog { width: min(1240px, 94vw); height: min(760px, 86vh); margin: auto; color: #e8f2f7; flex-direction: column; overflow: hidden; }

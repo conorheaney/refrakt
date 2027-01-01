@@ -32,6 +32,38 @@ Every setting belongs to its world: two worlds with the same ambience or hazard 
 
 ### Level
 
+**Layouts** opens the current world's formations side by side, including unsaved edits. Select a diagram to edit that level. Hover over it for a count of each brick type. **Test** plays that formation in the game and returns to the viewer when you close the playtest. Blank levels and levels containing only steel need a breakable brick first.
+
+**Show stats** displays breakable HP, starting ball speed and pickups. The mint line shows recorded difficulty, median time and timed clears. Changing the layout, timer or pickup count hides that level's recorded results. Changing the arena, tier, ambience or hazards hides them across the world.
+
+Use **Manual run** in **Layouts** to play the current draft from level 1 in full screen. If the browser blocks full screen, the game fills the editor window. **End run** returns to the cards. The editor records each clear, timeout or game over automatically, excluding abandoned levels. The original deadline counts once even if you purchase extra time. The ordinary **Test** button still plays one level without recording.
+
+With **Show stats** enabled, the gold **You** line shows a personal estimate, median time and clears. Hover for the last outcome, elapsed time, paddle returns and balls lost. The personal estimate uses just the two directly observed difficulty inputs. It scales the failure rate and median fraction of time used in a 30 to 25 ratio onto 3–9. Failed attempts count as the time limit. A single attempt is provisional. The browser keeps the latest 100 attempts per matching level and world settings.
+
+Use **Run simulation** for the whole draft. Choose **Quick** for three seeds or **Full** for 41 per skill, condition and level. **Load timing profile** accepts the local `.tmp/intermediate.json` from calibration. The default uses standard timing. The skill and condition filters change time and clears. The mint score uses all three skills under **Fresh** conditions and the hazard comparison where applicable. Difficulty is relative to the world, so even one edited level requires rescoring the whole set.
+
+Closing Layouts cancels an active simulation. Only the latest completed simulation per world is displayed, and only on a matching draft. **Reset results** restores the published simulation where available and keeps the history. Neither type of run saves the world or publishes ratings.
+
+### Replays
+
+Open **Layouts → Replays**, choose a level and an attempt, then press **Watch**. **Pause**, **Restart** and the speed selector control playback. Closing the viewer returns to the layout cards.
+
+For a simulated attempt, choose the skill and condition. Each seed shows **Failed** or **Cleared**. Check **Failed only** to narrow the list. The count shows failures out of all seeds for this selection. The viewer preselects the first failure if there is one. Seed numbers always refer to the unfiltered list.
+
+The viewer runs the selected level, skill and condition in a browser worker. It labels each seed from the same recording that **Watch** plays. It uses the current simulation result's seed count and timing profile when available, otherwise the standard 41 seeds. The browser and the command-line simulator can produce different outcomes with the same seed. The filter counts browser outcomes and leaves saved reports unchanged.
+
+New **Manual run** attempts save the starting state, random streams, loadout and changes to the paddle and launch inputs. At 120 physics steps per second these reproduce the ball motion, brick events and hazards. Choose a dated entry under **You** for a matching formation. Each recording ends at the original deadline, a clear or game over. Abandoned levels, old summaries, ordinary gameplay and one-level **Test** sessions have no recording.
+
+Replay uses a separate silent game view. It skips menus, pauses and presentation slow motion. It never writes scores or counts another attempt. The recordings rely on matching game physics and world settings. Back up the world and the entire `stats` folder together. **Download stats** includes references to manual recordings. The recording files themselves live in `stats/replays/`.
+
+### Playtest files
+
+The local editor saves completed attempts and simulation summaries to `stats/playtests.json` in the project. The desktop app uses the same relative path under its own data folder. The file is created on the first write and ignored by Git. Each new record includes a timestamp. The file keeps history beyond the 100 attempts used to calculate the personal estimate.
+
+Opening the editor imports available browser records automatically. For results held on another browser, port or hostname, open the updated editor there once. Previously saved attempts lack timestamps. Layouts shows the file status, and **Download stats** exports the current archive to a separate JSON file. If disk access fails, the editor keeps a browser cache and you can download the records currently available.
+
+See the [simulation method](../tools/difficulty/README.md) for the controls, scoring and how to repeat the measurement. Outer Space retains its earlier 41-run assessment with the original scoring method.
+
 Name the level, choose a brick and click or drag to paint; right-click erases. By keyboard, focus a cell, move with the arrows and paint with Enter or Space. **Fill row** paints the row last focused or painted. **Guides** shows or hides the grid and the area outlines (the game only draws the areas when opened with `?debugArena`).
 
 **Time goal** is how long the player has to clear the level. Enter m:ss from 0:05 to 59:59 or use plain seconds. New worlds default to 1:00 for levels 1–5, 1:30 for levels 6–10 and 2:00 for levels 11–15. Ten-level worlds keep 2:00 for levels 6–10. At 0:00 the player loses a life, then retries the level or, unless on the last life, spends another life on more time: 10 seconds on levels 1–5, 20 on levels 6–10 and 30 on levels 11–15. The clock only runs while a ball is in play. Each second left when the level is cleared adds to the score. **Test level** runs the clock too.

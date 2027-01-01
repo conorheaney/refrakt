@@ -44,6 +44,21 @@ try {
     () => evaluate('document.querySelector("#status").textContent.includes("Draft saved")'),
     'draft disk save',
   );
+  // The viewer works on drafts and jumps to an editable level without marking the world changed.
+  await evaluate('document.querySelector("#layouts").click()');
+  assert.equal(await evaluate('document.querySelectorAll(".layout-actions button:disabled").length'), 15);
+  assert.equal(await evaluate('document.querySelector("#run-simulation").disabled'), true);
+  await evaluate('document.querySelectorAll(".layout-edit")[5].click()');
+  assert.equal(await evaluate('document.querySelector("#level-select").value'), '5');
+  assert.match(await evaluate('document.querySelector("#dirty").textContent'), /^Saved/);
+  assert.equal(await evaluate('document.querySelector("#layout-dialog").open'), false);
+  await evaluate('document.querySelector("#fill").click();document.querySelector("#layouts").click()');
+  assert.equal(await evaluate('document.querySelectorAll(".layout-brick").length'), 13);
+  assert.equal(await evaluate('document.querySelector(".layout-edit[aria-current] time").textContent'), '1:30');
+  assert.equal(await evaluate('document.querySelectorAll(".layout-actions button:enabled").length'), 1);
+  await evaluate(
+    'document.querySelector("#layout-dialog .dialog-head button").click();document.querySelector("#undo").click()',
+  );
   await evaluate(`for(let i=0;i<15;i++){const s=document.querySelector('#level-select');s.value=String(i);s.dispatchEvent(new Event('change'));document.querySelector('#fill').click();}
     document.querySelector('#clear').click(); document.querySelector('#undo').click();`);
   assert.equal(
@@ -68,12 +83,15 @@ try {
   const backup = path.join(artifacts, 'world.json');
   await writeFile(backup, JSON.stringify(saved));
   // Mark the old page: Page.reload returns before it is torn down, and its library would pass the check below.
-  await evaluate('window.__beforeReload = true');
+  await evaluate(
+    `localStorage.setItem('refrakt.manual.demo.123.0.456',JSON.stringify([{stage:0,seconds:20,outcome:'clear',losses:0,returns:4}]));window.__beforeReload = true`,
+  );
   await send('Page.reload');
   await until(
     () => evaluate('!window.__beforeReload && document.querySelectorAll("#library option").length === 2'),
     'saved library reload',
   );
+  await until(async () => (await store.stats()).records.length === 1, 'imported browser attempt');
   await evaluate('const s=document.querySelector("#library");s.selectedIndex=1;s.dispatchEvent(new Event("change"))');
   assert.equal(await evaluate('document.querySelector("#world-name").value'), 'Browser smoke world');
   // Scarabs (shared path tool): draw a nest (entry point then one path point, finished by clicking the last point
@@ -201,6 +219,99 @@ try {
   await writeFile(path.join(artifacts, 'playtest.png'), Buffer.from(play.data, 'base64'));
   await evaluate('document.querySelector("#close-preview").click()');
   await until(() => evaluate('document.querySelector("#game-preview").src === "about:blank"'), 'playtest cleanup');
+  // Testing from the overview returns to the same cards, with the original level still selected for editing.
+  await evaluate(`{const intent=document.querySelector('#intent'); intent.value='level';intent.dispatchEvent(new Event('change'));
+    document.querySelector('#layouts').click(); document.querySelectorAll('.layout-actions button')[14].click();}`);
+  await until(
+    () =>
+      evaluate(
+        `document.querySelector('#game-preview').contentDocument?.querySelector('[data-ref="levelNum"]')?.textContent === '15'`,
+      ),
+    'test a different level from the viewer',
+    60000,
+  );
+  await evaluate('document.querySelector("#close-preview").click()');
+  await until(
+    () => evaluate('document.querySelector("#game-preview").src === "about:blank"'),
+    'viewer playtest cleanup',
+  );
+  assert.equal(await evaluate('document.querySelector("#layout-dialog").open'), true);
+  assert.equal(await evaluate('document.querySelector("#level-select").value'), '0');
+  const timing = path.join(artifacts, 'timing.json');
+  await writeFile(timing, JSON.stringify({ delayMs: 200, jitterMs: 75 }));
+  await upload('#simulation-file', timing);
+  await until(() => evaluate('document.querySelector("#simulation-timing").value === "personal"'), 'loaded timing');
+  await evaluate('document.querySelector("#run-simulation").click()');
+  await until(
+    () => evaluate('document.querySelector("#simulation-status").textContent.includes("200 ± 75 ms")'),
+    'quick simulation',
+    60000,
+  );
+  assert.equal(
+    await evaluate(
+      'Array.from(document.querySelectorAll(".layout-results")).every(r=>r.textContent.includes("/9 clears"))',
+    ),
+    true,
+  );
+  // Replay labels must come from the browser recordings, even when the report already lists failed seeds.
+  await evaluate(`{
+    const Original=window.Worker;
+    window.checkedReplays=[];
+    window.Worker=class extends Original{
+      constructor(...args){super(...args);this.addEventListener('message',({data})=>{
+        if(data.tape)window.checkedReplays.push(data.cleared);
+      })}
+    };
+    document.querySelector('#replays').click();
+    window.Worker=Original;
+  }`);
+  await until(
+    () => evaluate("window.checkedReplays.length===3 && !document.querySelector('#replay-seed').disabled"),
+    'browser replay labels',
+  );
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelector('#replay-seed').options,o=>o.text.endsWith('Cleared'))"),
+    await evaluate('window.checkedReplays'),
+  );
+  await evaluate("document.querySelector('#replay-failed').click()");
+  assert.deepEqual(
+    await evaluate(
+      "Array.from(document.querySelector('#replay-seed').options).filter(o=>o.value).map(o=>Number(o.value))",
+    ),
+    await evaluate('window.checkedReplays.flatMap((clear,i)=>clear?[]:[i])'),
+  );
+  await evaluate("document.querySelector('#replay-close').click()");
+  await evaluate(`{const skill=document.querySelector('#simulation-skill');skill.value='expert';skill.dispatchEvent(new Event('change',{bubbles:true}));
+    const run=document.querySelector('#run-simulation');run.click();run.click();}`);
+  assert.equal(await evaluate('document.querySelector(".layout-results").textContent.includes("/3 clears")'), true);
+  await evaluate('document.querySelector("#reset-simulation").click()');
+  assert.equal(await evaluate('document.querySelector(".layout-results").textContent'), '');
+  await until(async () => (await store.stats()).records.length === 3, 'stored simulation and reset');
+  const stats = (await store.stats()).records;
+  assert.equal(stats[0].value.returns, 4);
+  assert.equal(stats[1].value.rows.length, 15);
+  assert.equal(stats[2].value.reset, true);
+  await evaluate('document.querySelector("#manual-run").click()');
+  await until(
+    () =>
+      evaluate(
+        `document.querySelector('#game-preview').contentDocument?.querySelector('[data-ref="levelNum"]')?.textContent === '1'`,
+      ),
+    'manual world starts on level one',
+    60000,
+  );
+  assert.equal(await evaluate('document.querySelector("#preview").classList.contains("manual")'), true);
+  // Deliver an attempt through the actual preview window, without relying on random ball motion.
+  await evaluate(`document.querySelector('#game-preview').contentWindow.eval(
+    "parent.postMessage({type:'refrakt-attempt',attempt:{stage:0,seconds:30,outcome:'clear',losses:0,returns:12}},location.origin)")`);
+  await until(async () => (await store.stats()).records.length === 4, 'manual attempt saved to disk');
+  const manual = (await store.stats()).records[3].value;
+  assert.equal(manual.summary.clears, 1);
+  assert.equal(manual.returns, 12);
+  await evaluate('document.querySelector("#close-preview").click()');
+  await until(() => evaluate('document.querySelector("#game-preview").src === "about:blank"'), 'end manual run');
+  assert.equal(await evaluate('document.querySelector(".manual-results").textContent.includes("1/1 clears")'), true);
+  await evaluate('document.querySelector("#layout-dialog .dialog-head button").click()');
   await upload('#import-file', backup);
   await until(
     () => evaluate('document.querySelector("#status").textContent.includes("imported as a new copy")'),
