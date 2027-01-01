@@ -154,7 +154,7 @@ export const TEMPLATE = /* html */ `
 
 <!--
   The level stays in full view; the top bar's console, turned over, rises at the foot of the screen in the paddle's
-  place. Three power-ups in each side bay, and Start in the raised centre bay under a pip for each pick. (The way out is
+  place. The power-ups in the side bays, and Start in the raised centre bay under a pip for each pick. (The way out is
   the top bar's pause button.)
 -->
 <section class="screen loadout" data-screen="loadout" aria-label="Choose ${LOADOUT_SIZE} power-ups">
@@ -183,7 +183,7 @@ export const TEMPLATE = /* html */ `
         <span class="pips" data-ref="loadoutPips" aria-hidden="true"></span>
         <button class="btn" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
       </div>
-      <div class="dock-bay right" role="group" aria-label="Attack and lives" data-ref="loadoutRight"></div>
+      <div class="dock-bay right" role="group" aria-label="Attack, lives and time" data-ref="loadoutRight"></div>
     </div>
   </div>
 </section>

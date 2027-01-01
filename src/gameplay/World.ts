@@ -182,7 +182,7 @@ export class World implements WorldContext {
   time = 0;
   /** Game seconds spent on the current level with a ball in play: waits for each launch, and stops once it is cleared. */
   levelTime = 0;
-  /** Game seconds the current level may take: its time goal, and any time bought since (continueLevel). */
+  /** Game seconds the current level may take: its time goal, and any time caught (addTime) or bought (continueLevel) since. */
   timeLimit = 0;
   /** What the run had as the current level began, for restartLevel. */
   private levelStart = { score: 0, lives: 0, combosCompleted: 0 };
@@ -583,6 +583,11 @@ export class World implements WorldContext {
   addPickupPoints(points: number): void {
     this.score += points;
     this.tally.pickups += points;
+  }
+
+  /** (Once the level is cleared its clock has stopped, and the time left on it has been paid for.) */
+  addTime(seconds: number): void {
+    if (this.phase !== 'cleared') this.timeLimit += seconds;
   }
 
   brickDamaged(): void {

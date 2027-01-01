@@ -79,6 +79,32 @@ describe('slow', () => {
   });
 });
 
+describe('bonus time', () => {
+  it('adds exactly 10 seconds on every level, and again for each one caught', () => {
+    const world = new World(CLASSIC);
+    for (const level of [0, 5, 9]) {
+      world.newGame(1, level);
+      world.levelTime = 20;
+      const left = world.timeLeft;
+      world.powerUps.collect(PowerUpKind.Time, 0, 0);
+      expect(world.timeLeft).toBe(left + 10);
+      world.powerUps.collect(PowerUpKind.Time, 0, 0);
+      expect(world.timeLeft).toBe(left + 20);
+      world.restartLevel();
+      expect(world.timeLimit).toBe(CLASSIC.timeLimit(level));
+    }
+  });
+
+  it('leaves the clock alone once the level is cleared', () => {
+    const world = new World(CLASSIC);
+    world.newGame(1);
+    world.phase = 'cleared';
+    const left = world.timeLeft;
+    world.powerUps.collect(PowerUpKind.Time, 0, 0);
+    expect(world.timeLeft).toBe(left);
+  });
+});
+
 describe('fireball', () => {
   /** A column of bricks above a ball fired straight up at them, `kinds` from the nearest up, with a fireball running. */
   function setup(kinds: readonly BrickKind[]) {

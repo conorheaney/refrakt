@@ -36,6 +36,8 @@ export interface WorldContext {
   brickDamaged(): void;
   /** A power-up was caught: its points go to the score (and the level's tally). */
   addPickupPoints(points: number): void;
+  /** Adds seconds to the level's clock, unless the level is already cleared. */
+  addTime(seconds: number): void;
   /** A return without brick damage resets progress towards the next combo. */
   paddleReturn(): void;
   /** Ends the current life: every ball is gone, unless `cause` says the time ran out. */

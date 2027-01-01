@@ -48,6 +48,8 @@ const SLOW = 10;
 /** Hit points of bricks a fireball smashes before it burns out. */
 const FIRE_HP = 8;
 const MAGNET = 14;
+/** Seconds a Bonus Time pickup adds to the level's clock, the same on every level. */
+const BONUS_TIME = 10;
 
 export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
   [PowerUpKind.Multi]: {
@@ -106,5 +108,14 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     onCollect: (world) => {
       world.lives = Math.min(PLAYER.maxLives, world.lives + 1);
     },
+  },
+  [PowerUpKind.Time]: {
+    name: 'BONUS TIME',
+    letter: 'T',
+    color: 0x5dff7a,
+    duration: 0,
+    weight: 10,
+    description: `+${secs(BONUS_TIME)} on the clock`,
+    onCollect: (world) => world.addTime(BONUS_TIME),
   },
 };

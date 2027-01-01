@@ -66,6 +66,15 @@ export function iconSvg(kind: PowerUpKind): string {
          <path d="M32 12 L46 17 L46 30 C46 41 40 47 32 51 Z" fill="url(#${id}i)" opacity="0.8"/>
          <path d="M14 14 L32 7 L32 30 L14 30 Z" fill="url(#${id}g)"/>`,
       );
+    case PowerUpKind.Time: // hourglass, to tell it from Slow's stopwatch
+      return wrap(
+        lin('b', '#d2ffd9', '#1fa845') + lin('f', '#f4fff6', '#a5e8b4') + lin('s', '#5dff7a', '#12913a'),
+        `<path d="M16 10 H48 C48 22 42 27 36 32 C42 37 48 42 48 54 H16 C16 42 22 37 28 32 C22 27 16 22 16 10 Z" fill="url(#${id}f)" stroke="#1fa845" stroke-width="2.5"/>
+         <path d="M21 19 H43 C41 24 37 27 32 31 C27 27 23 24 21 19 Z M31 30 H33 V45 H31 Z M19.5 52 C20 46 26 43 32 41 C38 43 44 46 44.5 52 Z" fill="url(#${id}s)"/>
+         <rect x="11" y="4" width="42" height="8" rx="3" fill="url(#${id}b)"/>
+         <rect x="11" y="52" width="42" height="8" rx="3" fill="url(#${id}b)"/>
+         <ellipse cx="25" cy="17" rx="8" ry="6" fill="url(#${id}g)"/>`,
+      );
     case PowerUpKind.Life: // heart
       return wrap(
         lin('b', '#ffb3a6', '#f0453a'),

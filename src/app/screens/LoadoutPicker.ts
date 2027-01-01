@@ -5,7 +5,7 @@ import { POWERUP_KIND_COUNT, PowerUpKind } from '../../gameplay/types';
 import { hexColor } from '../format';
 import type { Ref } from '../uiRefs';
 
-/** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, and the extra life. */
+/** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, the extra life and the bonus time. */
 const LEFT: readonly PowerUpKind[] = [PowerUpKind.Magnet, PowerUpKind.Slow, PowerUpKind.Shield];
 const RIGHT = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => k as PowerUpKind).filter((k) => !LEFT.includes(k));
 /** The cards' order along the console. */

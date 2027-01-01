@@ -18,6 +18,7 @@ export enum PowerUpKind {
   Magnet = 3,
   Shield = 4,
   Life = 5,
+  Time = 6,
 }
 /** Every power-up kind in order, derived from the enum so adding a member needs no count to update. */
 export const POWERUP_KINDS: readonly PowerUpKind[] = Object.values(PowerUpKind).filter(
