@@ -137,6 +137,15 @@ export function latestSimulation(key: string): SavedResults | undefined {
   return simulations(key)[0];
 }
 
+/** The newest attempt of yours at any level of a world, on whatever version of it. */
+export function lastAttempt(world: string): (Attempt & Metadata) | undefined {
+  let last: (Attempt & Metadata) | undefined;
+  for (const { key, value } of records.values())
+    if (key.startsWith(`${manual}${world}.`) && 'outcome' in value && value.recordedAt)
+      if (!last || value.recordedAt >= last.recordedAt!) last = value;
+  return last;
+}
+
 export function saveStats(key: string, value: Entry['value']) {
   remember({ key, value: { ...value, id: crypto.randomUUID(), recordedAt: new Date().toISOString() } });
   try {

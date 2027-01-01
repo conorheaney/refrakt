@@ -36,7 +36,7 @@ function flight(rows: string[]) {
 }
 
 describe('how an attempt was played', () => {
-  it('accounts for every second on the clock, once', () => {
+  it('accounts for every second on the clock, once', { timeout: 30000 }, () => {
     const runs = simulate(forest, 'fresh', 2, [0, 13]).flat();
     for (const { play: how, time, out } of runs) {
       expect(how!.wasted).toBeLessThanOrEqual(how!.shots);

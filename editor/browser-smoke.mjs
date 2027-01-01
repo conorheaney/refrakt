@@ -397,6 +397,14 @@ try {
   await evaluate('document.querySelector("#close-preview").click()');
   await until(() => evaluate('document.querySelector("#game-preview").src === "about:blank"'), 'end manual run');
   assert.equal(await evaluate('document.querySelector(".manual-results").textContent.includes("1/1 clears")'), true);
+  // It cleared level 1, so it reached level 2.
+  await design('difficulty');
+  assert.equal(
+    await evaluate(
+      "document.querySelector('#review-table .reached').closest('tr').querySelector('.layout-number').textContent",
+    ),
+    '02',
+  );
   await design('level');
   await upload('#import-file', backup);
   await until(

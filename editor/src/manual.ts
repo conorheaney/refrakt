@@ -26,6 +26,12 @@ export function manualStats(rows: Attempt[], limit: number) {
   return { time, clears, score };
 }
 
+/** How far a run got, from its last attempt: clearing a level leads to the next. `finished`: there was none. */
+export function reached({ stage, outcome }: Attempt, levels: number): { stage: number; finished: boolean } {
+  const on = outcome === 'clear' ? stage + 1 : stage;
+  return { stage: Math.min(on, levels - 1), finished: on >= levels };
+}
+
 /** Saves the attempts made in the open manual run, and their recordings. `counted` is called after each, `failed` if its recording is lost. */
 export function collectManual(file: AuthoredWorld, counted: () => void, failed: (message: string) => void) {
   const frame = el<HTMLIFrameElement>('game-preview');

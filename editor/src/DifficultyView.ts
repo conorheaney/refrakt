@@ -14,6 +14,7 @@ import {
   interval,
   mainCause,
   outcomeName,
+  shortDate,
   ROUGH,
   PART_NAMES,
   PARTS,
@@ -27,8 +28,8 @@ import { drawChart, type Measure, type Personal } from './DifficultyChart';
 import { diagram } from './diagram';
 import { button, el, keepFocus, make } from './dom';
 import { layouts, worldFingerprint, type Layout } from './layouts';
-import { manualKey, manualStats } from './manual';
-import { attempts, latestSimulation, simulations } from './PlaytestStats';
+import { manualKey, manualStats, reached } from './manual';
+import { attempts, lastAttempt, latestSimulation, simulations } from './PlaytestStats';
 import type { Watch } from './Replays';
 import { simulationKey, simulationRunner } from './SimulationRunner';
 
@@ -183,10 +184,17 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     if (reports.some(({ row }) => row && !row.play))
       notes.push('Run the simulation to see each level’s main cause, wasted shots, longest gap and lives lost.');
     el('review-note').textContent = notes.join(' ');
+    const last = lastAttempt(host.world().key);
+    const end = last && reached(last, reports.length);
     body.replaceChildren(
       ...reports.map(({ stage, layout, row, stale, flags }) => {
         const open = make('button', 'review-open', make('span', 'layout-number', String(stage + 1).padStart(2, '0')));
         open.append(layout.level.name);
+        if (last && end?.stage === stage) {
+          const mark = make('span', 'reached', end.finished ? '⚑ Finished' : '⚑ Reached');
+          mark.title = `How far your last manual run got, ${shortDate(last.recordedAt!)}. Its last result: level ${last.stage + 1}, ${outcomeName(last.outcome).toLowerCase()} at ${clock(last.seconds)}.`;
+          open.append(mark);
+        }
         open.dataset.focus = `row-${stage}`;
         open.addEventListener('click', () => host.select(stage));
         const line = make('tr', stale ? 'stale' : '', make('th', '', open));

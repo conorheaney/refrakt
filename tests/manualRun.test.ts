@@ -3,7 +3,7 @@ import { recordAttempts, type Attempt } from '../src/app/recordAttempts';
 import { parseLaunchOptions } from '../src/app/launchOptions';
 import { World } from '../src/gameplay/World';
 import { SHIPPED_CAMPAIGN } from './support/worlds';
-import { manualStats } from '../editor/src/manual';
+import { manualStats, reached } from '../editor/src/manual';
 
 it('records each original deadline once and starts a fresh attempt on restart', () => {
   expect(parseLaunchOptions('?editorPreview&manualRun&stage=7').editorPreview).toEqual({ stage: 0, manualRun: true });
@@ -32,4 +32,12 @@ it('uses the original clock as the cost of a failed attempt', () => {
   expect(results.time).toBe(45);
   expect(results.clears).toBe(1);
   expect(results.score).toBeCloseTo(6.68, 2);
+});
+
+it('knows how far a run got from its last attempt', () => {
+  const attempt = { seconds: 40, returns: 5, losses: 0 };
+  expect(reached({ ...attempt, stage: 6, outcome: 'timeout' }, 15)).toEqual({ stage: 6, finished: false });
+  expect(reached({ ...attempt, stage: 6, outcome: 'lost' }, 15)).toEqual({ stage: 6, finished: false });
+  expect(reached({ ...attempt, stage: 6, outcome: 'clear' }, 15)).toEqual({ stage: 7, finished: false });
+  expect(reached({ ...attempt, stage: 14, outcome: 'clear' }, 15)).toEqual({ stage: 14, finished: true });
 });

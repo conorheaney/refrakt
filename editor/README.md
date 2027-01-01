@@ -41,7 +41,7 @@ Each card shows breakable HP, starting ball speed and pickups, the simulated dif
 **Difficulty** in the design menu, also reached from the **Difficulty** line in the Level and Layouts panels. The board compares every level; the panel on the left holds the selected level's settings and results and the simulation. The selected level is the same one in every view.
 
 - **The chart** has one point a level: the difficulty score, the clear rate, or the share of the clock the median attempt uses. The dashed line is an even climb from 3 to 9. Hover for values, click to select a level.
-- **The table** lists the same results, what makes each level hard, and what stands out, such as dips and jumps. Hover over a clear rate for the range it most likely lies in.
+- **The table** lists the same results, what makes each level hard, and what stands out, such as dips and jumps. Hover over a clear rate for the range it most likely lies in. A gold **⚑ Reached** marks how far your last manual run got, or **⚑ Finished** if you cleared the last level.
 - **The panel on the left** explains the selected level: the parts of its score, its clear rate with and without the hazard, how attempts fail, and your last attempts.
 
 One standard player is simulated, playing each level with the hazard and, to measure its effect, without. **Timing** can match its reactions to yours.
