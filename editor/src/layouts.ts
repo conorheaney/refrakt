@@ -1,0 +1,70 @@
+import type { AuthoredWorld } from '../../src/content/authoredWorlds';
+import { parseLevel, timeLimitOf, type LevelDef } from '../../src/content/levels';
+import { DEFAULT_TIER, speedSteps } from '../../src/content/worlds';
+import { BALL, BRICK_HP } from '../../src/gameplay/config';
+import { BrickKind } from '../../src/gameplay/types';
+import playtests from './playtests.json';
+
+interface Sample {
+  clears: number;
+  time: number;
+  failedSeeds?: number[];
+}
+
+interface Measurement extends Sample {
+  layout: string;
+  score: number;
+  comparisons?: Record<string, Record<string, Sample>>;
+}
+
+// The archived simulations in reviews/*-playtest.html belong to specific gameplay settings.
+// Match by content so changing a name or undoing an edit keeps the appropriate results.
+function fingerprint(values: unknown[]): string {
+  let hash = 2166136261;
+  for (const char of JSON.stringify(values)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return (hash >>> 0).toString(16);
+}
+
+export function worldFingerprint(data: AuthoredWorld) {
+  const { world, levels, playAreas, hazard, hazards, hazardCues, ambience } = data;
+  return fingerprint([world.tier ?? DEFAULT_TIER, levels.length, playAreas, hazard, hazards, hazardCues, ambience]);
+}
+
+export function levelFingerprint(level: LevelDef, seconds: number) {
+  return fingerprint([seconds, level.powerUpDrops, level.rows]);
+}
+
+export function layouts(data: AuthoredWorld) {
+  const { world, levels } = data;
+  const settings = worldFingerprint(data);
+  const review = playtests.find((test) => test.settings === settings);
+  const seen = new Set<BrickKind>();
+  return levels.map((level, index) => {
+    const cells = parseLevel(level, index);
+    const counts = new Map<BrickKind, number>();
+    const introduced: string[] = [];
+    let hp = 0;
+    for (const { kind } of cells) {
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      if (kind !== BrickKind.Steel) hp += BRICK_HP[kind];
+      if (!seen.has(kind)) introduced.push(BrickKind[kind]);
+      seen.add(kind);
+    }
+    const seconds = timeLimitOf(level, index, levels.length);
+    const speed = BALL.baseSpeed + speedSteps(index, world.tier) * BALL.speedPerLevel;
+    const drops = level.powerUpDrops;
+    const result: Measurement | undefined = review?.levels[index];
+    const layout = levelFingerprint(level, seconds);
+    return {
+      level,
+      cells,
+      counts,
+      introduced,
+      hp,
+      seconds,
+      speed,
+      drops,
+      result: review && result?.layout === layout ? { ...result, runs: review.runs } : undefined,
+    };
+  });
+}

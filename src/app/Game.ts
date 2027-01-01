@@ -63,6 +63,9 @@ export class Game {
     callouts: Promise<void>,
   ) {
     this.world = new World(campaign);
+    if (import.meta.env.MODE === 'calibration' && !options.autopilot && !options.editorPreview && !options.debug) {
+      void import('../../tools/difficulty/observe').then(({ observe }) => observe(this.world));
+    }
     this.stage = canvas.parentElement ?? document.body;
     this.uiRoot = uiRoot;
     this.renderer = new Renderer(canvas);

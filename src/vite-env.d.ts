@@ -9,6 +9,7 @@ declare module '*.webp' {
 /** Vite build flags. */
 interface ImportMeta {
   readonly env: {
+    readonly MODE: string;
     /** True under `npm run dev`, false in production builds. */
     readonly DEV: boolean;
   };
