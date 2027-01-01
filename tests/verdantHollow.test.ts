@@ -6,9 +6,9 @@ import { buildCampaign, loadFileWorlds } from '../src/content/fileWorlds';
 import { parseLevel } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
 
-it('aligns the bottom of each Verdant Hollow formation with its Outer Space counterpart', () => {
+it('aligns the bottom of each Verdant Hollow formation with its Outer Space counterpart, but never below row 11', () => {
   const bottom = (level: { rows: string[] }) => level.rows.reduce((last, row, i) => (/[^.]/.test(row) ? i : last), -1);
-  expect(forest.levels.map(bottom)).toEqual(space.levels.map(bottom));
+  expect(forest.levels.map(bottom)).toEqual(space.levels.map((level) => Math.min(bottom(level), 10)));
 });
 
 it('loads Verdant Hollow from JSON with its painted background and its levels', async () => {

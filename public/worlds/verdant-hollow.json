@@ -216,10 +216,28 @@
       "powerUpDrops": 2
     },
     {
-      "name": "MOSS GATE",
+      "name": "NIGHT WATCH",
       "timeLimit": 120,
       "rows": [
         ".............",
+        ".............",
+        ".v.........v.",
+        ".ivv.....vvi.",
+        ".i322iii223i.",
+        ".b2yy2P2yy2b.",
+        ".bXySo2oSyXb.",
+        ".i2yy2o2yy2i.",
+        "..vGG2o2GGv..",
+        "...bG3r3Gb...",
+        "...gg...gg...",
+        "............."
+      ],
+      "powerUpDrops": 3
+    },
+    {
+      "name": "MOSS GATE",
+      "timeLimit": 120,
+      "rows": [
         ".............",
         ".............",
         "...yyyPyyy...",
@@ -230,26 +248,8 @@
         "..v2.G.G.2v..",
         "..i3.G.G.3i..",
         "..b2.....2b..",
-        ".bgg.....ggb."
-      ],
-      "powerUpDrops": 3
-    },
-    {
-      "name": "NIGHT WATCH",
-      "timeLimit": 120,
-      "rows": [
-        ".............",
-        ".............",
-        ".............",
-        ".v.........v.",
-        ".ivv.....vvi.",
-        ".i322iii223i.",
-        ".b2yy2P2yy2b.",
-        ".bXySo3oSyXb.",
-        ".i2yy2o2yy2i.",
-        "..vGG3o3GGv..",
-        "...bG3r3Gb...",
-        "...gg...gg..."
+        ".bgg.....ggb.",
+        "............."
       ],
       "powerUpDrops": 3
     },
@@ -257,7 +257,6 @@
       "name": "BRIAR ROSE",
       "timeLimit": 120,
       "rows": [
-        ".............",
         ".............",
         ".............",
         "....rr.rr....",
@@ -268,7 +267,8 @@
         "..vG2oro2Gv..",
         "..gg3.G.3gg..",
         "..g2ggGgg2g..",
-        "...Sb.G.bS..."
+        "...Sb.G.bS...",
+        "............."
       ],
       "powerUpDrops": 4
     },
