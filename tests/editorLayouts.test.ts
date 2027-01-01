@@ -24,8 +24,15 @@ it('reads the actual brick types, time bands and random drops in a ten-level dra
   expect(cards.some((card) => card.result)).toBe(false);
 });
 
+/** As the worlds were when recorded: before levels had drops of their own. */
+function recorded(file: unknown) {
+  const data = validateWorld(file);
+  data.levels = data.levels.map((level) => ({ ...level, extraLife: false, slow: false }));
+  return data;
+}
+
 it('keeps the recorded Verdant Hollow scores rising through both timer changes', () => {
-  const cards = layouts(validateWorld(forest));
+  const cards = layouts(recorded(forest));
   // Include the unchanged levels on both sides of the rebalanced stretch.
   for (let i = 4; i <= 12; i++) {
     expect(cards[i].result?.score, cards[i].level.name).toBeGreaterThan(cards[i - 1].result!.score);
@@ -33,7 +40,7 @@ it('keeps the recorded Verdant Hollow scores rising through both timer changes',
 });
 
 it.each([space, forest])('matches recorded results to the gameplay settings of $key', (file) => {
-  const data = validateWorld(file);
+  const data = recorded(file);
   const original = layouts(data);
   expect(original.every((card) => card.result)).toBe(true);
   const runs = file.key === forest.key ? 123 : 41;
@@ -44,7 +51,13 @@ it.each([space, forest])('matches recorded results to the gameplay settings of $
   expect(original[0].result?.score).toBe(3);
   expect(original[14].result?.score).toBe(9);
   const first = data.levels[0];
-  for (const change of [{ timeLimit: 51 }, { powerUpDrops: 0 }, { rows: ['.....r.......'] }]) {
+  for (const change of [
+    { timeLimit: 51 },
+    { powerUpDrops: 0 },
+    { extraLife: true },
+    { slow: true },
+    { rows: ['.....r.......'] },
+  ]) {
     data.levels[0] = { ...first, ...change };
     const cards = layouts(data);
     expect(cards[0].result).toBeUndefined();

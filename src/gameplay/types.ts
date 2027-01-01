@@ -75,6 +75,8 @@ export interface Ball extends Poolable {
 
 export interface Drop extends Poolable {
   kind: PowerUpKind;
+  /** Fall, in units a second. */
+  speed: number;
   x: number;
   y: number;
   py: number;

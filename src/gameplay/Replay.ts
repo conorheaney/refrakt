@@ -12,6 +12,8 @@ export type Recording = {
   paddle: number;
   seeds: number[];
   loadout: readonly PowerUpKind[] | null;
+  /** The level's own drops that had already come, on an earlier try. */
+  spent?: readonly PowerUpKind[];
   ticks: number;
   changes: [number, number | null, number, boolean][];
 };
@@ -30,6 +32,7 @@ export class RecordingWorld extends World {
       paddle: this.paddle.x,
       seeds: [this.rng.snapshot(), this.hazardRng.snapshot(), this.ambienceRng.snapshot()],
       loadout: null,
+      spent: this.spentDrops,
       ticks: 0,
       changes: [],
     };
@@ -68,6 +71,7 @@ export class ReplayWorld extends World {
     this.lives = t.lives;
     this.combosCompleted = t.combos;
     this.paddle.x = this.paddle.px = t.paddle;
+    this.spentDrops = t.spent ?? [];
     this.loadLevel(t.stage);
     this.setLoadout(t.loadout);
   }

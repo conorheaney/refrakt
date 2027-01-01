@@ -26,7 +26,7 @@ export function resultsKey(file: AuthoredWorld): string {
   return JSON.stringify([
     file.key,
     worldFingerprint(file),
-    file.levels.map((l) => levelFingerprint(l, l.timeLimit ?? 0)),
+    file.levels.map((l, i) => levelFingerprint(l, l.timeLimit ?? 0, i)),
   ]);
 }
 
@@ -51,7 +51,7 @@ export function outdatedLevels(
     last.rows.some((row) => row.blocked === undefined || row.hazard === undefined || !row.play)
   )
     return null;
-  return file.levels.flatMap((l, i) => (levelFingerprint(l, l.timeLimit ?? 0) === key.levels[i] ? [] : [i]));
+  return file.levels.flatMap((l, i) => (levelFingerprint(l, l.timeLimit ?? 0, i) === key.levels[i] ? [] : [i]));
 }
 
 /** Puts newly simulated levels among the earlier ones and rates the whole world again: scores are relative to it. */

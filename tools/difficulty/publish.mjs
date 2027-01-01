@@ -24,7 +24,7 @@ export async function publish(server, experiment) {
   if (!old) archive.push((old = { world: world.key }));
   old.settings = worldFingerprint(world);
   old.runs = experiment.rounds;
-  old.levels = cards.map(({ level, seconds }, i) => ({ layout: levelFingerprint(level, seconds), ...standard[i] }));
+  old.levels = cards.map(({ level, seconds }, i) => ({ layout: levelFingerprint(level, seconds, i), ...standard[i] }));
   const page = await readFile(pagePath, 'utf8');
   const rows = cards.map(({ level, speed, drops, seconds }, i) => ({
     name: level.name.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()),

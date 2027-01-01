@@ -1,5 +1,5 @@
 import { playProblems, type AuthoredWorld } from '../../src/content/authoredWorlds';
-import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
+import { isTimeLimit, TIME_LIMITS, type LevelDrop } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { DROP } from '../../src/gameplay/config';
 import { timePlayed, TIMES, type Play } from '../../tools/difficulty/play';
@@ -43,6 +43,7 @@ export interface ReviewHost {
   test: (stage: number) => void;
   setTime: (seconds: number) => void;
   setDrops: (drops: number | undefined) => void;
+  setLevelDrop: (drop: LevelDrop, on: boolean) => void;
   /** Goes to Replays (in the design menu), on these attempts at the selected level. */
   watch: (watch: Watch) => void;
   /** New simulation results arrived, or were reset: they also show in the other views. */
@@ -254,7 +255,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     const report = reports[stage];
     if (!report) return;
     const { layout, row, stale, flags, parts } = report;
-    const { hp, speed, drops, seconds, introduced } = layout;
+    const { hp, speed, seconds, introduced } = layout;
     const grid = make('div', 'layout-grid');
     diagram(grid, layout);
     const editButton = make('button', '', 'Edit level');
@@ -270,7 +271,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
         `${hp} HP · ${layout.cells.length} bricks · ${speed.toFixed(2)} u/s${introduced.length ? ` · New: ${introduced.join(', ')}` : ''}`,
       ),
       make('div', 'actions', editButton, test),
-      tuning(seconds, drops, report),
+      tuning(layout, report),
     );
     panel.replaceChildren();
     const section = (title: string, ...content: (Node | string)[]) => panel.append(make('h3', '', title), ...content);
@@ -422,8 +423,8 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     return [text, list];
   }
 
-  /** The two settings that change a level's difficulty without touching its bricks. */
-  function tuning(seconds: number, drops: number | undefined, { row, stale }: Report): HTMLElement {
+  /** The settings that change a level's difficulty without touching its bricks. */
+  function tuning({ seconds, drops, levelDrops }: Layout, { row, stale }: Report): HTMLElement {
     const time = make('input');
     time.id = 'review-time';
     time.value = clock(seconds);
@@ -434,6 +435,14 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
     pickups.add(new Option('Random', ''));
     for (let n = 0; n <= DROP.maxPerLevel; n++) pickups.add(new Option(String(n), String(n)));
     pickups.value = drops === undefined ? '' : String(drops);
+    const own = (drop: LevelDrop) => {
+      const box = make('input');
+      box.id = `review-${drop}`;
+      box.type = 'checkbox';
+      box.checked = levelDrops.includes(drop);
+      box.addEventListener('change', () => host.setLevelDrop(drop, box.checked));
+      return box;
+    };
     const note = make('p', 'hint');
     const usable = row?.outcomes && source && !stale ? row : undefined;
     const shares = (): string => {
@@ -476,6 +485,8 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       'control-rows',
       make('label', '', 'Time goal', time),
       make('label', '', 'Pickups', pickups),
+      make('label', '', 'Extra Life', own('extraLife')),
+      make('label', '', 'Slow', own('slow')),
     );
     return make('div', 'tuning', rows, note);
   }

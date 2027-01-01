@@ -35,6 +35,12 @@ describe('authored world files and persistence', () => {
     expect(validateWorld(withDrops(4)).levels[0].powerUpDrops).toBe(4);
     expect(validateWorld(data).levels[0].powerUpDrops).toBeUndefined();
     for (const bad of [-1, 5, 1.5, '2', null]) expect(() => validateWorld(withDrops(bad))).toThrow('powerUpDrops');
+    for (const drop of ['extraLife', 'slow'] as const) {
+      const withDrop = (on: unknown) => ({ ...data, levels: data.levels.map((level) => ({ ...level, [drop]: on })) });
+      for (const on of [true, false]) expect(validateWorld(withDrop(on)).levels[4][drop]).toBe(on);
+      expect(validateWorld(data).levels[4][drop]).toBeUndefined();
+      for (const bad of [1, 'true', null]) expect(() => validateWorld(withDrop(bad))).toThrow(drop);
+    }
   });
 
   it("keeps a level's time goal, and refuses one out of range", () => {

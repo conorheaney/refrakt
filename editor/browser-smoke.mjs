@@ -223,7 +223,7 @@ try {
     'Browser smoke world 1',
   );
   await evaluate(
-    `const d=document.querySelector('#game-preview').contentDocument;for(let i=0;i<3;i++)d.querySelectorAll('[data-ref="loadoutGrid"] button')[i].click();d.querySelector('[data-ref="loadoutStart"]').click();`,
+    `const d=document.querySelector('#game-preview').contentDocument;for(let i=0;i<3;i++)d.querySelectorAll('[data-ref="loadoutGrid"] .pick')[i].click();d.querySelector('[data-ref="loadoutStart"]').click();`,
   );
   await sleep(1500);
   const play = await send('Page.captureScreenshot', { format: 'png' });

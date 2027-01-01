@@ -183,7 +183,7 @@ export const TEMPLATE = /* html */ `
         <span class="pips" data-ref="loadoutPips" aria-hidden="true"></span>
         <button class="btn" data-ref="loadoutStart" data-loadout="start" disabled>Start</button>
       </div>
-      <div class="dock-bay right" role="group" aria-label="Attack, lives and time" data-ref="loadoutRight"></div>
+      <div class="dock-bay right" role="group" aria-label="Attack and time" data-ref="loadoutRight"></div>
     </div>
   </div>
 </section>

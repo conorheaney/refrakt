@@ -1,5 +1,5 @@
 import { LEGACY_STAGES, STAGES_PER_WORLD } from './worlds';
-import { BrickKind } from '../gameplay/types';
+import { BrickKind, PowerUpKind } from '../gameplay/types';
 import { GLASS_COLOURS, GRID } from '../gameplay/config';
 
 export interface LevelDef {
@@ -8,6 +8,9 @@ export interface LevelDef {
   readonly timeLimit?: number;
   /** Fixed number of pickups spaced through the level. Absent keeps the random drop chance. */
   readonly powerUpDrops?: number;
+  /** Whether the level drops an Extra Life, or a Slow, of its own (LEVEL_DROPS). Absent: the default for its place. */
+  readonly extraLife?: boolean;
+  readonly slow?: boolean;
   /**
    * One string per brick row, top first, exactly GRID.cols characters:
    * `.` empty, `1` glass (coloured by row), `r` `o` `y` `g` `b` `i` `v` glass in that colour of the rainbow
@@ -32,6 +35,27 @@ export function defaultTimeLimit(stage: number, count = STAGES_PER_WORLD): numbe
 /** The seconds a level must be cleared in; `stage` is its zero-based position in its world. */
 export function timeLimitOf(level: LevelDef, stage: number, count = STAGES_PER_WORLD): number {
   return level.timeLimit ?? defaultTimeLimit(stage, count);
+}
+
+/**
+ * The power-ups the player can't pick, which levels drop themselves: one floats down from the top of the arena partway
+ * through, besides the pickups from bricks. `levels`: those that do in every world (1-based), unless the level says
+ * otherwise. The middle of each five-level band has a Slow, and the end of the first two an Extra Life.
+ */
+export const LEVEL_DROPS = {
+  extraLife: { kind: PowerUpKind.Life, levels: [5, 10] },
+  slow: { kind: PowerUpKind.Slow, levels: [3, 8, 13] },
+} as const satisfies Record<string, { kind: PowerUpKind; levels: readonly number[] }>;
+export type LevelDrop = keyof typeof LEVEL_DROPS;
+export const LEVEL_DROP_NAMES = Object.keys(LEVEL_DROPS) as readonly LevelDrop[];
+
+export function defaultLevelDrop(drop: LevelDrop, stage: number): boolean {
+  return (LEVEL_DROPS[drop].levels as readonly number[]).includes(stage + 1);
+}
+
+/** What a level drops of its own; `stage` is its zero-based position in its world. */
+export function levelDropsOf(level: LevelDef, stage: number): LevelDrop[] {
+  return LEVEL_DROP_NAMES.filter((drop) => level[drop] ?? defaultLevelDrop(drop, stage));
 }
 
 /** The seconds another life adds once a level's time has run out: more in each five-stage band. */

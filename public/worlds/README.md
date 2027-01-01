@@ -18,6 +18,11 @@ many eligible bricks. Explosions count when they destroy eligible bricks.
 The loadout still determines which pickups appear. Omitting the field keeps
 the random drop rules.
 
+Levels also drop power-ups of their own, which float down from the top at a
+random moment: an Extra Life on levels 5 and 10 and a Slow on levels 3, 8 and 13
+of every world. Optional per-level `extraLife` and `slow` values (`true` or
+`false`) override this.
+
 **Outer Space** and **Verdant Hollow** each have 15 levels. The five-level
 bands allow 60, 90 and 120 seconds. Pickups start at one per level, rise to two
 on level 6, three on level 12 and four on level 14. Glass appears from the start.

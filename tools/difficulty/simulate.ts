@@ -18,7 +18,7 @@ export function trial(
   const seed = Math.imul(747796405, index + 1) >>> 0;
   const player = new Player(skill, condition, seed, skill === 'intermediate' ? personal : undefined);
   world.newGame(seed, stage);
-  world.setLoadout([PowerUpKind.Shield, PowerUpKind.Life, PowerUpKind.Magnet]);
+  world.setLoadout([PowerUpKind.Shield, PowerUpKind.Magnet]);
   for (let tick = 0; world.timeLeft > 0 && world.phase !== 'cleared' && world.phase !== 'over'; tick++) {
     if (tick * SIM.step > world.timeLimit + 60) throw new Error('Simulation stalled');
     world.step(SIM.step, player.step(world, tick));

@@ -5,7 +5,8 @@ import type { BallArea, PolygonArea } from '../gameplay/arena/playAreas';
 import type { HazardCues } from '../gameplay/hazards/hazardCues';
 import type { HazardDef } from '../gameplay/hazards/hazards';
 import { ambienceProblem, type AmbienceSettings } from '../gameplay/ambience/settings';
-import { parseLevel, timeLimitOf, type LevelCell, type LevelDef } from './levels';
+import type { PowerUpKind } from '../gameplay/types';
+import { LEVEL_DROPS, levelDropsOf, parseLevel, timeLimitOf, type LevelCell, type LevelDef } from './levels';
 import { checkStageCount, type WorldDef } from './worlds';
 
 /** A playable world's drawn areas: the walls the ball bounces off and the lane the paddle runs in. */
@@ -134,6 +135,11 @@ export class Campaign {
   /** The seconds a level must be cleared in. */
   timeLimit(levelIndex: number): number {
     return timeLimitOf(this.level(levelIndex), this.stageOf(levelIndex), this.worldAt(levelIndex).levels.length);
+  }
+
+  /** The power-ups a level drops of its own, besides those from bricks. */
+  levelDrops(levelIndex: number): PowerUpKind[] {
+    return levelDropsOf(this.level(levelIndex), this.stageOf(levelIndex)).map((drop) => LEVEL_DROPS[drop].kind);
   }
 
   /** The soundtrack for the world a level belongs to. */

@@ -2,8 +2,9 @@ import { BALL, DROP, PADDLE, POWER_WARN, POWERUP_SCORE, SHIELD } from '../config
 import { clamp, lerp } from '../../engine/core/math';
 import { Pool } from '../../engine/core/Pool';
 import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind, type Drop } from '../types';
+import type { SweepHit } from '../arena/collision';
 import type { WorldContext } from '../WorldContext';
-import { POWERUPS, type PowerUpFlag } from './powerUps';
+import { PICKABLE_KINDS, POWERUPS, type PowerUpFlag } from './powerUps';
 
 /**
  * Power-ups in play: falling drops, pickup, the timers of timed kinds and their effects, and the player's
@@ -17,20 +18,28 @@ export class PowerUpSystem {
   readonly drops = new Pool<Drop>(DROP.capacity, () => ({
     active: false,
     kind: PowerUpKind.Multi,
+    speed: DROP.speed,
     x: 0,
     y: 0,
     py: 0,
   }));
   /** Power-up kinds allowed to drop (1 = allowed), indexed by PowerUpKind; see setLoadout. */
-  private readonly allowedKinds = new Uint8Array(POWERUP_KIND_COUNT).fill(1);
+  private readonly allowedKinds = new Uint8Array(POWERUP_KIND_COUNT);
   private loadoutKinds: readonly PowerUpKind[] | null = null;
   /** Power-ups released so far in the current level (capped by DROP.maxPerLevel). */
   private dropsThisLevel = 0;
   private scheduledDrops?: number;
   private eligibleTotal = 0;
   private eligibleBroken = 0;
+  /** The level's own drops still to come, each once `at` eligible bricks are broken. */
+  private levelDrops: { kind: PowerUpKind; at: number }[] = [];
+  /** Those that have come, on this try at the level or one before it that ran out of time (see startLevel). */
+  private spentDrops: PowerUpKind[] = [];
+  private readonly ceiling: SweepHit = { t: 0, nx: 0, ny: 0 };
 
-  constructor(private readonly world: WorldContext) {}
+  constructor(private readonly world: WorldContext) {
+    this.setLoadout(null);
+  }
 
   has(kind: PowerUpKind): boolean {
     return this.effectTime[kind] > 0 || this.pierceHp[kind] > 0;
@@ -54,7 +63,7 @@ export class PowerUpSystem {
     return scale;
   }
 
-  /** The power-up kinds allowed to drop, or null when every kind is allowed (the default). */
+  /** The power-up kinds allowed to drop, or null when every pickable kind is allowed (the default). */
   get loadout(): readonly PowerUpKind[] | null {
     return this.loadoutKinds;
   }
@@ -63,7 +72,8 @@ export class PowerUpSystem {
   setLoadout(kinds: readonly PowerUpKind[] | null): void {
     if (kinds === null) {
       this.loadoutKinds = null;
-      this.allowedKinds.fill(1);
+      this.allowedKinds.fill(0);
+      for (const k of PICKABLE_KINDS) this.allowedKinds[k] = 1;
       return;
     }
     if (kinds.length === 0) throw new Error('Power-up loadout must contain at least one kind');
@@ -78,18 +88,36 @@ export class PowerUpSystem {
     for (const k of kinds) this.allowedKinds[k] = 1;
   }
 
-  /** Called after the formation loads. Losing a life clears effects but keeps this progress. */
-  startLevel(scheduledDrops?: number): void {
+  /** The level's own drops that won't come again if it is tried again. */
+  get spentLevelDrops(): readonly PowerUpKind[] {
+    return this.spentDrops;
+  }
+
+  /**
+   * Called after the formation loads. Losing a life clears effects but keeps this progress. `spent`: which of the
+   * level's own drops came on an earlier try, and so don't on this one.
+   */
+  startLevel(
+    scheduledDrops?: number,
+    levelDrops: readonly PowerUpKind[] = [],
+    spent: readonly PowerUpKind[] = [],
+  ): void {
+    this.spentDrops = [...spent];
     this.dropsThisLevel = 0;
     this.scheduledDrops = scheduledDrops;
     this.eligibleBroken = 0;
     this.eligibleTotal = 0;
-    if (scheduledDrops === undefined) return;
     // BrickField.destroy only calls maybeDrop for ordinary breakable bricks.
     for (const { alive, kind } of this.world.brickField.bricks) {
       if (alive && kind !== BrickKind.Steel && kind !== BrickKind.Explosive && kind !== BrickKind.Prism)
         this.eligibleTotal++;
     }
+    this.levelDrops = levelDrops
+      .filter((kind) => !spent.includes(kind))
+      .map((kind) => {
+        const share = lerp(DROP.levelFrom, DROP.levelTo, this.world.rng.next());
+        return { kind, at: Math.max(1, Math.round(this.eligibleTotal * share)) };
+      });
   }
 
   /** Ends every effect and clears drops (a life lost or a level change). */
@@ -164,21 +192,47 @@ export class PowerUpSystem {
     this.world.events.emit('powerUpCollected', { kind, x, y });
   }
 
-  /** A brick broke at (x, y): maybe release a power-up from the loadout. */
+  /** A brick broke at (x, y): maybe release a power-up from the loadout there, and any of the level's own now due from the top. */
   maybeDrop(x: number, y: number): void {
+    if (this.world.phase === 'cleared') return;
+    this.eligibleBroken++;
+    this.dropFromLoadout(x, y);
+    for (const { kind, at } of this.levelDrops) if (at === this.eligibleBroken) this.dropFromTop(kind);
+  }
+
+  /** Releases one of the level's own under the ceiling, to one side of the paddle's lane. */
+  private dropFromTop(kind: PowerUpKind): void {
+    const { rng, shieldLeft, shieldRight, paddle, boundary } = this.world;
+    const roll = rng.next() * 2;
+    const side = lerp(DROP.levelSideFrom, DROP.levelSideTo, roll % 1);
+    const x = lerp(shieldLeft, shieldRight, roll < 1 ? side : 1 - side);
+    const rise = boundary.bounds.top - paddle.y;
+    boundary.sweep(x, paddle.y, 0, rise, DROP.halfW, this.ceiling, true);
+    if (this.release(kind, x, paddle.y + rise * this.ceiling.t, DROP.levelSpeed)) this.spentDrops.push(kind);
+  }
+
+  private release(kind: PowerUpKind, x: number, y: number, speed: number = DROP.speed): boolean {
+    const drop = this.drops.acquire();
+    if (!drop) return false;
+    drop.kind = kind;
+    drop.speed = speed;
+    drop.x = x;
+    drop.y = drop.py = y;
+    return true;
+  }
+
+  private dropFromLoadout(x: number, y: number): void {
     const world = this.world;
-    if (world.phase === 'cleared' || this.dropsThisLevel >= DROP.maxPerLevel) return;
+    if (this.dropsThisLevel >= DROP.maxPerLevel) return;
     if (this.scheduledDrops === undefined) {
       if (this.drops.activeCount >= DROP.maxActive || !world.rng.chance(DROP.chance)) return;
     } else {
       // For example, two drops arrive at one-third and two-thirds of the eligible breaks.
       // A chain reaction may cross several thresholds while earlier drops are still in flight.
-      this.eligibleBroken++;
       if (this.dropsThisLevel >= this.scheduledDrops) return;
       if (this.eligibleBroken * (this.scheduledDrops + 1) < this.eligibleTotal * (this.dropsThisLevel + 1)) return;
     }
-    // Weighted pick restricted to the loadout. With every kind allowed this is exactly the original pick
-    // (same RNG calls, same weights), so runs without a loadout are unchanged.
+    // Weighted pick restricted to the loadout. No loadout is the same as one of every pickable kind.
     const allowed = this.allowedKinds;
     let total = 0;
     let kind = PowerUpKind.Multi;
@@ -201,12 +255,7 @@ export class PowerUpSystem {
         break;
       }
     }
-    const drop = this.drops.acquire();
-    if (!drop) return;
-    this.dropsThisLevel++;
-    drop.kind = kind;
-    drop.x = x;
-    drop.y = drop.py = y;
+    if (this.release(kind, x, y)) this.dropsThisLevel++;
   }
 
   updateDrops(dt: number): void {
@@ -214,7 +263,7 @@ export class PowerUpSystem {
     for (const drop of this.drops.items) {
       if (!drop.active) continue;
       drop.py = drop.y;
-      drop.y -= DROP.speed * dt;
+      drop.y -= drop.speed * dt;
       if (Math.abs(drop.x - p.x) < p.width / 2 + DROP.halfW && Math.abs(drop.y - p.y) < PADDLE.halfH + DROP.halfH) {
         this.drops.release(drop);
         this.collect(drop.kind, drop.x, drop.y);

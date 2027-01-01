@@ -20,7 +20,7 @@ The simulator draws one offset per incoming ball approach from a separate seeded
 
 ## What changes between runs
 
-The runner uses the game's World at 120 Hz. Each level starts independently with normal lives, a full clock and the Barrier, Extra Life and Magnet loadout. There are no time purchases. The 41 seed values are repeated across skills and conditions so each comparison starts with matched randomness. Once inputs diverge, individual events can diverge too. There are 615 attempts per skill per condition and 9,225 in total.
+The runner uses the game's World at 120 Hz. Each level starts independently with normal lives, a full clock and the Barrier and Magnet loadout. Levels that drop an Extra Life or a Slow of their own do so here too. There are no time purchases. The 41 seed values are repeated across skills and conditions so each comparison starts with matched randomness. Once inputs diverge, individual events can diverge too. There are 615 attempts per skill per condition and 9,225 in total.
 
 The player observes the ball and visible solid targets 30 times per second. It tracks the ball, projects a straight-line intercept as it approaches the paddle, then chooses a return angle. The paddle follows the game's speed and movement constraints. No renderer is running, so the player can read positions precisely even during fog.
 

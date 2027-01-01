@@ -1,8 +1,8 @@
 import type { Play } from '../../tools/difficulty/play';
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
-import { parseLevel, timeLimitOf, type LevelDef } from '../../src/content/levels';
+import { levelDropsOf, parseLevel, timeLimitOf, type LevelDef } from '../../src/content/levels';
 import { DEFAULT_TIER, speedSteps } from '../../src/content/worlds';
-import { BALL, BRICK_HP } from '../../src/gameplay/config';
+import { BALL, BRICK_HP, DROP } from '../../src/gameplay/config';
 import { BrickKind } from '../../src/gameplay/types';
 import playtests from './playtests.json';
 
@@ -48,8 +48,14 @@ export function worldFingerprint(data: AuthoredWorld) {
   return fingerprint([world.tier ?? DEFAULT_TIER, levels.length, playAreas, hazard, hazards, hazardCues, ambience]);
 }
 
-export function levelFingerprint(level: LevelDef, seconds: number) {
-  return fingerprint([seconds, level.powerUpDrops, level.rows]);
+/** `stage`: its zero-based place in its world. (With no drops of its own, as it was before levels had any.) */
+export function levelFingerprint(level: LevelDef, seconds: number, stage: number) {
+  return fingerprint([
+    seconds,
+    level.powerUpDrops,
+    level.rows,
+    ...levelDropsOf(level, stage).flatMap((drop) => [drop, DROP.levelSpeed]),
+  ]);
 }
 
 export function layouts(data: AuthoredWorld) {
@@ -72,7 +78,7 @@ export function layouts(data: AuthoredWorld) {
     const speed = BALL.baseSpeed + speedSteps(index, world.tier) * BALL.speedPerLevel;
     const drops = level.powerUpDrops;
     const result = review?.levels[index];
-    const layout = levelFingerprint(level, seconds);
+    const layout = levelFingerprint(level, seconds, index);
     return {
       stage: index,
       level,
@@ -83,6 +89,7 @@ export function layouts(data: AuthoredWorld) {
       seconds,
       speed,
       drops,
+      levelDrops: levelDropsOf(level, index),
       result: review && result?.layout === layout ? { ...result, runs: review.runs } : undefined,
     };
   });

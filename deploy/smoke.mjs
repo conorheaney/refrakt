@@ -86,7 +86,7 @@ try {
   await until('power-up loadout', () =>
     evaluate(`document.querySelector('[data-screen="loadout"]').classList.contains('visible')`),
   );
-  await evaluate(`for (const card of [...document.querySelectorAll('[data-ref="loadoutGrid"] button')].slice(0, 3)) {
+  await evaluate(`for (const card of [...document.querySelectorAll('[data-ref="loadoutGrid"] .pick')].slice(0, 3)) {
     if (card.getAttribute('aria-pressed') !== 'true') card.click();
   } document.querySelector('[data-ref="loadoutStart"]').click()`);
   await until('the active game HUD', () =>

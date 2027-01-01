@@ -122,7 +122,7 @@ export class UI {
     this.ref('powerLegend').innerHTML = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => {
       const info = POWERUPS[k as PowerUpKind];
       const detail = info.pierceHp ? `${info.pierceHp} HP` : info.duration > 0 ? `${info.duration}s` : 'instant';
-      return `<li><span class="mini">${iconSvg(k as PowerUpKind)}</span>${info.name}<em>${detail}</em></li>`;
+      return `<li><span class="mini">${iconSvg(k as PowerUpKind)}</span>${info.name}<em>${info.pickable === false ? 'on some levels &middot; ' : ''}${detail}</em></li>`;
     }).join('');
 
     // Project and saved worlds are selectable in development and production.

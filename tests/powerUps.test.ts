@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BALL, BRICK_HP, DROP, GRID, PADDLE, SHIELD, SIM } from '../src/gameplay/config';
-import { POWERUPS } from '../src/gameplay/powerups/powerUps';
+import { PICKABLE_KINDS, POWERUPS } from '../src/gameplay/powerups/powerUps';
 import { BrickKind, POWERUP_KIND_COUNT, POWERUP_KINDS, PowerUpKind } from '../src/gameplay/types';
+import { RecordingWorld, ReplayWorld } from '../src/gameplay/Replay';
 import { World } from '../src/gameplay/World';
-import { CLASSIC } from './support/worlds';
+import type { Campaign } from '../src/content/campaign';
+import { CLASSIC, SHIPPED_CAMPAIGN } from './support/worlds';
 
 describe('power-up table', () => {
   it('derives the kind list from the enum, numbered 0..n-1 (timers and loadouts index by kind)', () => {
@@ -76,6 +78,114 @@ describe('slow', () => {
     }
     expect(world.ballSpeed).toBeCloseTo(base, 9);
     expect(biggest).toBeLessThan(base * 0.01); // no jump
+  });
+});
+
+describe("a level's own drops", () => {
+  const OWN = [PowerUpKind.Life, PowerUpKind.Slow];
+  /** Breaks every ordinary brick of `level` one by one; returns what came from the top, and the share broken by then. */
+  function play(campaign: Campaign, level: number, seed: number) {
+    const world = new World(campaign);
+    world.setLoadout([PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Shield]);
+    world.newGame(seed, level);
+    const bricks = world.bricks.filter(
+      (b) => b.alive && ![BrickKind.Steel, BrickKind.Prism, BrickKind.Explosive].includes(b.kind),
+    );
+    const came: { kind: PowerUpKind; share: number }[] = [];
+    bricks.forEach((brick, i) => {
+      world.brickField.destroy(brick, 'ball');
+      for (const { active, kind, x, y } of world.drops.items) {
+        if (!active || !OWN.includes(kind)) continue;
+        came.push({ kind, share: (i + 1) / bricks.length });
+        // Inside the walls, high up, and over the lane the paddle can reach.
+        expect(world.boundary.contains(x, y)).toBe(true);
+        expect(y - world.paddle.y).toBeGreaterThan(8);
+        expect(x).toBeGreaterThan(world.shieldLeft);
+        expect(x).toBeLessThan(world.shieldRight);
+        // To one side, never in the middle.
+        const across = (x - world.shieldLeft) / (world.shieldRight - world.shieldLeft);
+        expect(Math.abs(across - 0.5)).toBeGreaterThanOrEqual(0.2);
+      }
+      world.drops.releaseAll();
+    });
+    return came;
+  }
+
+  it('do not come again on a retry, once they have come, but do in a new game', () => {
+    const world = new RecordingWorld(CLASSIC);
+    world.newGame(3, 4);
+    /** Breaks the level's bricks up to `share` of them; true if a heart came. */
+    const heart = (on: World, share = 1) => {
+      let came = false;
+      const bricks = on.bricks.filter((b) => b.alive && b.kind !== BrickKind.Steel);
+      for (const brick of bricks.slice(0, Math.floor(bricks.length * share))) {
+        on.brickField.destroy(brick, 'ball');
+        came ||= on.drops.items.some((d) => d.active && d.kind === PowerUpKind.Life);
+        on.drops.releaseAll();
+      }
+      return came;
+    };
+    // Not there yet when the time ran out: it is still to come.
+    expect(heart(world, 0.1)).toBe(false);
+    world.restartLevel();
+    expect(heart(world)).toBe(true);
+    for (let retry = 0; retry < 2; retry++) {
+      world.restartLevel();
+      expect(heart(world)).toBe(false);
+    }
+    // A recording of the retry plays back without it too.
+    const replay = new ReplayWorld(CLASSIC);
+    const input = { targetX: null, axis: 0, action: false };
+    world.step(SIM.step, input);
+    replay.begin(JSON.parse(JSON.stringify(world.recording)));
+    expect(heart(replay)).toBe(false);
+    world.newGame(3, 4);
+    expect(heart(world)).toBe(true);
+  });
+
+  it('fall a little faster than pickups from bricks', () => {
+    const world = new World(CLASSIC);
+    world.setLoadout([PowerUpKind.Multi]);
+    world.newGame(3, 4);
+    const speeds = new Map<PowerUpKind, number>();
+    for (const brick of world.bricks) {
+      if (brick.alive && brick.kind !== BrickKind.Steel) world.brickField.destroy(brick, 'ball');
+      const falling = world.drops.items.filter((d) => d.active).map((d) => ({ d, y: d.y }));
+      world.powerUps.updateDrops(SIM.step);
+      for (const { d, y } of falling) speeds.set(d.kind, (y - d.y) / SIM.step);
+    }
+    expect(speeds.get(PowerUpKind.Life)).toBeCloseTo(DROP.levelSpeed, 6);
+    expect(speeds.get(PowerUpKind.Multi) ?? DROP.speed).toBeCloseTo(DROP.speed, 6);
+    expect(DROP.levelSpeed).toBeGreaterThan(DROP.speed);
+  });
+
+  it('cannot be picked', () => {
+    expect(PICKABLE_KINDS).toEqual(POWERUP_KINDS.filter((k) => !OWN.includes(k)));
+  });
+
+  it('come once, partway through their levels in every shipped world, whatever the loadout', () => {
+    for (let level = 0; level < SHIPPED_CAMPAIGN.levelCount; level++) {
+      const number = SHIPPED_CAMPAIGN.stageOf(level) + 1;
+      const expected = [5, 10].includes(number)
+        ? [PowerUpKind.Life]
+        : [3, 8, 13].includes(number)
+          ? [PowerUpKind.Slow]
+          : [];
+      const shares = new Set<number>();
+      for (const seed of [1, 2, 3, 4]) {
+        const came = play(SHIPPED_CAMPAIGN, level, seed);
+        expect(
+          came.map((drop) => drop.kind),
+          SHIPPED_CAMPAIGN.stageLabel(level),
+        ).toEqual(expected);
+        for (const { share } of came) {
+          expect(share).toBeGreaterThan(0.2);
+          expect(share).toBeLessThan(0.8);
+          shares.add(share);
+        }
+      }
+      if (expected.length) expect(shares.size).toBeGreaterThan(1);
+    }
   });
 });
 

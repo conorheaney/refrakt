@@ -6,7 +6,7 @@ import {
   unfinishedLevels,
   validateWorld,
 } from '../../src/content/authoredWorlds';
-import { isTimeLimit, TIME_LIMITS } from '../../src/content/levels';
+import { isTimeLimit, LEVEL_DROP_NAMES, TIME_LIMITS } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { fitBackground } from './backgroundImage';
 import { BrickGrid } from './BrickGrid';
@@ -201,6 +201,7 @@ function render(): void {
   music.follow();
   el<HTMLInputElement>('level-name').value = model.level.name;
   el<HTMLInputElement>('level-time').value = clock(model.timeLimit);
+  for (const drop of LEVEL_DROP_NAMES) el<HTMLInputElement>(`level-${drop}`).checked = model.levelDrops.includes(drop);
   el('remove-background').hidden = !data.backgroundImage;
   el('background-info').textContent = data.backgroundImage
     ? 'Included in saves and exports.'
@@ -245,6 +246,11 @@ el('level-time').addEventListener('change', () => {
   if (seconds !== model.timeLimit) model.setTimeLimit(seconds);
   render();
 });
+for (const drop of LEVEL_DROP_NAMES)
+  el(`level-${drop}`).addEventListener('change', () => {
+    model.setLevelDrop(drop, el<HTMLInputElement>(`level-${drop}`).checked);
+    render();
+  });
 for (const { tier, label } of WORLD_TIERS) el<HTMLSelectElement>('tier').add(new Option(label, String(tier)));
 el('tier').addEventListener('change', () => {
   const value = Number(el<HTMLSelectElement>('tier').value);
@@ -455,6 +461,10 @@ void startStats().then(() => {
     },
     setDrops: (drops) => {
       model.setDrops(drops);
+      render();
+    },
+    setLevelDrop: (drop, on) => {
+      model.setLevelDrop(drop, on);
       render();
     },
     watch: (watch) => {

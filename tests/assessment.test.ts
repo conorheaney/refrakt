@@ -24,11 +24,18 @@ import { simulate, trial } from '../tools/difficulty/simulate';
 // The editor ships no reports at present: these are earlier ones, of the world in support/, as `npm run measure:verdant -- --publish` writes them.
 vi.mock('../editor/src/playtests.json', () => import('./support/playtests.json'));
 
+/** As the worlds were when reported on: before levels had drops of their own. */
+function recorded(data: unknown): AuthoredWorld {
+  const file = validateWorld(data);
+  file.levels = file.levels.map((l) => ({ ...l, extraLife: false, slow: false }));
+  return file;
+}
+
 const report = (file: AuthoredWorld, source?: Source) => assess(file, layouts(file), source);
 
 describe('level assessment', () => {
   it('breaks the shipped scores into the parts they were made of', () => {
-    const file = validateWorld(forest);
+    const file = recorded(forest);
     const levels = report(file, fromArchive(file)!);
     expect(levels.every((l) => l.parts && !l.stale)).toBe(true);
     expect(levels[14].parts!.hp).toBe(Math.max(...levels.map((l) => l.parts!.hp)));
@@ -37,7 +44,7 @@ describe('level assessment', () => {
   });
 
   it('keeps an edited level’s old results, marked out of date', () => {
-    const file = validateWorld(forest);
+    const file = recorded(forest);
     const source = fromArchive(file)!;
     file.levels[3] = { ...file.levels[3], powerUpDrops: 0 };
     const levels = report(file, source);
@@ -51,14 +58,14 @@ describe('level assessment', () => {
   });
 
   it('works from reports without hazards, and with none at all', () => {
-    const file = validateWorld(space);
+    const file = recorded(space);
     const levels = report(file, fromArchive(file)!);
     expect(levels.every((l) => l.row && !l.parts)).toBe(true);
     expect(report(file).every((l) => !l.row && !l.stale && !l.flags.length)).toBe(true);
   });
 
   it('points out dips, but not ones a few seeds could make by luck', () => {
-    const file = validateWorld(forest);
+    const file = recorded(forest);
     const source = structuredClone({ ...fromArchive(file)!, matches: undefined });
     source.rows[7].score = source.rows[6].score - 0.5;
     const dips = (runs: number) =>

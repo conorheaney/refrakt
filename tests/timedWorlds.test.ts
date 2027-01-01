@@ -62,19 +62,28 @@ describe.each(['Outer Space', 'Verdant Hollow'])('%s', (worldName) => {
     const world = new World(campaign);
     world.setLoadout([PowerUpKind.Magnet]);
     const schedule = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4];
-    for (const [stage, expected] of schedule.entries()) {
+    for (const [stage, scheduled] of schedule.entries()) {
       world.newGame(41, first + stage);
-      expect(entry.levels[stage].powerUpDrops).toBe(expected);
+      expect(entry.levels[stage].powerUpDrops).toBe(scheduled);
+      const lives = stage === 4 || stage === 9 ? 1 : 0;
+      const slows = [2, 7, 12].includes(stage) ? 1 : 0;
+      const expected = scheduled + lives + slows;
       const destroy = () => {
         for (const b of world.bricks) if (b.kind !== BrickKind.Steel) world.brickField.destroy(b, 'ball');
       };
       destroy();
       expect(world.drops.activeCount, entry.levels[stage].name).toBe(expected);
-      expect(world.drops.items.filter((d) => d.active).every((d) => d.kind === PowerUpKind.Magnet)).toBe(true);
+      const dropped = (kind: PowerUpKind) => world.drops.items.filter((d) => d.active && d.kind === kind).length;
+      expect([dropped(PowerUpKind.Magnet), dropped(PowerUpKind.Life), dropped(PowerUpKind.Slow)]).toEqual([
+        scheduled,
+        lives,
+        slows,
+      ]);
       world.restartLevel();
       expect(world.drops.activeCount).toBe(0);
       destroy();
-      expect(world.drops.activeCount).toBe(expected);
+      // The level's own have come already, and don't again on a retry.
+      expect(world.drops.activeCount).toBe(scheduled);
     }
   });
 

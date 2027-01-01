@@ -158,6 +158,13 @@ export const DROP = {
   maxActive: 2,
   /** Most power-ups released in a single level (reset on level load). */
   maxPerLevel: 4,
+  /** A level's own drops (LEVEL_DROPS) each come at a random point between these shares of its ordinary bricks broken. */
+  levelFrom: 0.25,
+  levelTo: 0.75,
+  levelSpeed: 6,
+  /** They come down either side, never in the middle: this far in from an end of the paddle's lane (shares of it). */
+  levelSideFrom: 0.1,
+  levelSideTo: 0.3,
   capacity: 12,
   /** How far from its middle the paddle catches one: nearly the bubble it is drawn in (DropsView), so a touch counts. */
   halfW: 0.75,

@@ -1,13 +1,13 @@
 import { LOADOUT_SIZE } from '../../gameplay/config';
 import { iconSvg } from '../../gameplay/powerups/icons';
-import { POWERUPS } from '../../gameplay/powerups/powerUps';
-import { POWERUP_KIND_COUNT, PowerUpKind } from '../../gameplay/types';
+import { PICKABLE_KINDS, POWERUPS } from '../../gameplay/powerups/powerUps';
+import { PowerUpKind } from '../../gameplay/types';
 import { hexColor } from '../format';
 import type { Ref } from '../uiRefs';
 
-/** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, the extra life and the bonus time. */
-const LEFT: readonly PowerUpKind[] = [PowerUpKind.Magnet, PowerUpKind.Slow, PowerUpKind.Shield];
-const RIGHT = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => k as PowerUpKind).filter((k) => !LEFT.includes(k));
+/** The left bay, what keeps the ball in play; the right, the rest: what breaks bricks, and the bonus time. */
+const LEFT: readonly PowerUpKind[] = [PowerUpKind.Magnet, PowerUpKind.Shield];
+const RIGHT = PICKABLE_KINDS.filter((k) => !LEFT.includes(k));
 /** The cards' order along the console. */
 const ORDER: readonly PowerUpKind[] = [...LEFT, ...RIGHT];
 
@@ -40,13 +40,13 @@ export interface LoadoutPickerCallbacks {
 }
 
 /**
- * The power-up picker shown before every level, on a console below the level it is for: a card per kind in the bays either
+ * The power-up picker shown before every level, on a console below the level it is for: a card per pickable kind in the bays either
  * side of Start, and a pip for each of the LOADOUT_SIZE picks to light. By pointer or keyboard (left and right move,
  * Enter/Space toggle or press Start, S starts). A card is only its icon: its name and what it does show in a tooltip over
  * the card pointed at or focused.
  */
 export class LoadoutPicker {
-  /** One card per power-up kind, as ORDER has them. */
+  /** One card per pickable kind, as ORDER has them. */
   private readonly cards: HTMLButtonElement[] = [];
   /** One per pick to make, each lit in its pick's colour. */
   private readonly pips: HTMLElement[] = [];

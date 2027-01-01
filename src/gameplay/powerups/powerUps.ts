@@ -1,5 +1,5 @@
 import { BALL, PLAYER, SHIELD } from '../config';
-import { PowerUpKind } from '../types';
+import { POWERUP_KINDS, PowerUpKind } from '../types';
 import type { WorldContext } from '../WorldContext';
 
 /**
@@ -31,6 +31,8 @@ export interface PowerUpDef {
   readonly pierceHp?: number;
   /** Relative chance among the kinds allowed to drop. */
   readonly weight: number;
+  /** False for a kind the player can't pick: levels drop it themselves (LEVEL_DROPS). */
+  readonly pickable?: false;
   /** A few words for the loadout picker. */
   readonly description: string;
   /** In force while it runs (kinds with a duration or `pierceHp` only). */
@@ -66,7 +68,8 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     letter: 'S',
     color: 0x4d7dff,
     duration: SLOW,
-    weight: 12,
+    pickable: false,
+    weight: 12, // as for Extra Life
     description: `Ball at ${Math.round(BALL.slowFactor * 100)}% speed · ${secs(SLOW)}`,
     modifiers: { ballSpeedScale: BALL.slowFactor },
   },
@@ -103,7 +106,8 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     letter: '+',
     color: 0xff6bd0,
     duration: 0,
-    weight: 3,
+    pickable: false,
+    weight: 3, // only for replaying recordings from when it could be picked
     description: `+1 life (up to ${PLAYER.maxLives})`,
     onCollect: (world) => {
       world.lives = Math.min(PLAYER.maxLives, world.lives + 1);
@@ -119,3 +123,6 @@ export const POWERUPS: Readonly<Record<PowerUpKind, PowerUpDef>> = {
     onCollect: (world) => world.addTime(BONUS_TIME),
   },
 };
+
+/** The kinds the player picks a loadout from. */
+export const PICKABLE_KINDS: readonly PowerUpKind[] = POWERUP_KINDS.filter((k) => POWERUPS[k].pickable !== false);

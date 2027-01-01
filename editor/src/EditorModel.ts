@@ -1,6 +1,13 @@
 import type { AuthoredWorld } from '../../src/content/authoredWorlds';
 import type { WorldLighting } from '../../src/content/worldLighting';
-import { defaultTimeLimit, timeLimitOf, type LevelDef } from '../../src/content/levels';
+import {
+  defaultLevelDrop,
+  defaultTimeLimit,
+  levelDropsOf,
+  timeLimitOf,
+  type LevelDef,
+  type LevelDrop,
+} from '../../src/content/levels';
 import type { MusicTrackId } from '../../src/content/musicTracks';
 import type { WorldTier } from '../../src/content/worlds';
 import type { AmbienceSettings } from '../../src/gameplay/ambience/settings';
@@ -59,6 +66,11 @@ export class EditorModel {
   /** The seconds the selected level must be cleared in. */
   get timeLimit(): number {
     return timeLimitOf(this.level, this.selected, this.data.levels.length);
+  }
+
+  /** What the selected level drops of its own. */
+  get levelDrops(): LevelDrop[] {
+    return levelDropsOf(this.level, this.selected);
   }
 
   /** Records an undo step for the edit about to be made (dropping the redo steps), and marks the world changed. */
@@ -135,6 +147,13 @@ export class EditorModel {
     this.snapshot();
     const { powerUpDrops: _old, ...level } = this.level;
     this.data.levels[this.selected] = drops === undefined ? level : { ...level, powerUpDrops: drops };
+  }
+
+  /** Whether the selected level drops this of its own. As with the time goal, the default for its place is not stored. */
+  setLevelDrop(drop: LevelDrop, on: boolean): void {
+    this.snapshot();
+    const { [drop]: _old, ...level } = this.level;
+    this.data.levels[this.selected] = on === defaultLevelDrop(drop, this.selected) ? level : { ...level, [drop]: on };
   }
 
   setMusic(music: MusicTrackId): void {

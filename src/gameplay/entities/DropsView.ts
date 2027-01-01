@@ -338,7 +338,7 @@ export class DropsView {
       group.visible = drop.active;
       if (!drop.active) continue;
       group.position.set(drop.x, lerp(drop.py, drop.y, alpha), 0.2);
-      // Blown up as it leaves its brick, with a bounce or two; then stretched and squashed along an axis that turns.
+      // Blown up as it appears, with a bounce or two; then stretched and squashed along an axis that turns.
       const age = Math.max(0, world.time - this.born[i]);
       group.scale.setScalar(calm ? 1 : 1 - 0.75 * Math.exp(-7 * age) * Math.cos(15 * age));
       const stretch = calm ? 0 : Math.sin(world.time * 4.3 + i * 2) * (WOBBLE + 0.1 * Math.exp(-3 * age));

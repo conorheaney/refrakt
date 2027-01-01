@@ -20,7 +20,7 @@ import {
   type WorldHazard,
 } from '../gameplay/hazards/hazards';
 import { validateHazardCues, type HazardCues } from '../gameplay/hazards/hazardCues';
-import { isTimeLimit, parseLevel, TIME_LIMITS, type LevelDef } from './levels';
+import { isTimeLimit, LEVEL_DROP_NAMES, parseLevel, TIME_LIMITS, type LevelDef } from './levels';
 import { checkStageCount, isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
 import {
@@ -160,6 +160,9 @@ export function validateWorld(value: unknown): AuthoredWorld {
       (typeof drops !== 'number' || !Number.isInteger(drops) || drops < 0 || drops > DROP.maxPerLevel)
     )
       throw new Error(`Level ${i + 1}: powerUpDrops must be a whole number from 0 to ${DROP.maxPerLevel}.`);
+    for (const drop of LEVEL_DROP_NAMES)
+      if (level[drop] !== undefined && typeof level[drop] !== 'boolean')
+        throw new Error(`Level ${i + 1}: ${drop} must be true or false.`);
     parseLevel(level as unknown as LevelDef, i);
   });
   // Only the world's own hazard can be cued.
@@ -184,6 +187,8 @@ export function validateWorld(value: unknown): AuthoredWorld {
         name: level.name,
         timeLimit: level.timeLimit,
         powerUpDrops: level.powerUpDrops,
+        extraLife: level.extraLife,
+        slow: level.slow,
         rows: [...(level.rows as string[])],
       }),
     ),

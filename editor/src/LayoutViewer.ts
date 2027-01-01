@@ -5,7 +5,7 @@ import { clearRate } from './assessment';
 import { personal, showReadout, worldReports, type ReviewHost } from './DifficultyView';
 import { diagram } from './diagram';
 import { button, el, keepFocus, make } from './dom';
-import { layouts } from './layouts';
+import { layouts, type Layout } from './layouts';
 
 function drawLegend(): void {
   const legend = el('layout-legend');
@@ -33,10 +33,11 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
     const levels = layouts(data);
     const { source, reports } = worldReports(data, levels);
     const now = levels[host.selected()];
-    const pickups = (drops: number | undefined) =>
-      drops === undefined ? 'Random drops' : `${drops} pickup${drops === 1 ? '' : 's'}`;
+    const pickups = ({ drops, levelDrops }: Layout) =>
+      (drops === undefined ? 'Random drops' : `${drops} pickup${drops === 1 ? '' : 's'}`) +
+      levelDrops.map((drop) => (drop === 'slow' ? ' + Slow' : ' + ♥')).join('');
     el('layouts-facts').textContent = now.hp
-      ? `${now.cells.length} bricks · ${now.hp} HP · ${clock(now.seconds)} · ${pickups(now.drops)}`
+      ? `${now.cells.length} bricks · ${now.hp} HP · ${clock(now.seconds)} · ${pickups(now)}`
       : 'Needs a breakable brick before it can be played.';
     button('layouts-test').disabled = !now.hp;
     showReadout('layouts-difficulty', data, host.selected());
@@ -47,7 +48,7 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
       (blank ? ` · ${blank} need${blank === 1 ? 's' : ''} bricks` : '');
 
     const cards = levels.map((layout, stage) => {
-      const { level, counts, hp, seconds, introduced, speed, drops } = layout;
+      const { level, counts, hp, seconds, introduced, speed } = layout;
       const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
       const open = card.querySelector('button')!;
       const title = `Level ${stage + 1} · ${level.name}`;
@@ -62,8 +63,11 @@ export function layoutsView(host: ReviewHost): { refresh: () => void } {
       diagram(card.querySelector('.layout-grid')!, layout);
 
       const values = card.querySelector('.layout-values')!;
-      values.textContent = `${hp} HP · ${speed.toFixed(2)} u/s · ${pickups(drops)}`;
-      values.setAttribute('title', 'Breakable HP · Starting ball speed · Power-up drops');
+      values.textContent = `${hp} HP · ${speed.toFixed(2)} u/s · ${pickups(layout)}`;
+      values.setAttribute(
+        'title',
+        'Breakable HP · Starting ball speed · Power-up drops from bricks (+ the level’s own)',
+      );
       const { row, stale } = reports[stage];
       const results = card.querySelector('.layout-results')!;
       if (row && source) {

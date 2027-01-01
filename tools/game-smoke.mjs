@@ -97,7 +97,7 @@ try {
     if (i === 0) {
       assert.equal(await evaluate(`${start}.disabled`), true, 'Start off before three picks');
       await evaluate(
-        `document.querySelectorAll('[data-ref="loadoutGrid"] button').forEach((b, i) => { if (i < 3) b.click(); })`,
+        `document.querySelectorAll('[data-ref="loadoutGrid"] .pick').forEach((b, i) => { if (i < 3) b.click(); })`,
       );
     }
     if (i === 0) {

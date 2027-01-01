@@ -4,7 +4,8 @@ import { LEGACY_STAGES, speedSteps, WORLD_TIERS, type WorldTier } from '../src/c
 import { Pool } from '../src/engine/core/Pool';
 import { Random } from '../src/engine/core/Random';
 import { FixedStepper } from '../src/engine/core/Time';
-import { BrickKind, POWERUP_KIND_COUNT, PowerUpKind } from '../src/gameplay/types';
+import { PICKABLE_KINDS } from '../src/gameplay/powerups/powerUps';
+import { BrickKind, PowerUpKind } from '../src/gameplay/types';
 import { World, type StepInput } from '../src/gameplay/World';
 import type { BallArea, PolygonArea } from '../src/gameplay/arena/playAreas';
 import type { FieldDef } from '../src/gameplay/config';
@@ -538,10 +539,12 @@ describe('World', () => {
         autopilot(world, input, i);
         world.step(SIM.step, input);
         world.drops.items.forEach((d, k) => {
-          if (d.active && !was[k]) released++;
+          if (d.active && !was[k] && PICKABLE_KINDS.includes(d.kind)) released++;
           was[k] = d.active;
         });
-        expect(world.drops.activeCount).toBeLessThanOrEqual(DROP.maxActive);
+        expect(world.drops.items.filter((d) => d.active && PICKABLE_KINDS.includes(d.kind)).length).toBeLessThanOrEqual(
+          DROP.maxActive,
+        );
         if (world.lives < 3) world.lives = 3;
       }
       expect(released).toBeLessThanOrEqual(DROP.maxPerLevel);
@@ -549,7 +552,7 @@ describe('World', () => {
   });
 
   describe('power-up loadout', () => {
-    /** Plays `level` with the autopilot and returns the kind of every power-up released, in order. */
+    /** Plays `level` with the autopilot and returns the kind of every power-up released but the levels' own, in order. */
     function dropsFor(
       seed: number,
       level: number,
@@ -568,7 +571,7 @@ describe('World', () => {
         world.step(SIM.step, input);
         if (world.lives < 3) world.lives = 3;
         world.drops.items.forEach((d, k) => {
-          if (d.active && !was[k]) {
+          if (d.active && !was[k] && PICKABLE_KINDS.includes(d.kind)) {
             kinds.push(d.kind);
             perLevel[perLevel.length - 1]++;
           }
@@ -584,9 +587,9 @@ describe('World', () => {
 
     it('only drops the chosen kinds, within the per-level cap, on every level', () => {
       const loadouts: PowerUpKind[][] = [
-        [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Life],
-        [PowerUpKind.Slow, PowerUpKind.Multi, PowerUpKind.Shield],
-        [PowerUpKind.Slow, PowerUpKind.Magnet, PowerUpKind.Life],
+        [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Time],
+        [PowerUpKind.Magnet, PowerUpKind.Multi, PowerUpKind.Shield],
+        [PowerUpKind.Shield, PowerUpKind.Magnet, PowerUpKind.Time],
       ];
       let total = 0;
       loadouts.forEach((loadout, n) => {
@@ -601,11 +604,10 @@ describe('World', () => {
       expect(total).toBeGreaterThan(60);
     }, 120000);
 
-    it('without a loadout behaves exactly as with every kind allowed (the original behaviour)', () => {
-      const all = Array.from({ length: POWERUP_KIND_COUNT }, (_, k) => k as PowerUpKind);
+    it('without a loadout behaves exactly as with every pickable kind allowed', () => {
       for (const level of [0, 3, 6]) {
         const free = dropsFor(900 + level, level, null);
-        const full = dropsFor(900 + level, level, all);
+        const full = dropsFor(900 + level, level, PICKABLE_KINDS);
         expect(free.kinds).toEqual(full.kinds);
         expect(free.kinds.length).toBeGreaterThan(0);
       }

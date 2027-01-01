@@ -49,7 +49,7 @@ export function fromResults(results: Results, date?: string): Source | null {
     runs: results.runs,
     rows: results.rows,
     settings: key.settings,
-    matches: ({ level, stage }) => key.levels[stage] === levelFingerprint(level, level.timeLimit ?? 0),
+    matches: ({ level, stage }) => key.levels[stage] === levelFingerprint(level, level.timeLimit ?? 0, stage),
     version: results.key,
   };
 }
@@ -63,7 +63,7 @@ export function fromArchive(file: AuthoredWorld): Source | null {
     runs: report.runs,
     rows: report.levels,
     settings: report.settings,
-    matches: ({ level, stage, seconds }) => report.levels[stage].layout === levelFingerprint(level, seconds),
+    matches: ({ level, stage, seconds }) => report.levels[stage].layout === levelFingerprint(level, seconds, stage),
     version: 'report:' + report.settings,
   };
 }

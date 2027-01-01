@@ -186,6 +186,8 @@ export class World implements WorldContext {
   timeLimit = 0;
   /** What the run had as the current level began, for restartLevel. */
   private levelStart = { score: 0, lives: 0, combosCompleted: 0 };
+  /** The level's own drops that came on an earlier try at the level about to load (restartLevel), for loadLevel to take. */
+  protected spentDrops: readonly PowerUpKind[] = [];
   phase: WorldPhase = 'serve';
   /** Attract mode: infinite lives, auto-launch, no score bonuses. */
   demo = false;
@@ -276,14 +278,14 @@ export class World implements WorldContext {
     return this.powerUps.has(kind);
   }
 
-  /** The power-up kinds allowed to drop, or null when every kind is allowed (the default). */
+  /** The power-up kinds allowed to drop, or null when every pickable kind is allowed (the default). */
   get loadout(): readonly PowerUpKind[] | null {
     return this.powerUps.loadout;
   }
 
   /**
-   * Restricts which power-up kinds can drop (every drop source goes through maybeDrop). Drop chance and
-   * caps are unchanged; only the pool of kinds is filtered. Pass null to allow every kind. The loadout
+   * Restricts which power-up kinds can drop (a level's own come regardless). Drop chance and
+   * caps are unchanged; only the pool of kinds is filtered. Pass null to allow every pickable kind. The loadout
    * persists across levels until changed; the game sets it before each level starts.
    */
   setLoadout(kinds: readonly PowerUpKind[] | null): void {
@@ -338,7 +340,8 @@ export class World implements WorldContext {
     for (const system of this.hazardSystems)
       system.load(entry.hazards, difficulty, this.boundary.bounds, this.boundary);
     this.brickField.load(campaign.levelCells(levelIndex), this.time);
-    this.powerUps.startLevel(def.powerUpDrops);
+    this.powerUps.startLevel(def.powerUpDrops, campaign.levelDrops(levelIndex), this.spentDrops);
+    this.spentDrops = [];
     this.ballPhysics.startLevel(speedSteps(stage, entry.def.tier));
     this.phase = 'serve';
     this.ballPhysics.serve();
@@ -347,13 +350,14 @@ export class World implements WorldContext {
 
   /**
    * Starts the current level again, with the score it began with. Lives lost on it stay lost and any won on it go, so
-   * running the clock out never pays.
+   * running the clock out never pays. Nor do the level's own drops come again, caught or not.
    */
   restartLevel(): void {
     const { score, lives, combosCompleted } = this.levelStart;
     this.score = score;
     this.lives = Math.min(this.lives, lives);
     this.combosCompleted = combosCompleted;
+    this.spentDrops = this.powerUps.spentLevelDrops;
     this.loadLevel(this.levelIndex);
   }
 

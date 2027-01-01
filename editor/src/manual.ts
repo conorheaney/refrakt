@@ -12,7 +12,7 @@ export function manualKey(file: AuthoredWorld, stage: number) {
     file.key,
     worldFingerprint(file),
     stage,
-    levelFingerprint(level, timeLimitOf(level, stage, file.levels.length)),
+    levelFingerprint(level, timeLimitOf(level, stage, file.levels.length), stage),
   ].join('.');
 }
 

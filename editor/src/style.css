@@ -71,7 +71,7 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .control-rows .inputs input { width: 70px; padding: 7px 8px; }
 .control-rows select { width: 100%; }
 .control-rows input[type=range] { width: 100%; }
-.control-rows input[type=color] { justify-self: start; }
+.control-rows input:is([type=color], [type=checkbox]) { justify-self: start; }
 .control-rows small { color: #8ea8ba; }
 /* The ambience cycle drawn as a timeline (editor/src/CycleTimeline.ts), pinned edge to edge along the bottom like
    the header along the top; the status strip and the panel sit above it while it shows. */

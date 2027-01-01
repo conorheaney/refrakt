@@ -109,6 +109,28 @@ describe('editor model', () => {
     expect(model.timeLimit).toBe(120);
   });
 
+  it("turns a level's own drops on and off, storing them only when not the default", () => {
+    const model = opened();
+    const levels = (drop: 'extraLife' | 'slow') =>
+      model.data.levels.flatMap((_, i) => {
+        model.selectLevel(i);
+        return model.levelDrops.includes(drop) ? [i + 1] : [];
+      });
+    expect(levels('extraLife')).toEqual([5, 10]);
+    expect(levels('slow')).toEqual([3, 8, 13]);
+    model.selectLevel(4);
+    model.setLevelDrop('extraLife', false);
+    expect([model.levelDrops, model.level.extraLife]).toEqual([[], false]);
+    model.setLevelDrop('extraLife', true);
+    expect('extraLife' in model.level).toBe(false);
+    model.history(true);
+    expect(model.levelDrops).toEqual([]);
+    model.selectLevel(1);
+    model.setLevelDrop('extraLife', true);
+    model.setLevelDrop('slow', true);
+    expect(model.levelDrops).toEqual(['extraLife', 'slow']);
+  });
+
   it('undoes a background upload and its removal', () => {
     const model = opened();
     model.setBackground('data:image/jpeg;base64,AAAA');
