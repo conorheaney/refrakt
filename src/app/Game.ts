@@ -18,7 +18,8 @@ import type { LaunchOptions } from './launchOptions';
 import { workWhenIdle } from '../engine/lateWork';
 import { layoutStage } from '../engine/Stage';
 import { UI } from './UI';
-import { GameFlow, type FlowAudio, type FlowView } from './GameFlow';
+import { GameFlow } from './GameFlow';
+import type { FlowAudio, FlowView } from './flowPorts';
 import { WispDebugPanel } from './debug/WispDebugPanel';
 import { PerfReadout } from './debug/PerfReadout';
 
@@ -101,20 +102,30 @@ export class Game {
     });
     this.director = new AudioDirector(this.audio, this.world.events, this.music);
 
-    this.ui = new UI(uiRoot, this.settings, campaign, {
-      onAction: (action) => this.flow.onUiAction(action),
-      onSettingsChanged: () => this.applySettings(true),
-      onClick: () => {
-        this.audio.unlock();
-        this.director.uiClick();
+    this.ui = new UI(
+      uiRoot,
+      this.settings,
+      campaign,
+      {
+        onAction: (action) => this.flow.onUiAction(action),
+        onSettingsChanged: () => this.applySettings(true),
+        onClick: () => {
+          this.audio.unlock();
+          this.director.uiClick();
+        },
+        onLoadoutConfirm: (kinds) => this.flow.confirmLoadout(kinds),
+        onNewGame: (name) => this.flow.newCampaign(name),
+        onLoadGame: (id) => this.flow.loadGame(id),
+        onDeleteGame: (id) => this.flow.deleteGame(id),
+        onScoreFlight: (moment) => this.director.scoreFlight(moment),
       },
-      onLoadoutConfirm: (kinds) => this.flow.confirmLoadout(kinds),
-      onWorldSelected: (index) => this.flow.selectWorld(index),
-      onScoreFlight: (moment) => this.director.scoreFlight(moment),
-    });
+      options.autopilot || options.editorPreview !== null,
+    );
     this.input = new Input(canvas, {
       onGesture: () => this.audio.unlock(),
-      onPause: () => this.flow.togglePause(),
+      onPause: () => {
+        if (!this.ui.back()) this.flow.togglePause();
+      },
       onMute: () => this.audio.toggleMute(),
     });
 

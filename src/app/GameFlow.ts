@@ -3,109 +3,20 @@ import { COMBO_LOSS, COMBO_PAYOUT, COMBO_START, LIFE_LOST, REFRAKT_START, WORMHO
 import { POWERUPS } from '../gameplay/powerups/powerUps';
 import type { LossCause, PowerUpKind } from '../gameplay/types';
 import type { Campaign } from '../content/campaign';
-import type { MusicTrackId } from '../content/musicTracks';
 import { StateMachine } from '../engine/core/StateMachine';
-import { FixedStepper, frameTime, TimeFx, type FrameTime } from '../engine/core/Time';
-import type { World } from '../gameplay/World';
+import { FixedStepper, frameTime, TimeFx } from '../engine/core/Time';
+import type { RunStart, World } from '../gameplay/World';
 import { PaddleDriver } from '../gameplay/PaddleDriver';
-import type { MusicMode } from './audio/tracks/trackKit';
+import { CampaignProgress } from './CampaignProgress';
+import type { FlowAudio, FlowInput, FlowPorts, FlowStore, FlowUi, FlowView } from './flowPorts';
 import type { LaunchOptions } from './launchOptions';
-import type { LossSummary, PopupStyle, ResultSummary, ScreenId, UiAction } from './UI';
+import type { PopupStyle, UiAction } from './UI';
+import type { SavePoint } from './saves';
 import { bestScore, bestTime, levelKey, withScore, withTime, type Records } from './records';
-import { buildRewards, RewardTimeline, type RewardCue, type RewardSummary, type RewardView } from './rewards';
+import { buildRewards, RewardTimeline, type RewardSummary } from './rewards';
 
 export type GameState =
   'menu' | 'loadout' | 'playing' | 'paused' | 'lifelost' | 'transition' | 'rewards' | 'gameover' | 'victory';
-
-/** What the flow needs from the 3D view (Game adapts GameView and its camera rig to this). */
-export interface FlowView {
-  /** How strongly effects play: subdued in the menu's attract mode, full in a run. */
-  intensity: number;
-  /** Set while the power-up console stands where the paddle and ball wait: they are not drawn. */
-  stowed: boolean;
-  /** Advances the view by this frame's clocks; `alpha` interpolates between simulation steps. */
-  update(time: FrameTime, alpha: number): void;
-  /** The field X under a pointer position (normalised device coordinates), or null off the play plane. */
-  pointerToFieldX(ndcX: number, ndcY: number): number | null;
-  /** Where a field point appears on screen (normalised device coordinates), for popups. */
-  project(x: number, y: number): { x: number; y: number };
-  /** Where in the field the combo's callouts sit. */
-  readonly comboCalloutAt: { readonly x: number; readonly y: number };
-  /** The clear's confetti over the scene. */
-  celebrate(): void;
-}
-
-/** What the flow needs from the HUD and menus (UI fits this as it is). */
-export interface FlowUi {
-  showScreen(id: ScreenId | null): void;
-  setHudVisible(visible: boolean): void;
-  /** A new run starts: nothing the last one left on the HUD (callouts, bonuses in flight, its score) carries over. */
-  resetRun(): void;
-  setMenuBest(best: number): void;
-  openLoadout(preselect: readonly PowerUpKind[], picks: number, left: (kind: PowerUpKind) => number): void;
-  /** A title over the scene, up among the bricks, or `centred` in the middle of the screen. */
-  banner(title: string, subtitle?: string, seconds?: number, centred?: boolean): void;
-  popup(text: string, ndcX: number, ndcY: number, color: number, style?: PopupStyle): void;
-  comboHeld(): void;
-  /**
-   * Show the combo and its multiplier where play is clear of the paddle.
-   */
-  comboStarted(multiplier: number, ndcX: number, ndcY: number): void;
-  /** Its last seconds: `left` of them, counted down in the middle of the screen. */
-  comboCountdown(left: number): void;
-  comboCompleted(bonus: number, ndcX: number, ndcY: number): void;
-  lifeLost(missedPoints: number): void;
-  setResult(screen: 'gameover' | 'victory', result: ResultSummary): void;
-  /** The game holds on a lost life: shows why, the lives left and, if the time ran out, the ways to go on. */
-  showLifeLost(loss: LossSummary): void;
-  /** Opens the rewards screen for a cleared level; renderRewards then draws each frame of its count. */
-  showRewards(summary: RewardSummary): void;
-  renderRewards(view: RewardView): void;
-  setLevel(index: number): void;
-  update(dt: number, world: World, best: number): void;
-}
-
-/** What the flow needs from sound (Game adapts AudioDirector and Music to this). */
-export interface FlowAudio {
-  /** Gameplay sound effects on (a run) or off (the menu's attract mode). */
-  setEffectsEnabled(on: boolean): void;
-  setPaused(paused: boolean): void;
-  setMusicTrack(track: MusicTrackId): void;
-  setMusicMode(mode: MusicMode): void;
-  setMusicIntensity(intensity: number): void;
-  /** The clear's fanfare. */
-  levelClear(): void;
-  /** A moment in the rewards count (a row landing, the total slamming in). */
-  rewardCue(cue: RewardCue): void;
-}
-
-/** What the flow needs from keyboard, mouse and touch (Input fits this as it is). */
-export interface FlowInput {
-  readonly axis: number;
-  readonly pointerActive: boolean;
-  readonly pointerX: number;
-  readonly pointerY: number;
-  /** True once per launch press (click, Space). */
-  consumeAction(): boolean;
-  /** Forgets held keys and pending presses. */
-  reset(): void;
-}
-
-/** Where the player's records are kept (Storage fits this as it is). */
-export interface FlowStore {
-  loadRecords(): Records;
-  saveRecords(records: Records): void;
-}
-
-export interface FlowPorts {
-  readonly view: FlowView;
-  readonly ui: FlowUi;
-  readonly audio: FlowAudio;
-  readonly input: FlowInput;
-  readonly store: FlowStore;
-  /** Seeds for new runs and the menu demo; random by default (tests pass a fixed one). */
-  readonly seed?: () => number;
-}
 
 /** Seconds the clear's banner holds over the scene before the rewards screen opens. */
 const TRANSITION_TIME = 1.5;
@@ -173,9 +84,9 @@ export class GameFlow {
   private lossShown = false;
   private demoTimer = 0;
   private demoLevel = 0;
-  /** World selected on the main menu. */
-  private startWorld = 0;
   private runEnd: number;
+  /** The named player's campaign and saved games; idle in other runs. */
+  private readonly progress: CampaignProgress;
   /**
    * A state change asked for from inside the simulation (level cleared, game over): applied once the frame's
    * steps have run (see update), so the rest of them never run under a state that has already been left.
@@ -202,6 +113,7 @@ export class GameFlow {
     this.seed = ports.seed ?? randomSeed;
     this.records = this.store.loadRecords();
     this.runEnd = campaign.runEndLevel(0);
+    this.progress = new CampaignProgress(world, campaign, this.store, this.ui, this.recording);
     const { input, view } = this;
     this.paddle = new PaddleDriver(
       world,
@@ -241,8 +153,25 @@ export class GameFlow {
   onUiAction(action: UiAction): void {
     switch (action) {
       case 'play':
-      case 'restart':
         this.startGame();
+        break;
+      case 'restart':
+        if (this.progress.active) this.startCampaign(this.progress.restartWorld());
+        else this.startGame();
+        break;
+      case 'nextWorld':
+        if (this.fsm.is('victory')) this.startCampaign(this.progress.nextWorld());
+        break;
+      case 'loadLast':
+        this.loadGame(this.progress.lastSave?.id ?? '');
+        break;
+      case 'save':
+        this.progress.save();
+        break;
+      case 'saveAndQuit':
+        // Not stored: the question stays up, now saying so.
+        if (this.progress.save()) this.fsm.transition('menu');
+        else this.ui.askQuit();
         break;
       case 'resume':
         if (this.fsm.is('paused')) this.resume();
@@ -257,6 +186,11 @@ export class GameFlow {
         this.nextBall();
         break;
       case 'menu':
+        // A finished game has nothing left to quit, unless the world just won is still to be saved.
+        if (this.fsm.is('gameover') || (this.fsm.is('victory') && !this.progress.unsaved)) this.fsm.transition('menu');
+        else this.ui.askQuit();
+        break;
+      case 'quit':
         this.fsm.transition('menu');
         break;
       case 'continue':
@@ -277,16 +211,18 @@ export class GameFlow {
     this.fsm.transition('playing');
   }
 
-  /** The next run and menu demo start in the selected world. */
-  selectWorld(index: number): void {
-    if (index === this.startWorld || index < 0 || index >= this.campaign.worlds.length) return;
-    this.startWorld = index;
-    if (!this.fsm.is('menu')) return;
-    this.demoLevel = this.campaign.firstLevel(index);
-    this.demoTimer = 0;
-    this.ui.setMenuBest(this.bestIn(this.demoLevel));
-    this.audio.setMusicTrack(this.campaign.musicTrackOf(this.demoLevel));
-    this.world.loadLevel(this.demoLevel);
+  /** Starts a campaign in the first world, for a player by this name. */
+  newCampaign(name: string): void {
+    this.startCampaign(this.progress.begin(name, startLevelFromOptions(this.options, this.campaign) ?? 0));
+  }
+
+  /** Takes up a saved game where it left off. */
+  loadGame(id: string): void {
+    this.startCampaign(this.progress.load(id));
+  }
+
+  deleteGame(id: string): void {
+    this.progress.remove(id);
   }
 
   togglePause(): void {
@@ -349,7 +285,8 @@ export class GameFlow {
         view.intensity = 0.3;
         this.timeFx.reset();
         this.stepper.reset();
-        this.demoLevel = this.campaign.firstLevel(this.startWorld);
+        this.progress.leave();
+        this.demoLevel = this.progress.menuLevel;
         this.demoTimer = 0;
         world.setLoadout(null); // attract mode drops every kind
         world.newGame(this.seed(), this.demoLevel);
@@ -357,7 +294,6 @@ export class GameFlow {
         audio.setMusicMode('menu');
         audio.setMusicIntensity(0.12);
         ui.setHudVisible(false);
-        ui.setMenuBest(this.bestIn(this.demoLevel));
         ui.showScreen('menu');
       },
       update: (dt) => {
@@ -366,8 +302,8 @@ export class GameFlow {
           this.demoTimer += dt;
           if (this.demoTimer > 2.2) {
             this.demoTimer = 0;
-            // Cycle through the picked world's levels.
-            const first = this.campaign.firstLevel(this.startWorld);
+            // Cycle through the world's levels.
+            const first = this.campaign.firstLevel(this.campaign.worldIndexOf(this.demoLevel));
             this.demoLevel = this.demoLevel + 1 < this.campaign.runEndLevel(first) ? this.demoLevel + 1 : first;
             world.loadLevel(this.demoLevel);
           }
@@ -522,15 +458,23 @@ export class GameFlow {
     const endScreen = (screen: 'gameover' | 'victory') => ({
       enter: (): void => {
         const name = this.campaign.worldDefAt(world.levelIndex).name;
-        const newBest = this.recording && world.score > bestScore(this.records, name);
-        if (newBest) this.saveRecords(withScore(this.records, name, world.score));
+        const score = this.worldScore;
+        const newBest = this.recording && score > bestScore(this.records, name);
+        if (newBest) this.saveRecords(withScore(this.records, name, score));
         ui.setResult(screen, {
-          score: world.score,
+          score,
           best: bestScore(this.records, name),
           newBest,
           level: world.levelIndex + 1,
           combos: world.combosCompleted,
           cause: screen === 'gameover' ? this.lossCause : null,
+          campaign: this.progress.active
+            ? {
+                total: world.score,
+                nextWorld: this.runEnd < this.campaign.levelCount ? this.campaign.worldDefAt(this.runEnd).name : null,
+                lastSave: this.progress.lastSave,
+              }
+            : null,
         });
         if (this.resultDelay <= 0) showResult(screen);
         audio.setMusicMode('menu');
@@ -548,7 +492,19 @@ export class GameFlow {
     fsm.register('victory', endScreen('victory'));
   }
 
+  /** A run on its own, outside the campaign: the autopilot's, or the editor's test play. */
   private startGame(): void {
+    const start = startLevelFromOptions(this.options, this.campaign) ?? 0;
+    const preview = this.options.editorPreview;
+    this.startRun(start, preview && !preview.manualRun ? start + 1 : this.campaign.runEndLevel(start));
+  }
+
+  /** Plays the campaign on from `point`: a run through what is left of its world. */
+  private startCampaign(point: SavePoint | null): void {
+    if (point) this.startRun(point.level, this.campaign.runEndLevel(point.level), point);
+  }
+
+  private startRun(start: number, end: number, from?: RunStart): void {
     const world = this.world;
     world.demo = false;
     this.audio.setEffectsEnabled(true);
@@ -558,10 +514,8 @@ export class GameFlow {
     this.input.consumeAction();
     this.paddle.reset();
     this.pendingState = null;
-    const start = startLevelFromOptions(this.options, this.campaign) ?? this.campaign.firstLevel(this.startWorld);
-    const preview = this.options.editorPreview;
-    this.runEnd = preview && !preview.manualRun ? start + 1 : this.campaign.runEndLevel(start);
-    world.newGame(this.seed(), start);
+    this.runEnd = end;
+    world.newGame(this.seed(), start, from);
     this.ui.resetRun();
     this.beginLevel();
   }
@@ -636,6 +590,7 @@ export class GameFlow {
       this.fsm.transition('victory');
     } else {
       world.loadLevel(world.levelIndex + 1);
+      this.progress.levelStarted();
       this.beginLevel();
     }
   }
@@ -681,6 +636,7 @@ export class GameFlow {
         newBestTime,
         final: index + 1 >= this.runEnd,
       });
+      this.progress.levelCleared();
       this.requestState('transition');
     });
 
@@ -771,12 +727,17 @@ export class GameFlow {
 
   private updateHud(dt: number): void {
     this.payoutLeft = Math.max(0, this.payoutLeft - dt);
-    this.ui.update(dt, this.world, Math.max(this.bestIn(this.world.levelIndex), this.world.score));
+    this.ui.update(dt, this.world, Math.max(this.bestIn(this.world.levelIndex), this.worldScore));
   }
 
   /** Real runs set records; the QA autopilot and the editor's test play of a world being made do not. */
   private get recording(): boolean {
     return !this.options.autopilot && !this.options.editorPreview;
+  }
+
+  /** What this run has scored in its world: the campaign's score carries on from the worlds before it. */
+  private get worldScore(): number {
+    return this.world.score - this.progress.scoreAtWorldStart;
   }
 
   /** The best score of the world a level belongs to. */

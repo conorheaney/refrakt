@@ -1,6 +1,7 @@
 // Optional Windows browser smoke test of the game itself (npm run smoke runs it after the editor's): builds the game
 // into its own folder under .tmp/ (dist/ is never touched), serves it with the shipped worlds, and plays it in
-// headless Chrome or Edge (tools/smoke-browser.mjs). Covers the menus, settings, every world's first level
+// headless Chrome or Edge (tools/smoke-browser.mjs). Covers the menus, settings, naming a new player, loading and
+// deleting saved games, every world's first level
 // (power-up choice, start, HUD clock running), pause and resume, quitting to the menu, and an autopilot run that
 // scores. Fails on any uncaught page error, and on any shader built after the game has started: every one is built
 // before play (GameView.prewarm), since building one mid-game freezes it for up to half a second.
@@ -27,6 +28,13 @@ const click = (selector) =>
   evaluate(
     `(() => { const b = document.querySelector('[data-screen].visible ${selector}'); b.click(); return true; })()`,
   );
+/** From the pause screen to the menu, through the question it asks. */
+const quit = async () => {
+  await click('[data-action="menu"]');
+  await showing('confirm');
+  await click('[data-answer="0"]');
+  await showing('menu');
+};
 /** Shader programs linked since the page loaded (counted by the script installed below). */
 const links = () => evaluate('window.__smokeLinks');
 /** Waits for the menu after a page load, and returns the links made by then (the game's start). */
@@ -59,7 +67,7 @@ try {
     })()`,
   });
   await send('Page.navigate', { url: `${origin}/` });
-  const startLinks = await booted();
+  await booted();
 
   // How to play, and back.
   await click('[data-nav="howto"]');
@@ -81,14 +89,72 @@ try {
   await click('[data-nav="back"]');
   await showing('menu');
 
-  // Every shipped world: pick it, choose power-ups, start level 1, and see the clock run.
   const worlds = await evaluate(
-    `[...document.querySelectorAll('[data-ref="worldPick"] button')].map((b) => b.textContent)`,
+    `fetch('./worlds/index.json').then((r) => r.json()).then((files) =>
+      Promise.all(files.map((file) => fetch('./worlds/' + file).then((r) => r.json()).then((w) => w.world.name))))`,
   );
-  assert.ok(worlds.length >= 7, `shipped worlds in the picker: ${worlds.join(', ')}`);
+  assert.ok(worlds.length >= 7, `shipped worlds: ${worlds.join(', ')}`);
+
+  // A first visit: no saves to offer, and a new game needs a name. It opens in the first world, with nothing to save yet.
+  const hidden = (name) => evaluate(`document.querySelector('[data-ref="${name}"]').hidden`);
+  assert.deepEqual([await hidden('menuContinue'), await hidden('menuLoad')], [true, true], 'no saves on a first visit');
+  await click('[data-nav="newgame"]');
+  await showing('newgame');
+  const canStart = () => evaluate(`!document.querySelector('[data-ref="newGameStart"]').disabled`);
+  assert.equal(await canStart(), false, 'a new game waits for a name');
+  await send('Input.insertText', { text: 'Ada' }); // the field has the keyboard already
+  assert.equal(await canStart(), true, 'named');
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    code: 'Enter',
+    key: 'Enter',
+    text: '\r',
+    windowsVirtualKeyCode: 13,
+  });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  await showing('loadout');
+  assert.equal(`${await ref('worldName')} ${await ref('levelNum')}`, `${worlds[0]} 1`);
+  await press('Escape');
+  await showing('pause');
+  const pauseSave = `document.querySelector('[data-screen="pause"] [data-action="save"]')`;
+  assert.equal(await evaluate(`${pauseSave}.disabled`), true, 'nothing to save before a level is cleared');
+  // Quitting asks first, and Cancel goes back.
+  await click('[data-action="menu"]');
+  await showing('confirm');
+  await new Promise((resolve) => setTimeout(resolve, 600)); // faded in
+  await screenshot(path.join(artifacts, 'quit.png'));
+  await click('[data-nav="back"]');
+  await showing('pause');
+  await quit();
+
+  // A save at the start of every shipped world: load it, choose power-ups, start the level, and see the clock run.
+  await evaluate(
+    `localStorage.setItem('refrakt.saves.v1', ${JSON.stringify(
+      JSON.stringify(
+        worlds.map((world, i) => {
+          const start = { score: i * 1000, lives: 3, combos: 0 };
+          return {
+            id: `w${i}`,
+            player: `P${i}`,
+            world,
+            stage: 0,
+            ...start,
+            drops: {},
+            worldStart: start,
+            savedAt: 100 - i,
+          };
+        }),
+      ),
+    )})`,
+  );
+  await send('Page.navigate', { url: `${origin}/?saves` });
+  await until(async () => (await evaluate('location.search')) === '?saves', 'reload');
+  const startLinks = await booted();
+  assert.equal(await hidden('menuContinue'), false, 'Continue offered');
   for (const [i, name] of worlds.entries()) {
-    await evaluate(`document.querySelector('[data-ref="worldPick"] [data-world-index="${i}"]').click()`);
-    await click('[data-action="play"]');
+    await click('[data-nav="load"]');
+    await showing('load');
+    await click(`[data-load="w${i}"]`);
     await showing('loadout');
     // The level is on show behind the picker, named by the HUD.
     assert.equal(`${await ref('worldName')} ${await ref('levelNum')}`, `${name} 1`);
@@ -137,15 +203,22 @@ try {
       await press('Escape');
       return false;
     }, `${name}: the pause screen to quit from`);
-    await click('[data-action="menu"]');
-    await showing('menu');
+    await quit();
   }
   await noNewShaders(startLinks, "the menus and every world's first level");
+
+  // Deleting a save asks first, and comes back to the list.
+  await click('[data-nav="load"]');
+  await click('[data-delete="w0"]');
+  await showing('confirm');
+  await click('[data-answer="0"]');
+  await showing('load');
+  assert.equal(await evaluate(`document.querySelectorAll('[data-load]').length`), worlds.length - 1, 'save deleted');
 
   // The attract-mode AI plays a real run and scores.
   await send('Page.navigate', { url: `${origin}/?autopilot&level=1` });
   const autopilotLinks = await booted();
-  await click('[data-action="play"]');
+  await click('[data-nav="newgame"]');
   await showing(null);
   await until(async () => Number((await ref('score')).replace(/\D/g, '')) > 0, 'autopilot scores', 90000);
   await screenshot(path.join(artifacts, 'autopilot.png'));
@@ -153,7 +226,7 @@ try {
 
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(
-    `PASS: game menus, settings, all ${worlds.length} worlds' first level (power-ups, start, clock, pause, resume, quit), autopilot scoring, no shaders built in play. Screenshots: ${artifacts}`,
+    `PASS: game menus, settings, new game, saved games, all ${worlds.length} worlds' first level (power-ups, start, clock, pause, resume, quit), autopilot scoring, no shaders built in play. Screenshots: ${artifacts}`,
   );
 } finally {
   await close();

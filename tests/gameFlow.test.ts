@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GameFlow } from '../src/app/GameFlow';
 import { parseLaunchOptions, type LaunchOptions } from '../src/app/launchOptions';
 import type { ResultSummary, ScreenId } from '../src/app/UI';
+import type { SaveState } from '../src/app/CampaignProgress';
+import { parseSaves, type SavedGame } from '../src/app/saves';
 import { emptyRecords, levelKey, type Records } from '../src/app/records';
 import type { RewardCue, RewardSummary, RewardView } from '../src/app/rewards';
 import { COMBO, REFRAKT } from '../src/gameplay/config';
@@ -15,7 +17,12 @@ const FRAME = 1 / 60;
 const PICKS = [PowerUpKind.Multi, PowerUpKind.Fire, PowerUpKind.Shield];
 
 /** A GameFlow with fakes that record what it asks of the view, HUD, sound and storage. */
-function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyRecords(), campaign = CLASSIC) {
+function harness(
+  options: Partial<LaunchOptions> = {},
+  records: Records = emptyRecords(),
+  campaign = CLASSIC,
+  games: readonly SavedGame[] = [],
+) {
   const world = new World(campaign);
   const view = {
     intensity: 1,
@@ -43,7 +50,18 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
     setHudVisible(visible: boolean) {
       this.hud = visible;
     },
-    setMenuBest() {},
+    saves: [] as readonly SavedGame[],
+    setSaves(saves: readonly SavedGame[]) {
+      this.saves = saves;
+    },
+    saveState: 'off' as SaveState,
+    setSaveState(state: SaveState) {
+      this.saveState = state;
+    },
+    quitAsked: 0,
+    askQuit() {
+      this.quitAsked++;
+    },
     openLoadout() {
       this.loadouts.push(world.levelIndex);
     },
@@ -149,7 +167,18 @@ function harness(options: Partial<LaunchOptions> = {}, records: Records = emptyR
       this.records = records;
       this.saves++;
     },
+    games: [] as readonly SavedGame[],
+    full: false,
+    loadGames() {
+      return [...this.games];
+    },
+    saveGames(games: readonly SavedGame[]) {
+      if (this.full) return false;
+      this.games = games;
+      return true;
+    },
   };
+  store.games = games;
   const flow = new GameFlow(
     world,
     campaign,
@@ -380,6 +409,8 @@ describe('GameFlow', () => {
     expect([flow.state, ui.loadouts]).toEqual(['loadout', [0, 0]]);
     flow.togglePause();
     flow.onUiAction('menu');
+    expect([flow.state, ui.quitAsked]).toEqual(['paused', 1]);
+    flow.onUiAction('quit');
     expect([flow.state, view.stowed]).toEqual(['menu', false]);
   });
 
@@ -793,14 +824,190 @@ describe('GameFlow', () => {
     skipRewards();
     expect(flow.state).toBe('victory');
   });
+});
 
-  it('starts the next run in the world picked on the menu', () => {
-    const { flow, world, play } = harness();
+describe('GameFlow campaign', () => {
+  /** A new campaign for Ada, its first `cleared` levels done, on the rewards screen of the last of them. */
+  function campaignRun(cleared: number, games: readonly SavedGame[] = []) {
+    const h = harness({}, emptyRecords(), CLASSIC, games);
+    h.flow.start();
+    h.flow.newCampaign('  Ada  ');
+    for (let i = 0; i < cleared; i++) {
+      if (i > 0) next(h);
+      h.flow.confirmLoadout(PICKS);
+      h.clearLevel();
+      h.run(2);
+    }
+    return h;
+  }
+  /** On from the rewards, and from a finished world's victory screen. */
+  function next(h: ReturnType<typeof harness>): void {
+    h.skipRewards();
+    if (h.flow.state === 'victory') h.flow.onUiAction('nextWorld');
+  }
+
+  it('needs a name, and starts on the first level of the first world', () => {
+    const { flow, world } = harness();
     flow.start();
-    flow.selectWorld(1);
-    expect(world.levelIndex).toBe(10); // the demo switched world
-    play();
-    expect(world.levelIndex).toBe(10);
+    flow.newCampaign('   ');
+    expect(flow.state).toBe('menu');
+    flow.newCampaign('Ada');
+    expect([flow.state, world.levelIndex]).toEqual(['loadout', 0]);
+  });
+
+  it('has nothing to save until the first level is cleared, and still asks before quitting', () => {
+    const h = campaignRun(0);
+    expect(h.ui.saveState).toBe('none');
+    h.flow.onUiAction('save');
+    expect(h.store.games).toEqual([]);
+    h.flow.togglePause();
+    h.flow.onUiAction('menu');
+    expect([h.flow.state, h.ui.quitAsked]).toEqual(['paused', 1]);
+    h.flow.onUiAction('quit');
+    expect(h.flow.state).toBe('menu');
+  });
+
+  it('saves on the rewards screen, and loads on the next level with everything the run had', () => {
+    const h = campaignRun(1);
+    expect([h.flow.state, h.ui.saveState]).toEqual(['rewards', 'unsaved']);
+    h.world.lives = 2;
+    h.world.combosCompleted = 4;
+    h.world.powerUps.runDrops[PowerUpKind.Fire] = 2;
+    h.flow.onUiAction('save');
+    expect(h.ui.saveState).toBe('saved');
+    expect(h.store.games).toMatchObject([{ player: 'Ada', stage: 1, lives: 2, score: h.world.score }]);
+
+    // A later session, its saves read back from storage.
+    const later = harness({}, emptyRecords(), CLASSIC, parseSaves(JSON.parse(JSON.stringify(h.store.games))));
+    later.flow.start();
+    expect(later.world.levelIndex).toBe(1); // the menu's demo plays where the save is
+    later.flow.loadGame(later.ui.saves[0].id);
+    const { world } = later;
+    expect([later.flow.state, later.ui.saveState]).toEqual(['loadout', 'saved']);
+    expect([world.levelIndex, world.lives, world.score, world.combosCompleted]).toEqual([1, 2, h.world.score, 4]);
+    expect(world.powerUps.runDrops[PowerUpKind.Fire]).toBe(2);
+  });
+
+  it('saves a level in play from its start', () => {
+    const h = campaignRun(1);
+    next(h);
+    h.flow.confirmLoadout(PICKS);
+    const { score } = h.world;
+    h.world.score += 500;
+    h.world.lives = 1;
+    h.flow.togglePause();
+    h.flow.onUiAction('save');
+    expect(h.store.games).toMatchObject([{ stage: 1, lives: 3, score }]);
+  });
+
+  it('asks before quitting with progress unsaved, and can save on the way out', () => {
+    const h = campaignRun(1);
+    next(h);
+    h.flow.togglePause();
+    h.flow.onUiAction('menu');
+    expect([h.flow.state, h.ui.quitAsked]).toEqual(['paused', 1]);
+    h.flow.onUiAction('saveAndQuit');
+    expect([h.flow.state, h.store.games.length, h.ui.saveState]).toEqual(['menu', 1, 'off']);
+  });
+
+  it('stays, and says so, when the save cannot be stored', () => {
+    const h = campaignRun(1);
+    h.store.full = true;
+    h.flow.onUiAction('saveAndQuit');
+    expect([h.flow.state, h.ui.saveState, h.ui.quitAsked]).toEqual(['rewards', 'failed', 1]);
+    expect(h.ui.saves).toEqual([]);
+    h.store.full = false;
+    h.flow.onUiAction('save');
+    expect(h.ui.saveState).toBe('saved');
+  });
+
+  it('goes on to the next world with the score, full lives and every power-up again', () => {
+    const h = campaignRun(10);
+    h.world.lives = 1;
+    h.world.powerUps.runDrops[PowerUpKind.Fire] = 2;
+    const total = h.world.score;
+    h.skipRewards();
+    expect(h.flow.state).toBe('victory');
+    const nextWorld = CLASSIC.worlds[1].def.name;
+    expect(h.ui.results[0]).toMatchObject({ score: total, campaign: { total, nextWorld } });
+    h.flow.onUiAction('save'); // between worlds too
+    expect(h.store.games).toMatchObject([{ world: nextWorld, stage: 0, lives: 3, drops: {} }]);
+    h.flow.onUiAction('nextWorld');
+    expect([h.flow.state, h.world.levelIndex, h.world.score, h.world.lives]).toEqual(['loadout', 10, total, 3]);
+    expect(h.world.powerUps.runDrops[PowerUpKind.Fire]).toBe(0);
+  });
+
+  it("scores each world's best on its own, and restarts a world as it was entered", () => {
+    const h = campaignRun(10);
+    next(h);
+    const entered = h.world.score;
+    h.flow.confirmLoadout(PICKS);
+    h.world.score += 700;
+    h.world.lives = 1;
+    h.world.loseLife();
+    h.run(1);
+    expect(h.flow.state).toBe('gameover');
+    expect(h.ui.results.at(-1)).toMatchObject({ score: 700, best: 700, campaign: { lastSave: null } });
+    h.flow.onUiAction('restart');
+    expect([h.world.levelIndex, h.world.score, h.world.lives]).toEqual([10, entered, 3]);
+  });
+
+  it('goes back to the last save once the game is over', () => {
+    const h = campaignRun(2);
+    h.flow.onUiAction('save');
+    next(h);
+    h.flow.confirmLoadout(PICKS);
+    h.world.lives = 1;
+    h.world.loseLife();
+    h.run(1);
+    expect(h.ui.results[0].campaign?.lastSave).toBe(h.store.games[0]);
+    h.flow.onUiAction('loadLast');
+    expect([h.flow.state, h.world.levelIndex, h.world.lives]).toEqual(['loadout', 2, 3]);
+    h.flow.confirmLoadout(PICKS);
+    h.world.lives = 1;
+    h.world.loseLife();
+    h.run(1);
+    h.flow.onUiAction('menu'); // the game is over: nothing to ask about
+    expect([h.flow.state, h.ui.quitAsked]).toEqual(['menu', 0]);
+  });
+
+  it('has nothing left to save once the last world is done', () => {
+    const h = campaignRun(CLASSIC.levelCount);
+    expect(h.ui.saveState).toBe('off');
+    h.skipRewards();
+    expect(h.ui.results.at(-1)?.campaign?.nextWorld).toBeNull();
+    h.flow.onUiAction('nextWorld');
+    expect(h.flow.state).toBe('victory');
+  });
+
+  it('keeps one save per player, replaced only once the new game is saved', () => {
+    const { games } = (() => {
+      const h = campaignRun(1);
+      h.flow.onUiAction('save');
+      return h.store;
+    })();
+    const h = campaignRun(1, games);
+    expect(h.store.games).toBe(games);
+    h.flow.onUiAction('save');
+    expect(h.store.games).toHaveLength(1);
+    expect(h.store.games[0].id).not.toBe(games[0].id);
+    h.flow.deleteGame(h.store.games[0].id);
+    expect(h.store.games).toEqual([]);
+  });
+
+  it("leaves the player's saves alone in the autopilot's runs", () => {
+    const { games } = (() => {
+      const h = campaignRun(1);
+      h.flow.onUiAction('save');
+      return h.store;
+    })();
+    const h = harness({ autopilot: true }, emptyRecords(), CLASSIC, games);
+    h.flow.start();
+    expect(h.ui.saves).toEqual([]);
+    h.flow.onUiAction('play');
+    h.clearLevel();
+    h.run(2);
+    expect(h.ui.saveState).toBe('off');
   });
 });
 

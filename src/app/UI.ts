@@ -14,13 +14,44 @@ import type { RewardSummary, RewardView } from './rewards';
 import { LoadoutPicker } from './screens/LoadoutPicker';
 import { RewardsScreen } from './screens/RewardsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { CampaignScreens } from './screens/CampaignScreens';
+import { focusFirst, menuKey } from './screens/menuKeys';
+import type { ProgressUi, SaveState } from './CampaignProgress';
+import type { SavedGame } from './saves';
 import type { Settings } from './Storage';
 import { collectRefs, placeAt, type Ref } from './uiRefs';
 import { TEMPLATE } from './uiTemplate';
 
 export type ScreenId =
-  'menu' | 'howto' | 'settings' | 'pause' | 'lifelost' | 'gameover' | 'victory' | 'loadout' | 'rewards';
-export type UiAction = 'play' | 'resume' | 'restart' | 'menu' | 'pause' | 'continue' | 'restartLevel' | 'nextBall';
+  | 'menu'
+  | 'newgame'
+  | 'load'
+  | 'confirm'
+  | 'howto'
+  | 'settings'
+  | 'pause'
+  | 'lifelost'
+  | 'gameover'
+  | 'victory'
+  | 'loadout'
+  | 'rewards';
+export type UiAction =
+  /** A run outside the campaign (see UI's `quick`). */
+  | 'play'
+  | 'resume'
+  /** The world again from its start. */
+  | 'restart'
+  /** To the menu, asking first if a game is still going; `quit` doesn't ask. */
+  | 'menu'
+  | 'quit'
+  | 'save'
+  | 'saveAndQuit'
+  | 'loadLast'
+  | 'nextWorld'
+  | 'pause'
+  | 'continue'
+  | 'restartLevel'
+  | 'nextBall';
 
 export interface UiCallbacks {
   onAction(action: UiAction): void;
@@ -28,8 +59,10 @@ export interface UiCallbacks {
   onClick(): void;
   /** The player confirmed a power-up loadout (as many distinct kinds as the level lets them pick, or all those left if fewer) for the next level. */
   onLoadoutConfirm(kinds: readonly PowerUpKind[]): void;
-  /** The menu's world picker chose where a new run starts (an index into Campaign.worlds). */
-  onWorldSelected(index: number): void;
+  /** A new campaign, for a player by this name. */
+  onNewGame(name: string): void;
+  onLoadGame(id: string): void;
+  onDeleteGame(id: string): void;
   /** A combo's bonus took off for the score, or landed on it (its sounds). */
   onScoreFlight(moment: 'launch' | 'land'): void;
 }
@@ -38,6 +71,7 @@ export interface UiCallbacks {
 export type PopupStyle = 'normal' | 'grand' | 'combo';
 
 export interface ResultSummary {
+  /** Scored in this world. */
   score: number;
   best: number;
   newBest: boolean;
@@ -46,6 +80,14 @@ export interface ResultSummary {
   combos: number;
   /** What took the last life, or null for a win. */
   cause: LossCause | null;
+  /** In a campaign, where it stands and the ways on; null in a run outside it. */
+  campaign: {
+    /** The whole campaign's score. */
+    total: number;
+    /** The world that follows, or null after the last. */
+    nextWorld: string | null;
+    lastSave: SavedGame | null;
+  } | null;
 }
 
 /** A lost life with more to spare, as its screen shows it. All but the first two are for the time running out. */
@@ -65,6 +107,34 @@ export interface LossSummary {
 
 const LOSS_REASON: Readonly<Record<LossCause, string>> = { ball: 'Ball lost', time: 'Out of time' };
 
+const SAVE_LABEL: Readonly<Record<SaveState, string>> = {
+  off: 'Save game',
+  none: 'Save game',
+  unsaved: 'Save game',
+  saved: 'Game saved',
+  failed: 'Save failed: try again',
+};
+
+const QUIT_WARNING: Readonly<Record<SaveState, string>> = {
+  off: 'Are you sure? This run will be lost.',
+  none: 'Are you sure? This run has not been saved and will be lost.',
+  unsaved: 'Are you sure? If you quit without saving, you lose the levels cleared since your last save.',
+  saved: 'Are you sure? Your game is saved, but a level in play will start again.',
+  failed:
+    'Your game could not be stored on this device. If you quit now, you lose the levels cleared since your last save.',
+};
+
+/** Screens that start the keyboard on their first control. (Not those that open over play, where a press may be meant for the ball.) */
+const FOCUSED: ReadonlySet<ScreenId | null> = new Set<ScreenId>([
+  'menu',
+  'newgame',
+  'load',
+  'confirm',
+  'howto',
+  'settings',
+  'pause',
+]);
+
 /** Enough for a blast's worth of combo points without cutting a power-up's name short. */
 const POPUP_COUNT = 24;
 
@@ -73,13 +143,15 @@ const POPUP_COUNT = 24;
  * the HUD (hud/ComboCallouts) and the rewards, loadout and settings screens (screens/) are parts of their own that it
  * hands their share to. Only touches the DOM when a value changes.
  */
-export class UI {
+export class UI implements ProgressUi {
   private readonly ref: Ref;
   private readonly screens = new Map<ScreenId, HTMLElement>();
   private readonly popups: HTMLElement[] = [];
   private popupCursor = 0;
   private current: ScreenId | null = null;
-  private navReturn: ScreenId = 'menu';
+  /** The screens under a menu opened over another, for Back. */
+  private readonly under: ScreenId[] = [];
+  private saveState: SaveState = 'off';
   private bannerTimer = 0;
   /** Restarts the HUD's CSS animations without laying out the page. */
   private readonly replayer = new AnimationReplayer();
@@ -87,6 +159,7 @@ export class UI {
   private readonly rewards: RewardsScreen;
   private readonly loadout: LoadoutPicker;
   private readonly settingsScreen: SettingsScreen;
+  private readonly campaignScreens: CampaignScreens;
 
   // Last rendered HUD values, to avoid redundant DOM writes.
   private shown = { score: -1, best: -1, lives: -1, slots: -1, seconds: -1, comboLit: -1, combosPaid: -1 };
@@ -100,6 +173,8 @@ export class UI {
     settings: Settings,
     private readonly campaign: Campaign,
     private readonly callbacks: UiCallbacks,
+    /** Runs on their own (the autopilot, the editor's test play): New game starts one at once, with no name or saves. */
+    private readonly quick = false,
   ) {
     // Ahead of the callouts' warm-up layer, if it is still running (prewarmCallouts, started before the worlds loaded).
     root.insertAdjacentHTML('afterbegin', TEMPLATE);
@@ -125,18 +200,6 @@ export class UI {
       return `<li><span class="mini">${iconSvg(k as PowerUpKind)}</span>${info.name}<em>${info.pickable === false ? 'on some levels &middot; ' : ''}${detail}</em></li>`;
     }).join('');
 
-    // Project and saved worlds are selectable in development and production.
-    const worldPick = this.ref('worldPick');
-    campaign.worlds.forEach(({ def: world }, i) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn world';
-      button.dataset.worldIndex = String(i);
-      button.textContent = world.name;
-      button.setAttribute('aria-pressed', String(i === 0));
-      worldPick.appendChild(button);
-    });
-
     this.combo = new ComboCallouts(this.ref, root, this.replayer, this.popups, (moment) =>
       callbacks.onScoreFlight(moment),
     );
@@ -146,7 +209,10 @@ export class UI {
       onConfirm: (kinds) => callbacks.onLoadoutConfirm(kinds),
     });
     this.settingsScreen = new SettingsScreen(this.ref, settings, (changed) => callbacks.onSettingsChanged(changed));
+    this.campaignScreens = new CampaignScreens(this.ref, campaign);
+    if (quick) this.ref('pauseRestart').textContent = 'Restart';
     this.bindButtons();
+    window.addEventListener('keydown', this.onKey);
   }
 
   // -------------------------------------------------------------- screens
@@ -156,11 +222,30 @@ export class UI {
   }
 
   showScreen(id: ScreenId | null): void {
+    this.under.length = 0;
+    this.show(id);
+  }
+
+  /** Opens a menu over the screen showing, for Back to return to. */
+  private open(id: ScreenId): void {
+    if (this.current && this.current !== id) this.under.push(this.current);
+    this.show(id);
+  }
+
+  /** Back to the screen under this menu; false if there is none. */
+  back(): boolean {
+    const id = this.under.pop();
+    if (id) this.show(id);
+    return id !== undefined;
+  }
+
+  private show(id: ScreenId | null): void {
     if (this.current === 'rewards' && id !== 'rewards') this.rewards.hide();
     this.current = id;
     // A lost life's pip flickers in the HUD while the loss plays out; its screen takes over from there.
     this.ref('lives').querySelector('.dying')?.classList.remove('dying');
     this.screens.forEach((el, key) => el.classList.toggle('visible', key === id));
+    if (id && FOCUSED.has(id)) focusFirst(this.screens.get(id)!);
   }
 
   /** Opens the power-up picker below the loaded level, pre-selecting `preselect` (an empty list on the first level). `picks`: how many to make; `left`: how many more of a kind can drop this run. */
@@ -205,8 +290,75 @@ export class UI {
     this.rewards.render(view);
   }
 
-  setMenuBest(best: number): void {
-    this.ref('menuBest').textContent = fmt.format(best);
+  setSaves(saves: readonly SavedGame[]): void {
+    this.campaignScreens.setSaves(saves);
+  }
+
+  setSaveState(state: SaveState): void {
+    this.saveState = state;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="save"]')) {
+      button.hidden = state === 'off';
+      button.disabled = state === 'none' || state === 'saved';
+      button.textContent = SAVE_LABEL[state];
+      button.classList.toggle('saved', state === 'saved');
+    }
+    this.ref('pauseSaveNote').textContent =
+      state === 'none'
+        ? 'Clear a level to save your game'
+        : state === 'unsaved'
+          ? 'Saves are made between levels: a level in play starts again'
+          : '';
+  }
+
+  askQuit(): void {
+    const state = this.saveState;
+    const quit = () => this.callbacks.onAction('quit');
+    const save = () => this.callbacks.onAction('saveAndQuit');
+    this.campaignScreens.ask(
+      state === 'failed' ? 'Save failed' : 'Quit game?',
+      QUIT_WARNING[state],
+      state === 'unsaved' || state === 'failed'
+        ? [
+            { label: state === 'failed' ? 'Try again' : 'Save and quit', choose: save },
+            { label: 'Quit without saving', choose: quit },
+          ]
+        : [{ label: 'Quit to menu', choose: quit }],
+    );
+    this.openWarning();
+  }
+
+  private askRestart(): void {
+    this.campaignScreens.ask(
+      'Restart world?',
+      'You go back to level 1 of this world and lose anything you have not saved. Saved games are kept.',
+      [{ label: 'Restart world', choose: () => this.callbacks.onAction('restart') }],
+    );
+    this.openWarning();
+  }
+
+  private askDelete(id: string): void {
+    const save = this.campaignScreens.find(id);
+    if (!save) return;
+    this.campaignScreens.ask(
+      'Delete save?',
+      `${save.player}, ${this.campaignScreens.placeOf(save)}. This can't be undone.`,
+      [
+        {
+          label: 'Delete',
+          choose: () => {
+            this.callbacks.onDeleteGame(id);
+            this.back();
+          },
+        },
+      ],
+    );
+    this.openWarning();
+  }
+
+  /** A question whose answer loses something: the keyboard starts on Cancel. */
+  private openWarning(): void {
+    this.open('confirm');
+    this.ref('confirmCancel').focus({ preventScroll: true });
   }
 
   setResult(screen: 'gameover' | 'victory', r: ResultSummary): void {
@@ -215,9 +367,22 @@ export class UI {
       ${r.cause ? `<div class="sub">${LOSS_REASON[r.cause]}</div>` : ''}
       <div class="big">${fmt.format(r.score)}</div>
       ${r.newBest ? '<div class="newbest">New best score</div>' : `<div class="sub">Best ${fmt.format(r.best)}</div>`}
-      <div class="sub" data-result-stage></div>`;
+      <div class="sub" data-result-stage></div>
+      ${r.campaign && r.campaign.total !== r.score ? `<div class="sub">Campaign score ${fmt.format(r.campaign.total)}</div>` : ''}`;
     el.querySelector('[data-result-stage]')!.textContent =
       `Reached ${this.campaign.stageLabel(r.level - 1)} · Combos ${r.combos}`;
+    const { campaign } = r;
+    if (screen === 'gameover') {
+      const save = campaign?.lastSave;
+      this.ref('overLoad').hidden = !save;
+      if (save) this.ref('overLoadInfo').textContent = this.campaignScreens.placeOf(save);
+      this.ref('overRestart').textContent = campaign ? 'Restart world' : 'Try again';
+    } else {
+      this.ref('winTagline').textContent = campaign && !campaign.nextWorld ? 'Campaign complete.' : 'World complete.';
+      this.ref('winNext').hidden = !campaign?.nextWorld;
+      this.ref('winNextName').textContent = campaign?.nextWorld ?? '';
+      this.ref('winRestart').hidden = campaign !== null;
+    }
   }
 
   showFatal(message: string): void {
@@ -248,25 +413,65 @@ export class UI {
       if (!target || this.loadout.click(target, e.detail)) return;
       this.callbacks.onClick();
       target.blur();
-      if (target.dataset.worldIndex !== undefined) {
-        const index = Number(target.dataset.worldIndex);
-        this.ref('worldPick')
-          .querySelectorAll<HTMLElement>('button')
-          .forEach((b) => b.setAttribute('aria-pressed', String(b === target)));
-        this.callbacks.onWorldSelected(index);
-        return;
-      }
-      const nav = target.dataset.nav;
-      if (nav === 'back') {
-        this.showScreen(this.navReturn);
-      } else if (nav === 'howto' || nav === 'settings') {
-        if (this.current && this.current !== 'howto' && this.current !== 'settings') this.navReturn = this.current;
-        this.showScreen(nav);
-      } else if (target.dataset.action) {
-        this.callbacks.onAction(target.dataset.action as UiAction);
-      }
+      const { nav, action, load, answer } = target.dataset;
+      if (nav) this.navigate(nav);
+      else if (action) this.callbacks.onAction(action as UiAction);
+      else if (load) this.callbacks.onLoadGame(load);
+      else if (target.dataset.delete) this.askDelete(target.dataset.delete);
+      else if (answer) this.campaignScreens.answer(Number(answer));
     });
   }
+
+  private navigate(nav: string): void {
+    switch (nav) {
+      case 'back':
+        this.back();
+        break;
+      case 'continue': {
+        const { latest } = this.campaignScreens;
+        if (latest) this.callbacks.onLoadGame(latest.id);
+        break;
+      }
+      case 'newgame':
+        if (this.quick) {
+          this.callbacks.onAction('play');
+          break;
+        }
+        this.campaignScreens.openNewGame();
+        this.open('newgame');
+        break;
+      case 'start':
+        this.callbacks.onNewGame(this.campaignScreens.name);
+        break;
+      case 'restart':
+        if (this.quick) this.callbacks.onAction('restart');
+        else this.askRestart();
+        break;
+      case 'howto':
+      case 'settings':
+      case 'load':
+        this.open(nav);
+        break;
+    }
+  }
+
+  /** The menus' keys, ahead of the game's own (Input): arrows move, Escape in a field goes back, F2 opens the world editor. */
+  private readonly onKey = (e: KeyboardEvent): void => {
+    const { current } = this;
+    if (!current || current === 'loadout') return;
+    const field = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+    let handled = false;
+    if (e.code === 'F2' && current === 'menu' && !this.quick) {
+      location.href = './editor/index.html';
+      handled = true;
+    } else if (e.code === 'Escape' && field) handled = this.back();
+    // Held down, Enter would press its way through one menu after another.
+    else if (e.code === 'Enter' && e.repeat) handled = true;
+    else handled = menuKey(e, this.screens.get(current)!);
+    if (!handled) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
 
   // -------------------------------------------------------------- the HUD
 

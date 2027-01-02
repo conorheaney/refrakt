@@ -6,6 +6,7 @@ a timestamped backup in `world-backups/`, outside the game's served files.
 A separate browser app in `editor/`, using the existing game for playtests.
 
 From the repository root run `npm run dev` and visit `http://localhost:5173/editor/`.
+From the game, press **F2** on the title screen (there is no button for it there).
 Alternatively, run `npm run dev` from this folder. This starts the shared Vite host and opens the editor.
 `npm run preview` also supports folder loading and saving after a build. Use a
 localhost URL; folder writes are only available on the local computer. A static
@@ -200,4 +201,4 @@ rebuild before deploying a static copy. `npm test` covers format validation,
 simulation, disk persistence, backup failures, conflicts and local API access.
 `npm run test:world-files` runs only the disk/API checks with isolated fixtures.
 
-On Windows with Chrome or Edge installed, `npm run smoke` (`node editor/browser-smoke.mjs`) builds the game into `.tmp/` and tests that production build in an isolated browser profile: painting, undo, upload, saving/reloading, importing, playtesting and main-menu selection. It writes screenshots to `.tmp/editor-smoke-*` and closes the browser/server afterwards. It then runs the game's own smoke test (`tools/game-smoke.mjs`, screenshots in `.tmp/game-smoke-*`): menus, settings, every shipped world's first level with pause and resume, and an autopilot run. `npm run smoke:editor` and `npm run smoke:game` run one each.
+On Windows with Chrome or Edge installed, `npm run smoke` (`node editor/browser-smoke.mjs`) builds the game into `.tmp/` and tests that production build in an isolated browser profile: painting, undo, upload, saving/reloading, importing, playtesting and starting a campaign in the saved world. It writes screenshots to `.tmp/editor-smoke-*` and closes the browser/server afterwards. It then runs the game's own smoke test (`tools/game-smoke.mjs`, screenshots in `.tmp/game-smoke-*`): menus, settings, new and saved games, every shipped world's first level with pause and resume, and an autopilot run. `npm run smoke:editor` and `npm run smoke:game` run one each.

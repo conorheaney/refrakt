@@ -44,6 +44,7 @@
   backdrop-filter: blur(12px) saturate(1.1);
   -webkit-backdrop-filter: blur(12px) saturate(1.1);
   overflow-y: auto;
+  justify-content: safe center; /* a tall one scrolls from its top */
 }
 
 .logo {
@@ -222,39 +223,4 @@ nav {
   gap: 14px;
   margin-top: 10px;
   width: 400px;
-}
-
-/* ------------------------------------------------------- menu: starting world (dev builds only) */
-
-.world-pick[hidden] {
-  display: none;
-}
-.world-pick {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  max-width: 85%;
-  max-height: 160px;
-  overflow-y: auto;
-  align-items: center;
-  gap: 12px;
-  margin-top: 6px;
-}
-.world-pick > span {
-  margin-right: 6px;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.btn.world {
-  padding: 10px 22px;
-  font-size: 18px;
-}
-/* The world picked: filled with light, in the same blue (orange is only for the one pointed at). */
-.btn.world[aria-pressed='true']:not(:hover) {
-  border-color: rgba(140, 205, 240, 0.6);
-  background: linear-gradient(180deg, rgba(92, 184, 232, 0.8), rgba(40, 116, 168, 0.8));
-  box-shadow: 0 0 18px rgba(111, 208, 255, 0.5);
 }

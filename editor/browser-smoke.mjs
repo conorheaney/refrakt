@@ -441,18 +441,22 @@ try {
   await until(async () => (await store.list()).worlds.length === 2, 'imported copy saved to disk');
   assert.equal(JSON.parse(await store.readGameFile('index.json')).length, 2);
   await send('Page.navigate', { url: `${origin}/` });
-  // The game plays world files only: the two saved here (the smoke folder has no others). Their buttons are there before
-  // the game is ready, when the menu opens over anything already started: wait for it.
+  // The game plays world files only: the two saved here (the smoke folder has no others), from the first. The menu opens
+  // over anything already started: wait for it.
   await until(
     () =>
       evaluate(
-        `document.querySelectorAll("[data-world-index]").length === 2 && document.querySelector('[data-screen="menu"]').classList.contains('visible')`,
+        `location.pathname === '/' && document.querySelector('[data-screen="menu"]').classList.contains('visible')`,
       ),
-    'main screen worlds',
+    'main screen',
     60000,
   );
   await evaluate(
-    `document.querySelector('[data-world-index="0"]').click();document.querySelector('[data-action="play"]').click();`,
+    `document.querySelector('[data-nav="newgame"]').click();
+    const name = document.querySelector('[data-ref="playerName"]');
+    name.value = 'Smoke';
+    name.dispatchEvent(new Event('input'));
+    document.querySelector('[data-nav="start"]').click();`,
   );
   await until(
     () => evaluate(`document.querySelector('[data-screen="loadout"]').classList.contains('visible')`),
@@ -466,7 +470,7 @@ try {
   );
   assert.equal(errors.length, 0, JSON.stringify(errors));
   console.log(
-    `PASS: painting, undo, upload, draft/ready save, reload, scarab nest and path editing, placed light editing, export-format import, original-game playtest, main-menu selection. Screenshots: ${artifacts}`,
+    `PASS: painting, undo, upload, draft/ready save, reload, scarab nest and path editing, placed light editing, export-format import, original-game playtest, new campaign. Screenshots: ${artifacts}`,
   );
 } finally {
   await close();

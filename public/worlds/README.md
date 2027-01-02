@@ -9,7 +9,8 @@ Every playable world has a drawn **ball area** (the walls the ball bounces off,
 with one drain edge) and a drawn **paddle area** (the lane the paddle runs in).
 The ball's walls come only from the ball area.
 
-Each world is its own run. The menu lists them in `index.json` order.
+The campaign plays them in `index.json` order. Saved games keep their place by world name, so renaming a world loses the
+place of anyone saved in it.
 New worlds have 15 levels. Existing 10-level worlds remain playable.
 
 Before each level the player picks power-ups: one on levels 1–5, two on 6–10 and

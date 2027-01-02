@@ -36,6 +36,16 @@ export interface StepInput {
   action: boolean;
 }
 
+/** What a run carries into the level it starts on: nothing for a new game, or where a saved one left off. */
+export interface RunStart {
+  readonly score: number;
+  readonly lives: number;
+  /** Combos completed so far. */
+  readonly combos: number;
+  /** How many of each power-up have dropped in this world, indexed by PowerUpKind. */
+  readonly drops: readonly number[];
+}
+
 /**
  * The complete, renderer-agnostic game simulation.
  *
@@ -302,15 +312,15 @@ export class World implements WorldContext {
     this.powerUps.setLoadout(kinds);
   }
 
-  newGame(seed: number, startLevel = 0): void {
+  newGame(seed: number, startLevel = 0, from?: RunStart): void {
     this.rng.seed(seed);
     this.hazardRng.seed(seed ^ 0x5a17e);
     this.ambienceRng.seed(seed ^ 0x3e7a1);
-    this.score = 0;
-    this.lives = PLAYER.lives;
+    this.score = from?.score ?? 0;
+    this.lives = from?.lives ?? PLAYER.lives;
     this.time = 0;
-    this.combosCompleted = 0;
-    this.powerUps.startRun();
+    this.combosCompleted = from?.combos ?? 0;
+    this.powerUps.startRun(from?.drops);
     this.paddle.x = 0;
     this.paddle.px = 0;
     this.loadLevel(startLevel);

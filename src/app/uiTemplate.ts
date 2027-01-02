@@ -90,19 +90,49 @@ export const TEMPLATE = /* html */ `
   <h1 class="logo">REFRAKT</h1>
   <p class="tagline">Split the light. Shatter everything.</p>
   <nav>
-    <button class="btn" data-action="play">Play</button>
+    <!-- The way on comes first and largest: Continue once there is a saved game, New game until then. -->
+    <button class="btn lead" data-nav="continue" data-ref="menuContinue" hidden>Continue<small data-ref="continueInfo"></small></button>
+    <button class="btn lead" data-nav="newgame" data-ref="menuNew">New game</button>
+    <button class="btn" data-nav="load" data-ref="menuLoad" hidden>Load game</button>
     <button class="btn" data-nav="howto">How to play</button>
     <button class="btn" data-nav="settings">Settings</button>
   </nav>
-  <div class="world-pick" role="group" aria-label="Starting world" data-ref="worldPick"><span>World</span></div>
-  <a class="btn" href="./editor/index.html">World editor</a>
-  <p class="hiscore">Best <b data-ref="menuBest">0</b></p>
+</section>
+
+<section class="screen panel" data-screen="newgame">
+  <h2>New game</h2>
+  <form class="form name-form" data-ref="newGameForm" autocomplete="off">
+    <label for="playerName">Enter your name</label>
+    <input type="text" id="playerName" data-ref="playerName" spellcheck="false" autocomplete="off" aria-describedby="nameHint">
+    <p id="nameHint" data-ref="nameHint" aria-live="polite"></p>
+    <p class="first-world">First world <b data-ref="newGameWorld"></b></p>
+    <button class="btn lead" type="submit" data-nav="start" data-ref="newGameStart" disabled>Start</button>
+  </form>
+  <nav><button class="btn quiet" data-nav="back">Back</button></nav>
+</section>
+
+<section class="screen panel" data-screen="load">
+  <h2>Load game</h2>
+  <ol class="saves" data-ref="saveList"></ol>
+  <p class="ask" data-ref="noSaves">No saved games</p>
+  <nav><button class="btn" data-nav="back">Back</button></nav>
+</section>
+
+<section class="screen panel" data-screen="confirm" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <h2 id="confirmTitle" data-ref="confirmTitle"></h2>
+  <p class="ask" id="confirmText" data-ref="confirmText"></p>
+  <nav>
+    <div class="answers" data-ref="confirmAnswers"></div>
+    <button class="btn" data-nav="back" data-ref="confirmCancel">Cancel</button>
+  </nav>
 </section>
 
 <section class="screen panel" data-screen="howto">
   <h2>How to play</h2>
   <div class="cols">
     <div>
+      <h3>Campaign</h3>
+      <p>Clear every level of a world to reach the next. After each level you can save your game, then pick it up again with Continue or Load game. If you lose your last life, go back to your last save or restart the world.</p>
       <h3>Controls</h3>
       <ul class="keys">
         <li><kbd>Mouse</kbd> / <kbd>Touch</kbd> move the paddle</li>
@@ -110,10 +140,6 @@ export const TEMPLATE = /* html */ `
         <li><kbd>Click</kbd> / <kbd>Space</kbd> launch &amp; release</li>
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pause &nbsp; <kbd>M</kbd> mute</li>
       </ul>
-      <h3>Scoring</h3>
-      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose a life early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second left on the clock, and with no life lost.</p>
-      <h3>Time</h3>
-      <p>Clear each level before its clock runs out. It only runs while a ball is in play. Lose the last ball and you lose a life, then play on with a new one. At 0:00 you also lose a life. Then retry the level from the start, losing the points you scored on it, or spend another life to continue where you were, with 10 to 30 more seconds (more on later levels). On your last life you can only retry.</p>
       <h3>Bricks</h3>
       <ul class="legend">
         <li><i style="--c:linear-gradient(135deg,#ff2a3a,#ffd21f 33%,#2fd45a 50%,#2f84ff 67%,#b44cff)"></i>Glass &mdash; one hit</li>
@@ -124,6 +150,12 @@ export const TEMPLATE = /* html */ `
         <li><i style="--c:#ffa51f"></i>Prism &mdash; Refrakt: shatters all but Steel</li>
         <li><i style="--c:#a58cff;opacity:.6"></i>Phase &mdash; flickers in and out</li>
       </ul>
+    </div>
+    <div>
+      <h3>Scoring</h3>
+      <p>Break ${COMBO.start} bricks to start a combo. Cracking a brick keeps your progress. A return without brick damage or losing the last ball resets it. Keep a ball in play for ${COMBO.seconds} seconds to earn ${COMBO.bonus} points plus the value of the bricks you break during the combo. Each completed combo raises the multiplier on those bricks (x1, x2, x3 and up). Lose a life early and you lose the entire combo bonus. You keep your regular brick points. After a payout, return the ball to start counting again. Clears pay more for every second left on the clock, and with no life lost.</p>
+      <h3>Time</h3>
+      <p>Clear each level before its clock runs out. It only runs while a ball is in play. Lose the last ball and you lose a life, then play on with a new one. At 0:00 you also lose a life. Then retry the level from the start, losing the points you scored on it, or spend another life to continue where you were, with 10 to 30 more seconds (more on later levels). On your last life you can only retry.</p>
     </div>
     <div>
       <h3>Power-ups</h3>
@@ -193,10 +225,13 @@ export const TEMPLATE = /* html */ `
   <p class="hiscore">Best <b data-ref="pauseBest">0</b></p>
   <nav>
     <button class="btn" data-action="resume">Resume</button>
+    <button class="btn" data-action="save" hidden>Save game</button>
+    <button class="btn" data-nav="howto">How to play</button>
     <button class="btn" data-nav="settings">Settings</button>
-    <button class="btn" data-action="restart">Restart</button>
+    <button class="btn" data-nav="restart" data-ref="pauseRestart">Restart world</button>
     <button class="btn" data-action="menu">Quit to menu</button>
   </nav>
+  <p class="ask" data-ref="pauseSaveNote"></p>
 </section>
 
 <section class="screen life-lost" data-screen="lifelost" data-ref="lossScreen" aria-labelledby="lossReason">
@@ -231,25 +266,31 @@ export const TEMPLATE = /* html */ `
       <em class="rw-stamp" data-ref="rwBest">Best time</em>
     </div>
   </div>
-  <button class="btn rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
+  <div class="rw-actions" data-row>
+    <button class="btn rw-save" data-action="save" hidden>Save game</button>
+    <button class="btn rw-continue" data-action="continue" data-ref="rwContinue">Skip</button>
+  </div>
 </section>
 
 <section class="screen panel" data-screen="gameover">
   <h2 class="bad">Signal lost</h2>
   <div class="result" data-ref="resultOver"></div>
   <nav>
-    <button class="btn" data-action="restart">Try again</button>
-    <button class="btn" data-action="menu">Menu</button>
+    <button class="btn lead" data-action="loadLast" data-ref="overLoad" hidden>Load last save<small data-ref="overLoadInfo"></small></button>
+    <button class="btn" data-action="restart" data-ref="overRestart">Try again</button>
+    <button class="btn" data-action="menu">Main menu</button>
   </nav>
 </section>
 
 <section class="screen panel" data-screen="victory">
   <h2 class="good">Spectrum restored</h2>
-  <p class="tagline">World complete.</p>
+  <p class="tagline" data-ref="winTagline"></p>
   <div class="result" data-ref="resultWin"></div>
   <nav>
-    <button class="btn" data-action="restart">Play again</button>
-    <button class="btn" data-action="menu">Menu</button>
+    <button class="btn lead" data-action="nextWorld" data-ref="winNext" hidden>Next world<small data-ref="winNextName"></small></button>
+    <button class="btn" data-action="save" hidden>Save game</button>
+    <button class="btn" data-action="restart" data-ref="winRestart">Play again</button>
+    <button class="btn" data-action="menu">Main menu</button>
   </nav>
 </section>
 

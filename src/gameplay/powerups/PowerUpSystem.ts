@@ -102,9 +102,10 @@ export class PowerUpSystem {
     return Math.max(0, runLimit(kind, this.world.runLevels) - this.runDrops[kind]);
   }
 
-  /** A new run: nothing has dropped yet. */
-  startRun(): void {
+  /** A new run: nothing has dropped yet, but for what a saved one already had (`dropped`, indexed by PowerUpKind). */
+  startRun(dropped: readonly number[] = []): void {
     this.runDrops.fill(0);
+    this.runDrops.set(dropped);
   }
 
   /** Takes back what the level's bricks have dropped, for it to be tried again. */

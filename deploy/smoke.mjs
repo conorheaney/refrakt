@@ -76,13 +76,18 @@ try {
     return result.result.value;
   }
 
-  await until('the game menu', () => evaluate(`document.querySelector('[data-action="play"]') !== null`));
+  await until('the game menu', () =>
+    evaluate(`document.querySelector('[data-screen="menu"]')?.classList.contains('visible') ?? false`),
+  );
   const count = await evaluate(
     `fetch('./worlds/index.json').then((response) => response.json()).then((files) => files.length)`,
   );
   assert.ok(count > 0);
-  assert.equal(await evaluate(`document.querySelectorAll('[data-world-index]').length`), count);
-  await evaluate(`document.querySelector('[data-action="play"]').click()`);
+  await evaluate(`document.querySelector('[data-nav="newgame"]').click();
+    const field = document.querySelector('[data-ref="playerName"]');
+    field.value = 'Smoke';
+    field.dispatchEvent(new Event('input'));
+    document.querySelector('[data-nav="start"]').click()`);
   await until('power-up loadout', () =>
     evaluate(`document.querySelector('[data-screen="loadout"]').classList.contains('visible')`),
   );

@@ -56,7 +56,9 @@ export function replayView(canvas: HTMLCanvasElement, root: HTMLElement) {
     const ui = new UI(root, settings, campaign, {
       onClick: noop,
       onAction: noop,
-      onWorldSelected: noop,
+      onNewGame: noop,
+      onLoadGame: noop,
+      onDeleteGame: noop,
       onLoadoutConfirm: noop,
       onScoreFlight: noop,
       onSettingsChanged: noop,

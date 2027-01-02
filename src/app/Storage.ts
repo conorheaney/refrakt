@@ -1,5 +1,6 @@
 import type { Quality } from '../engine/render/Renderer';
 import { emptyRecords, type Records } from './records';
+import { parseSaves, type SavedGame } from './saves';
 
 export type { Quality };
 
@@ -18,6 +19,9 @@ const SETTINGS_KEY = 'refrakt.settings.v1';
  * (`refrakt.hiscore.v1`), which no longer compares: it predates per-world scores and the par-time clear bonus.
  */
 const RECORDS_KEY = 'refrakt.records.v1';
+
+/** The saved campaigns, newest first (app/saves.ts). */
+const SAVES_KEY = 'refrakt.saves.v1';
 
 const DEFAULTS: Settings = {
   musicVolume: 0.6,
@@ -78,6 +82,24 @@ export const Storage = {
       localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
     } catch {
       /* storage unavailable: records simply stay session-only */
+    }
+  },
+
+  loadGames(): SavedGame[] {
+    try {
+      return parseSaves(JSON.parse(localStorage.getItem(SAVES_KEY) ?? '[]'));
+    } catch {
+      return [];
+    }
+  },
+
+  /** False if they could not be stored: the player is told, rather than left trusting a save that isn't there. */
+  saveGames(saves: readonly SavedGame[]): boolean {
+    try {
+      localStorage.setItem(SAVES_KEY, JSON.stringify(saves));
+      return true;
+    } catch {
+      return false;
     }
   },
 };

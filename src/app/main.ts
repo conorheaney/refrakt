@@ -4,6 +4,7 @@ import './buttons.css';
 import './hud/hud.css';
 import './hud/callouts.css';
 import './screens/screens.css';
+import './screens/campaign.css';
 import './screens/loadout.css';
 import './screens/rewards.css';
 import { Game } from './Game';

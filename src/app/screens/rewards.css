@@ -351,6 +351,21 @@
   }
 }
 
+/* --- under the panel: Save game (once the count is done, in a campaign) beside the way on */
+
+.rw-actions {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+}
+.btn.rw-save {
+  min-width: 240px;
+  visibility: hidden;
+}
+.rw-card.finished ~ .rw-actions .rw-save {
+  visibility: inherit;
+}
+
 /* --- Skip, then Continue, under the panel: its glow breathes once the count is done */
 
 .btn.rw-continue {
