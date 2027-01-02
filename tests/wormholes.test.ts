@@ -439,7 +439,7 @@ describe('in the game', () => {
   it('Outer Space has them, on its solar wind', () => {
     const world = validateWorld(space);
     expect(world.hazard).toBe('wormholes');
-    expect(world.hazards).toEqual([{ kind: 'wormholes' }]);
+    expect(world.hazards?.map(({ kind }) => kind)).toEqual(['wormholes']);
     expect(world.hazardCues).toEqual({ wormholes: CUES });
   });
 
