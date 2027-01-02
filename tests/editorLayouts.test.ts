@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import forest from './support/verdant-hollow.json';
-import space from '../public/worlds/outer-space.json';
+import space from './support/outer-space.json';
 import tomb from '../public/worlds/pharoughs-tomb.json';
 import { layouts } from '../editor/src/layouts';
 import { validateWorld } from '../src/content/authoredWorlds';

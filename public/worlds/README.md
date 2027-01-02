@@ -21,7 +21,8 @@ when they destroy eligible bricks. Each kind also has a limit for the whole run
 
 An optional per-level `simulationPicks` list (`barrier`, `magnet`, `multiball`,
 `fireball`, `bonusTime`) sets what the editor's simulated player picks there. It
-makes no difference to the game. Verdant Hollow's are from a full manual run.
+makes no difference to the game. Verdant Hollow's are from a full manual run,
+and Outer Space uses the same.
 
 Levels also drop power-ups of their own, which float down from the top at a
 random moment: an Extra Life on levels 5 and 10 and a Slow on levels 3, 8 and 13

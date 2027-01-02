@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import forest from './support/verdant-hollow.json';
-import space from '../public/worlds/outer-space.json';
+import space from './support/outer-space.json';
 import {
   assess,
   clearsWithin,
