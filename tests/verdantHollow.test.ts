@@ -3,6 +3,7 @@ import forest from '../public/worlds/verdant-hollow.json';
 import space from '../public/worlds/outer-space.json';
 import tomb from '../public/worlds/pharoughs-tomb.json';
 import { buildCampaign, loadFileWorlds } from '../src/content/fileWorlds';
+import { validateWorld } from '../src/content/authoredWorlds';
 import { parseLevel } from '../src/content/levels';
 import { World } from '../src/gameplay/World';
 
@@ -12,7 +13,7 @@ it('aligns the bottom of each Verdant Hollow formation with its Outer Space coun
 });
 
 it('loads Verdant Hollow from JSON with its painted background and its levels', async () => {
-  const levels = forest.levels;
+  const { levels } = validateWorld(forest);
   const files = await loadFileWorlds(new URL('https://example.test/worlds/'), async (input) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
     return new Response(

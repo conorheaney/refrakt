@@ -8,6 +8,8 @@ export interface LevelDef {
   readonly timeLimit?: number;
   /** How many power-ups the player picks; each drops once, spaced through the level. Absent: the default for its place (defaultPicks). */
   readonly powerUpDrops?: number;
+  /** What the editor's simulated player picks for it (simulatedPicks). Makes no difference to the game. */
+  readonly simulationPicks?: readonly PickName[];
   /** Whether the level drops an Extra Life, or a Slow, of its own (LEVEL_DROPS). Absent: the default for its place. */
   readonly extraLife?: boolean;
   readonly slow?: boolean;
@@ -41,6 +43,33 @@ export function timeLimitOf(level: LevelDef, stage: number, count = STAGES_PER_W
 export function defaultPicks(stage: number): number {
   if (stage < 5) return 1;
   return stage < 10 ? 2 : 3;
+}
+
+/** The power-ups the player can pick, as world files name them. */
+export const PICK_NAMES = {
+  barrier: PowerUpKind.Shield,
+  magnet: PowerUpKind.Magnet,
+  multiball: PowerUpKind.Multi,
+  fireball: PowerUpKind.Fire,
+  bonusTime: PowerUpKind.Time,
+} as const satisfies Record<string, PowerUpKind>;
+export type PickName = keyof typeof PICK_NAMES;
+
+export function isPickList(value: unknown): value is PickName[] {
+  return (
+    Array.isArray(value) &&
+    value.every((name) => typeof name === 'string' && Object.hasOwn(PICK_NAMES, name)) &&
+    new Set(value).size === value.length
+  );
+}
+
+/**
+ * What the simulated player picks for a level: its own simulationPicks, then the rest in PICK_NAMES' order, as many as
+ * the level allows. Every attempt at it has the same.
+ */
+export function simulatedPicks(level: LevelDef, stage: number): PowerUpKind[] {
+  const names = new Set([...(level.simulationPicks ?? []), ...(Object.keys(PICK_NAMES) as PickName[])]);
+  return Array.from(names, (name) => PICK_NAMES[name]).slice(0, picksOf(level, stage));
 }
 
 /** How many power-ups the player picks for a level; `stage` is its zero-based position in its world. */

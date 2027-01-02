@@ -20,7 +20,15 @@ import {
   type WorldHazard,
 } from '../gameplay/hazards/hazards';
 import { validateHazardCues, type HazardCues } from '../gameplay/hazards/hazardCues';
-import { isTimeLimit, LEVEL_DROP_NAMES, parseLevel, TIME_LIMITS, type LevelDef } from './levels';
+import {
+  isPickList,
+  isTimeLimit,
+  LEVEL_DROP_NAMES,
+  parseLevel,
+  PICK_NAMES,
+  TIME_LIMITS,
+  type LevelDef,
+} from './levels';
 import { checkStageCount, isWorldTier, STAGES_PER_WORLD, type WorldDef } from './worlds';
 import { worldEntry, type WorldEntry } from './campaign';
 import {
@@ -160,6 +168,10 @@ export function validateWorld(value: unknown): AuthoredWorld {
       (typeof drops !== 'number' || !Number.isInteger(drops) || drops < 0 || drops > DROP.maxPerLevel)
     )
       throw new Error(`Level ${i + 1}: powerUpDrops must be a whole number from 0 to ${DROP.maxPerLevel}.`);
+    if (level.simulationPicks !== undefined && !isPickList(level.simulationPicks))
+      throw new Error(
+        `Level ${i + 1}: simulationPicks must list any of ${Object.keys(PICK_NAMES).join(', ')}, once each.`,
+      );
     for (const drop of LEVEL_DROP_NAMES)
       if (level[drop] !== undefined && typeof level[drop] !== 'boolean')
         throw new Error(`Level ${i + 1}: ${drop} must be true or false.`);
@@ -187,6 +199,7 @@ export function validateWorld(value: unknown): AuthoredWorld {
         name: level.name,
         timeLimit: level.timeLimit,
         powerUpDrops: level.powerUpDrops,
+        simulationPicks: level.simulationPicks && [...(level.simulationPicks as string[])],
         extraLife: level.extraLife,
         slow: level.slow,
         rows: [...(level.rows as string[])],

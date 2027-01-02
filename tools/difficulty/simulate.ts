@@ -1,13 +1,10 @@
 import { authoredEntry, validateWorld } from '../../src/content/authoredWorlds';
 import { Campaign } from '../../src/content/campaign';
+import { simulatedPicks } from '../../src/content/levels';
 import { SIM } from '../../src/gameplay/config';
-import { PowerUpKind } from '../../src/gameplay/types';
 import { World } from '../../src/gameplay/World';
 import { watchPlay, type Play } from './play';
 import { Player, profiles, type Condition, type Skill, type Timing } from './player';
-
-/** What the simulated player picks: as many as the level allows, in this order, so every attempt at it has the same. */
-const PICKS = [PowerUpKind.Shield, PowerUpKind.Magnet, PowerUpKind.Multi, PowerUpKind.Fire];
 
 export function trial(
   world: World,
@@ -21,7 +18,8 @@ export function trial(
   const seed = Math.imul(747796405, index + 1) >>> 0;
   const player = new Player(skill, condition, seed, skill === 'intermediate' ? personal : undefined);
   world.newGame(seed, stage);
-  world.setLoadout(world.picks ? PICKS.slice(0, world.picks) : null);
+  const picks = simulatedPicks(world.campaign.level(stage), stage);
+  world.setLoadout(picks.length ? picks : null);
   for (let tick = 0; world.timeLeft > 0 && world.phase !== 'cleared' && world.phase !== 'over'; tick++) {
     if (tick * SIM.step > world.timeLimit + 60) throw new Error('Simulation stalled');
     world.step(SIM.step, player.step(world, tick));

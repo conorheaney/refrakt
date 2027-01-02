@@ -8,6 +8,9 @@
   "levels": [
     {
       "name": "FIRST LEAVES",
+      "simulationPicks": [
+        "magnet"
+      ],
       "timeLimit": 60,
       "rows": [
         ".............",
@@ -26,6 +29,9 @@
     },
     {
       "name": "MORNING DEW",
+      "simulationPicks": [
+        "magnet"
+      ],
       "timeLimit": 60,
       "rows": [
         ".............",
@@ -44,6 +50,9 @@
     },
     {
       "name": "ACORN",
+      "simulationPicks": [
+        "barrier"
+      ],
       "timeLimit": 60,
       "rows": [
         ".............",
@@ -62,6 +71,9 @@
     },
     {
       "name": "FIREFLIES",
+      "simulationPicks": [
+        "barrier"
+      ],
       "timeLimit": 60,
       "rows": [
         ".............",
@@ -80,6 +92,9 @@
     },
     {
       "name": "FAIRY RING",
+      "simulationPicks": [
+        "magnet"
+      ],
       "timeLimit": 60,
       "rows": [
         ".............",
@@ -98,6 +113,10 @@
     },
     {
       "name": "LOTUS POND",
+      "simulationPicks": [
+        "magnet",
+        "bonusTime"
+      ],
       "timeLimit": 90,
       "rows": [
         ".............",
@@ -116,12 +135,16 @@
     },
     {
       "name": "SWALLOWTAIL",
+      "simulationPicks": [
+        "barrier",
+        "multiball"
+      ],
       "timeLimit": 90,
       "rows": [
         ".............",
         ".............",
-        "yy.........yy",
-        ".o2o.ivi.o2o.",
+        "yy....v....yy",
+        ".o22.ivi.22o.",
         ".o2go.v.og2o.",
         ".ryrryPyrryr.",
         "..r2rvvvr2r..",
@@ -134,6 +157,10 @@
     },
     {
       "name": "GHOST LANTERN",
+      "simulationPicks": [
+        "barrier",
+        "multiball"
+      ],
       "timeLimit": 90,
       "rows": [
         ".............",
@@ -152,6 +179,10 @@
     },
     {
       "name": "WEEPING WILLOW",
+      "simulationPicks": [
+        "barrier",
+        "fireball"
+      ],
       "timeLimit": 90,
       "rows": [
         ".............",
@@ -170,6 +201,10 @@
     },
     {
       "name": "THORNBLOOM",
+      "simulationPicks": [
+        "barrier",
+        "fireball"
+      ],
       "timeLimit": 90,
       "rows": [
         ".............",
@@ -188,6 +223,11 @@
     },
     {
       "name": "STAG CROWN",
+      "simulationPicks": [
+        "magnet",
+        "bonusTime",
+        "multiball"
+      ],
       "timeLimit": 120,
       "rows": [
         "....G...G....",
@@ -206,6 +246,11 @@
     },
     {
       "name": "NIGHT WATCH",
+      "simulationPicks": [
+        "magnet",
+        "bonusTime",
+        "multiball"
+      ],
       "timeLimit": 120,
       "rows": [
         ".............",
@@ -224,6 +269,11 @@
     },
     {
       "name": "MOSS GATE",
+      "simulationPicks": [
+        "magnet",
+        "bonusTime",
+        "fireball"
+      ],
       "timeLimit": 120,
       "rows": [
         "......y......",
@@ -242,6 +292,11 @@
     },
     {
       "name": "BRIAR ROSE",
+      "simulationPicks": [
+        "magnet",
+        "bonusTime",
+        "fireball"
+      ],
       "timeLimit": 120,
       "rows": [
         ".............",
@@ -260,6 +315,11 @@
     },
     {
       "name": "HEARTWOOD",
+      "simulationPicks": [
+        "bonusTime",
+        "barrier",
+        "multiball"
+      ],
       "timeLimit": 120,
       "rows": [
         ".............",

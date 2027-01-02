@@ -1,7 +1,8 @@
 import { playProblems, type AuthoredWorld } from '../../src/content/authoredWorlds';
-import { isTimeLimit, TIME_LIMITS, type LevelDrop } from '../../src/content/levels';
+import { isTimeLimit, simulatedPicks, TIME_LIMITS, type LevelDrop } from '../../src/content/levels';
 import { clock, parseClock } from '../../src/app/clock';
 import { DROP } from '../../src/gameplay/config';
+import { POWERUPS } from '../../src/gameplay/powerups/powerUps';
 import { timePlayed, TIMES, type Play } from '../../tools/difficulty/play';
 import { weights } from '../../tools/difficulty/score';
 import {
@@ -466,7 +467,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
   }
 
   /** The settings that change a level's difficulty without touching its bricks. */
-  function tuning({ seconds, drops, levelDrops }: Layout, { row, stale }: Report): HTMLElement {
+  function tuning({ level, stage, seconds, drops, levelDrops }: Layout, { row, stale }: Report): HTMLElement {
     const time = make('input');
     time.id = 'review-time';
     time.value = clock(seconds);
@@ -497,6 +498,9 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
         : 'Fewer than half the simulated attempts clear within this goal.';
     };
     note.textContent = shares();
+    const names = simulatedPicks(level, stage).map((kind) => POWERUPS[kind].name);
+    const picked = make('p', 'hint', `The simulated player picks ${names.join(' + ') || 'nothing'}.`);
+    picked.title = 'Set by simulationPicks in the world file; otherwise Barrier, Magnet, Multiball, in that order.';
     time.addEventListener('input', () => {
       const typed = parseClock(time.value);
       if (!usable || !isTimeLimit(typed) || typed === seconds) {
@@ -529,7 +533,7 @@ export function difficultyView(host: ReviewHost): { refresh: () => void } {
       make('label', '', 'Extra Life', own('extraLife')),
       make('label', '', 'Slow', own('slow')),
     );
-    return make('div', 'tuning', rows, note);
+    return make('div', 'tuning', rows, picked, note);
   }
   for (const choice of el('review-measure').querySelectorAll('button')) {
     const mark = () => choice.setAttribute('aria-pressed', String(choice.dataset.measure === measure));
