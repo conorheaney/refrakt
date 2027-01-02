@@ -8,7 +8,7 @@ import { diagram } from './diagram';
 import { button, el, input, make } from './dom';
 import { layouts, worldFingerprint, type Measurement } from './layouts';
 import { latestSimulation, type SavedResults } from './PlaytestStats';
-import { defaultTarget, NEAR, remodel, REMODEL_SEEDS, withRows, type Job, type Trial } from './remodel';
+import { defaultTarget, NEAR, remodel, REMODEL_SEEDS, withRows, type Job, type Trial, hpRange } from './remodel';
 import { saveRemodelled, simulationKey } from './SimulationRunner';
 import type { Reply, Request } from './simulation.worker';
 
@@ -132,7 +132,10 @@ export function remodelDialog(host: RemodelHost): { open: (stage: number) => voi
     }
     const file = { ...host.world(), backgroundImage: undefined };
     const cards = layouts(file);
-    const toughest = Math.max(...cards.map((card) => card.hp));
+    const hp = hpRange(
+      cards.map((card) => card.hp),
+      stage,
+    );
     clearNew('Looking for a layout…');
     run.textContent = 'Cancel';
     target.disabled = true;
@@ -149,7 +152,7 @@ export function remodelDialog(host: RemodelHost): { open: (stage: number) => voi
         target: wanted,
         scale: scaleOf(base.rows.map((row, i) => components(row, cards[i], base!.runs))),
         score: base.rows[stage].score,
-        hp: { min: 1, max: toughest },
+        hp,
         simulate: pool.simulate,
         progress: (attempts, nearest) => {
           if (search !== pool) return;
@@ -171,7 +174,7 @@ export function remodelDialog(host: RemodelHost): { open: (stage: number) => voi
       stop(
         close
           ? `Scores ${score} over ${REMODEL_SEEDS} attempts, for a target of ${wanted.toFixed(1)}.`
-          : `The nearest found scores ${score} over ${REMODEL_SEEDS} attempts. Use it and remodel again to get closer.`,
+          : `The nearest found scores ${score} over ${REMODEL_SEEDS} attempts. Use it and remodel again to get closer. It can have ${hp.min}–${hp.max} HP, to fit between the levels beside it.`,
       );
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));

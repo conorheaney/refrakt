@@ -80,7 +80,7 @@ The gold **You** score is on the simulation's scale. It is the level's score wit
 **Remodel…**, beside the level picker and on each card in Layouts, looks for a variation of a level with the difficulty you want. It needs a simulation of the world, because scores are relative to the other levels.
 
 1. Choose a **Target score**. It starts on an even climb from the hardest level before this one to the next level that is harder still.
-2. Press **Remodel**. It tries variations on 40 attempts each, plays the two closest 200 times, and repeats for up to five rounds until one is within 0.1 of the target.
+2. Press **Remodel**. It tries variations on 40 attempts each, plays the two closest 200 times, and repeats for up to five rounds until one is within 0.1 of the target. The level's HP stays between those of the levels before and after it, so HP never drops from one level to the next.
 3. Compare the **Existing** and **New** layouts. Cells that differ are outlined. **Remodel again** looks for another.
 4. Press **Use new layout** to put it in the world. Undo covers it, and nothing is saved until you save the world. After a 200-seed simulation, its results are kept too, so the level needs no update.
 

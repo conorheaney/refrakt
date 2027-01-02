@@ -4,6 +4,7 @@ import { components, measurementOf } from '../editor/src/assessment';
 import { layouts } from '../editor/src/layouts';
 import {
   defaultTarget,
+  hpRange,
   layoutHP,
   NEAR,
   PER_COLOUR,
@@ -118,4 +119,15 @@ describe('remodelling a level', () => {
     }
     expect(JSON.stringify(file)).toBe(before);
   }, 30000);
+});
+
+it('keeps a remodelled level’s HP between its neighbours’', () => {
+  const hps = [14, 15, 21, 60, 50, 82];
+  expect(hpRange(hps, 0)).toEqual({ min: 1, max: 15 });
+  expect(hpRange(hps, 1)).toEqual({ min: 14, max: 21 });
+  expect(hpRange(hps, 5)).toEqual({ min: 50, max: 82 });
+  // Already out of order: it may stay, or move towards its neighbours.
+  expect(hpRange(hps, 3)).toEqual({ min: 21, max: 60 });
+  expect(hpRange(hps, 4)).toEqual({ min: 50, max: 82 });
+  expect(hpRange([10, 20, 0], 1)).toEqual({ min: 10, max: 20 });
 });

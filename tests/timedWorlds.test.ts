@@ -22,7 +22,7 @@ describe.each(['Outer Space', 'Verdant Hollow'])('%s', (worldName) => {
     }
   });
 
-  it('increases durability while limiting power bricks and keeping full ball clearance', () => {
+  it('never drops in durability while limiting power bricks and keeping full ball clearance', () => {
     const contour = areaContour(entry.playAreas.ball);
     const introductions = [
       [BrickKind.Glass, 1],
@@ -53,7 +53,7 @@ describe.each(['Outer Space', 'Verdant Hollow'])('%s', (worldName) => {
           }
         }
       }
-      expect(hp, name).toBeGreaterThan(lastHP);
+      expect(hp, name).toBeGreaterThanOrEqual(lastHP);
       lastHP = hp;
     }
   });

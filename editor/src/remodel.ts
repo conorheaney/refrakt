@@ -208,6 +208,18 @@ export function withRows(file: AuthoredWorld, stage: number, rows: Rows): Author
   return { ...file, levels: file.levels.map((level, i) => (i === stage ? { ...level, rows: [...rows] } : level)) };
 }
 
+/**
+ * The HP a remodelled level may have: from the level before's to the level after's, so HP never drops from one level to
+ * the next. A level already outside that may keep what it has. Never past the world's toughest level, which the scale
+ * is set by. Levels without bricks don't count.
+ */
+export function hpRange(hps: readonly number[], stage: number): { min: number; max: number } {
+  const own = hps[stage];
+  const before = hps[stage - 1] || 1;
+  const after = hps[stage + 1] || Math.max(...hps);
+  return { min: Math.min(own, before), max: Math.max(own, after) };
+}
+
 export interface RemodelOptions {
   file: AuthoredWorld;
   stage: number;
@@ -215,7 +227,7 @@ export interface RemodelOptions {
   /** The scale of the world's current results, and the level's score on it. */
   scale: Scale;
   score: number;
-  /** The HP it may have: not past the world's toughest level, which the scale is set by. */
+  /** The HP it may have (hpRange). */
   hp: { min: number; max: number };
   simulate: (job: Job) => Promise<Runs>;
   progress: (attempts: number, best: Trial | undefined) => void;
